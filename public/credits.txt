@@ -1,0 +1,19 @@
+Vana Rush - One More Roar & Endless | The Lost Forest of Shivalik
+
+Rex: AI-generated with Tripo, adapted for this game with Blender mesh
+reduction, custom skinning, inverse kinematics and procedural animation.
+The original AI-origin label is retained in both GLBs under asset.extras.
+https://www.tripo3d.ai/terms (sections 3.2 and 5.2.2)
+
+Landscape, carvings, guardian, tower, plant studies, basalt, plank, silk,
+marigolds, roundel, shield face and feather: FLUX.2 Pro via Microsoft Foundry.
+Original Blender props, rangoli, paint masks, material maps and game effects.
+Surfaces from Poly Haven, CC0: https://polyhaven.com/license
+https://polyhaven.com/a/brown_mud_dry
+https://polyhaven.com/a/rock_face_03
+https://polyhaven.com/a/bark_brown_02
+https://polyhaven.com/a/ganges_river_pebbles
+
+Three.js: MIT (licenses/three.txt).
+Barlow and Barlow Condensed: SIL OFL 1.1
+(licenses/barlow.txt and licenses/barlow-condensed.txt).

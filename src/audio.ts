@@ -1,0 +1,255 @@
+import { wet, type Event, type Run } from './run'
+
+export class Sound {
+  private ctx = new AudioContext()
+  private mix = this.ctx.createGain()
+  private wind = this.ctx.createGain()
+  private filter = this.ctx.createBiquadFilter()
+  private noise = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate)
+  private beat = -1
+  private started = false
+
+  constructor() {
+    const data = this.noise.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    this.mix.connect(this.ctx.createDynamicsCompressor()).connect(this.ctx.destination)
+    this.filter.frequency.value = 735
+    this.wind.gain.value = 0
+  }
+
+  enable(on: boolean) {
+    if (on) {
+      void this.ctx.resume()
+      if (!this.started) {
+        this.started = true
+        const air = this.ctx.createBufferSource()
+        air.buffer = this.noise
+        air.loop = true
+        air.connect(this.filter).connect(this.wind).connect(this.mix)
+        air.start()
+      }
+    }
+    this.mix.gain.setTargetAtTime(on ? 0.75 : 0, this.ctx.currentTime, 0.018)
+  }
+
+  private hit(start: number, end: number, volume: number, duration: number, noise = false, delay = 0) {
+    const ctx = this.ctx
+    const t = ctx.currentTime + delay
+    const envelope = ctx.createGain()
+    envelope.gain.setValueAtTime(0, t)
+    envelope.gain.linearRampToValueAtTime(volume, t + 0.006)
+    envelope.gain.exponentialRampToValueAtTime(0.0001, t + duration)
+    envelope.connect(this.mix)
+    const source = noise ? ctx.createBufferSource() : ctx.createOscillator()
+    let pitch: AudioParam
+    if (source instanceof AudioBufferSourceNode) {
+      source.buffer = this.noise
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'bandpass'
+      pitch = filter.frequency
+      source.connect(filter).connect(envelope)
+      source.start(t, Math.random() * 0.5)
+    } else {
+      pitch = source.frequency
+      source.connect(envelope)
+      source.start(t)
+    }
+    pitch.setValueAtTime(start, t)
+    pitch.exponentialRampToValueAtTime(end, t + duration * 0.74)
+    source.stop(t + duration)
+  }
+
+  roar(echo = false) {
+    const t = this.ctx.currentTime
+    const body = this.ctx.createGain()
+    body.gain.setValueAtTime(0, t)
+    body.gain.linearRampToValueAtTime(0.52, t + 0.105)
+    body.gain.linearRampToValueAtTime(0.33, t + 0.44)
+    body.gain.exponentialRampToValueAtTime(0.001, t + 1.25)
+    body.connect(this.mix)
+    if (echo) {
+      const valley = this.ctx.createDelay(1)
+      const reflection = this.ctx.createGain()
+      valley.delayTime.value = 0.78
+      reflection.gain.value = 0.32
+      body.connect(valley).connect(reflection).connect(this.mix)
+    }
+    const throat = this.ctx.createBiquadFilter()
+    throat.type = 'lowpass'
+    throat.frequency.setValueAtTime(240, t)
+    throat.frequency.exponentialRampToValueAtTime(820, t + 0.15)
+    throat.frequency.exponentialRampToValueAtTime(135, t + 0.94)
+    throat.connect(body)
+    for (const pitch of [52, 55, 79]) {
+      const growl = this.ctx.createOscillator()
+      growl.type = 'sawtooth'
+      const f = growl.frequency
+      f.setValueAtTime(pitch, t)
+      f.exponentialRampToValueAtTime(pitch * 2.05, t + 0.13)
+      for (let i = 1; i <= 21; i++) {
+        f.linearRampToValueAtTime(pitch * (2.05 - i * 0.069 + 0.13 * Math.sin(i * 2.6)), t + 0.13 + i * 0.044)
+      }
+      growl.connect(throat)
+      growl.start(t)
+      growl.stop(t + 1.25)
+    }
+    this.hit(1150, 230, 0.93, 1.04, true, 0.11)
+    this.hit(153, 43, 0.6, 0.99, false, 0.29)
+  }
+
+  reply() {
+    for (const [i, note] of [186, 231, 277].entries()) {
+      this.hit(note, note * 2.15, 0.15, 0.26, false, i * 0.046)
+      this.hit(note * 2.15, note * 0.82, 0.19, 0.49, false, 0.17 + i * 0.046)
+    }
+    this.hit(540, 142, 0.19, 0.63, true)
+    for (const [i, note] of [494, 659, 740, 988, 1318].entries()) {
+      this.hit(note, note, 0.14, 1.8, false, 0.7 + i * 0.135)
+    }
+  }
+
+  checkpoint() {
+    for (const [i, pitch] of [659, 988, 1318].entries()) {
+      this.hit(pitch, pitch, 0.14, 0.92, false, i * 0.11)
+    }
+  }
+
+  cue(run: Run, { cue, power, item, bell = 0 }: Event) {
+    const water = wet(run.at)
+    const heavy = run.size
+    if (cue === 'wish' || cue === 'miss') {
+      const pitch = [294, 330, 370, 440, 494, 587, 659, 740, 880, 988, 1175, 1318][item!.month!]
+      if (cue === 'miss') this.hit(220, 147, 0.2, 0.56)
+      else {
+        for (const ratio of [1, 2.01, 2.47, 4.1]) this.hit(pitch * ratio, pitch * ratio * 0.998, 0.25 / ratio, 1.45)
+        if (item!.month === 0 || item!.month === 10) this.roar(true)
+      }
+    } else if (cue === 'warning') {
+      this.hit(392, 196, 0.38, 0.24)
+      this.hit(294, 147, 0.38, 0.32, false, 0.16)
+      this.hit(210, 37, 0.91, 0.67, true)
+    } else if (cue === 'rumble') {
+      this.hit(118, 27, 0.93, 1.2, true)
+      this.hit(72, 36, 0.58, 0.91)
+    } else if (cue === 'shortcut') {
+      for (const [i, note] of [392, 587, 784].entries()) this.hit(note, note, 0.19, 0.53, false, i * 0.082)
+    } else if (cue === 'roar') {
+      this.roar()
+    } else if (cue === 'chime') {
+      const pitch = [294, 392, 587, 1175][bell]
+      const gain = [0.28, 0.22, 0.18, 0.095][bell]
+      for (const r of [1, 2.01, 2.47, 4.1]) this.hit(pitch * r, pitch * r * 0.998, gain / r, bell === 3 ? 0.54 : 1.45)
+    } else if (cue === 'surge') {
+      this.hit(170, 3400, 0.52, 0.76, true)
+      this.hit(2500, 185, 0.71, 0.87, true, 0.73)
+      if (run.reverseFalls) this.hit(174, 880, 0.13, 0.9)
+    } else if (cue === 'splinters') {
+      this.hit(3800, 680, 0.43, 0.32, true)
+    } else if (cue === 'dive' || cue === 'launch') {
+      this.hit(cue === 'dive' ? 3600 : 230, cue === 'dive' ? 100 : 2400, 0.51, 0.29, true)
+    } else if (cue === 'stomp') {
+      this.hit(151, 29, 1.7, 0.66)
+      this.hit(392, 75, 1.1, 0.31, true)
+      this.hit(98, 34, 0.9, 0.53, false, 0.072)
+      this.hit(3030, 180, 0.54, 0.29, true, 0.032)
+    } else if (cue === 'break') {
+      if (item?.kind === 'pots') {
+        for (const [i, t] of [0, 0.043, 0.115].entries()) {
+          this.hit(876 + i * 217, 645 + i * 211, 0.2, 0.105, false, t)
+          this.hit(3250, 1100, 0.55, 0.09, true, t)
+        }
+      } else {
+        this.hit(412, 66, 0.67, 0.25)
+        for (let i = 0; i < 5; i++) this.hit(2200 + i * 830, 340, 0.42, 0.13, true, i * 0.028)
+      }
+    } else if (cue === 'axle' || cue === 'roll' || cue === 'cascade') {
+      const base = cue === 'axle' ? 293.66 : cue === 'roll' ? 440 : 587.33
+      for (const r of [1, 2, 2.51]) this.hit(base * r, base * r, 0.16 / r, 0.85)
+      if (cue === 'axle') for (let i = 0; i < 10; i++) this.hit(184, 64, 0.28, 0.09, true, i * 0.068)
+      if (cue === 'cascade') this.hit(880, 880, 0.13, 1.23, false, 0.14)
+    } else if (cue === 'torch' || cue === 'lantern' || cue === 'finish' || cue === 'minute') {
+      const notes = cue === 'torch' ? [392 * (1 + run.lights * 0.25)]
+        : cue === 'lantern' ? [293.66, 440, 587.33, 880] : [587.33, 880, 1174.66]
+      notes.forEach((pitch, i) => {
+        this.hit(pitch, pitch, 0.17, 1.04, false, i * 0.105)
+        this.hit(pitch * 2.47, pitch * 2.5, 0.035, 0.58, false, i * 0.105)
+      })
+      this.hit(164, 40, 0.52, 0.5)
+    } else if (cue === 'sprint') {
+      this.hit(195, 2180, 0.42, 0.67, true)
+      this.hit(53, 102, 0.37, 0.43)
+    } else if (cue === 'blessing' || cue === 'moon' || cue === 'crown' || cue === 'blocked') {
+      const base = cue === 'moon' ? 392 : cue === 'crown' ? 294 : cue === 'blocked' ? 196 : 440
+      const duration = cue === 'blessing' ? 0.89 : 1.7
+      for (const [i, ratio] of [1, 1.5, 2, 2.51].entries()) {
+        const frequency = base * ratio
+        this.hit(frequency, frequency * 0.997, 0.19, duration, false, i * 0.087)
+        this.hit(frequency * 2.03, frequency * 2, 0.071, 0.62, false, i * 0.083)
+      }
+      if (cue === 'blessing') {
+        const chime = power === 'wind' ? 1175 : power === 'lotus' ? 880 : 659
+        this.hit(chime, chime, 0.1, 1.63, false, 0.31)
+        this.hit(chime * 2.69, chime * 2.69, 0.036, 0.81, false, 0.31)
+      }
+    } else if (cue === 'step' || cue === 'land' || cue === 'glide') {
+      const force = cue === 'step' ? 0.46 : 1.2
+      this.hit(134 / Math.sqrt(heavy), 39 / Math.sqrt(heavy), 0.78 * force, 0.29 * heavy)
+      this.hit(338, 74, force, 0.36, true)
+      this.hit(3240, 728, (0.24 + water * 0.52) * force, 0.21 + water * 0.43, true, 0.014)
+    } else if (cue === 'bite') {
+      const note = [440, 554, 659, 880][(run.fruit - 1) % 4]
+      this.hit(2900, 550, 0.29, 0.21, true)
+      this.hit(484, 134, 0.29, 0.12)
+      this.hit(note, note, 0.14, 0.39, false, 0.036)
+    } else if (cue === 'crash') {
+      this.hit(105, 24, 1.6, 0.55)
+      this.hit(400, 85, 1.45, 0.39, true)
+    } else if (cue === 'smash') {
+      this.hit(164, 26, 1.4, 0.85)
+      this.hit(1220, 99, 1.5, 0.82, true)
+      for (let i = 0; i < 12; i++) {
+        this.hit(1250 + Math.random() * 4200, 280, 0.35, 0.16, true, i * i * 0.004)
+        this.hit(230 + 45 * i, 155, 0.13, 0.092, false, i * i * 0.004)
+      }
+    } else if (cue === 'grow') {
+      for (let i = 0; i < 20; i++) {
+        this.hit(96 + Math.sin(i * 0.25) * 31, 51, 0.18, 0.18, false, i * 0.038)
+        this.hit(255 + i * 16, 128, 0.43, 0.28, true, i * 0.038)
+      }
+    } else {
+      this.hit(cue === 'jump' ? 260 : 1960, cue === 'jump' ? 1730 : 290, 0.33, 0.49, true)
+    }
+  }
+
+  update(run: Run) {
+    const wind = Math.min(1, run.time * 2.2) * (0.054 + run.speed * 0.006 + 0.12 * run.rush + wet(run.at) * 0.29)
+    this.wind.gain.setTargetAtTime(wind * run.timeScale, this.ctx.currentTime, 0.13)
+    this.filter.frequency.setTargetAtTime(512 + run.speed * 17 + (run.sprinting ? 820 : 0) + wet(run.at) * 1100,
+      this.ctx.currentTime, 0.18)
+    const beat = Math.floor(run.time * 4.5)
+    if (this.beat === beat || run.launched || run.roarAge < 1.24) return
+    this.beat = beat
+    if (run.chasing && run.lead < 6 && !(beat % 2)) this.hit(160, 45, 0.58, 0.34, true)
+    const root = [55, 73.42, 65.41, 49][Math.floor(beat / 16) % 4]
+    if (!(beat % 4)) {
+      this.hit(root, root, 0.23, 1.37)
+      this.hit(root * 1.5, root * 1.5, 0.09, 1.24)
+    }
+    if ([0, 3, 6].includes(beat % 8)) {
+      this.hit(164, 68, 0.26, 0.37)
+      this.hit(225, 200, 0.082, 0.43)
+    }
+    if (beat % 2 || run.sprinting) this.hit(7320, 2100, 0.046, 0.16, true)
+    if (run.lantern) {
+      this.hit(beat % 2 ? 230 : 158, 56, 0.36, 0.29)
+      this.hit(root * 6, root * 6, 0.086, 0.7)
+    }
+    if ([0, 5, 9, 14].includes(beat % 16)) {
+      const note = [392, 440, 523.25, 587.33, 659.25][Math.floor(beat / 4) % 5]
+      this.hit(note * 0.94, note, 0.064, 0.52)
+      this.hit(note * 2, note * 2.01, 0.025, 0.27)
+    }
+  }
+
+  stop() { this.wind.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1) }
+}

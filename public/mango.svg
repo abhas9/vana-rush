@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="peel" cx=".36" cy=".27" r=".72">
+      <stop stop-color="#ffff8a"/><stop offset=".4" stop-color="#ffcf1c"/><stop offset=".82" stop-color="#ff8114"/><stop offset="1" stop-color="#f34609"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#peel)" stroke="#fff196" stroke-width="2" d="M38 13C19 7 17 23 10 36S9 61 26 60S57 47 56 30Q54 16 38 13Z"/>
+  <path fill="#8eee48" stroke="#254c1e" stroke-width="1.5" d="M37 14Q43-2 62 5Q53 20 37 14ZM36 15Q18 18 14 2Q34 0 36 15Z"/>
+  <path stroke="white" stroke-width="4" stroke-linecap="round" fill="none" d="M27 20Q21 22 18 32"/>
+</svg>

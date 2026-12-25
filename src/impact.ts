@@ -1,0 +1,258 @@
+import * as T from 'three'
+import { approachLead, bend, ford, ground, powers, surface, wet, type Event, type Run } from './run'
+
+function splinter() {
+  const geo = new T.BoxGeometry(1, 1, 1, 1, 5, 1)
+  const { position } = geo.attributes
+  const colors = []
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), y = position.getY(i)
+    const shift = Math.sin(29 * y + x * 3) * 0.16
+    position.setX(i, x + shift + y * 0.12)
+    position.setY(i, y * (x < 0 ? 0.37 : 1))
+    colors.push(...(Math.abs(geo.attributes.normal.getX(i)) > 0.5 ? [2.6, 2.4, 2.3] : [1, 1, 1]))
+  }
+  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  geo.computeVertexNormals()
+  return geo
+}
+
+export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Material) {
+  const dummy = new T.Object3D()
+  const tint = new T.Color()
+  const fibers = timber.clone()
+  fibers.vertexColors = true
+  const chip = new T.MeshLambertMaterial()
+  const mist = new T.MeshBasicMaterial({
+    map: glow, transparent: true, depthWrite: false, opacity: 0.31, side: T.DoubleSide, forceSinglePass: true,
+  })
+  function pool(geometry: T.BufferGeometry, material: T.Material, count: number) {
+    const instances = new T.InstancedMesh(geometry, material, count)
+    instances.frustumCulled = false
+    instances.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    const items = Array.from({ length: count }, () => ({
+      pos: new T.Vector3(), v: new T.Vector3(), size: new T.Vector3(), life: 0, max: 0, spin: 0, color: 0,
+    }))
+    let next = 0
+    function spawn(x: number, y: number, z: number, dx: number, dy: number, dz: number,
+      w: number, h: number, d: number, life: number, color: number) {
+      const item = items[next++ % count]
+      item.pos.set(x, y, z)
+      item.v.set(dx, dy, dz)
+      item.life = item.max = life
+      item.size.set(w, h, d)
+      item.spin = Math.random() * 12 - 6
+      item.color = color
+    }
+    function move(dt: number) {
+      let used = 0
+      for (const item of items) {
+        if (item.life <= 0) continue
+        item.life -= dt
+        const life = Math.max(0, item.life / item.max)
+        item.v.y -= dt * (material === mist ? -0.4 : 18)
+        item.pos.addScaledVector(item.v, dt)
+        dummy.position.copy(item.pos)
+        const t = item.spin * item.life
+        if (material === mist) dummy.rotation.set(0, 0, t)
+        else dummy.rotation.set(t * 2, t, t * 1.5)
+        dummy.scale.copy(item.size).multiplyScalar(material === mist ? Math.sin(life * Math.PI) : Math.min(1, life * 4))
+        dummy.updateMatrix()
+        instances.setMatrixAt(used, dummy.matrix)
+        instances.setColorAt(used++, tint.setHex(item.color))
+      }
+      instances.count = used
+      instances.visible = used > 0
+      instances.instanceMatrix.needsUpdate = true
+      if (instances.instanceColor) instances.instanceColor.needsUpdate = true
+    }
+    scene.add(instances)
+    return { spawn, move, reset() { for (const p of items) p.life = 0 } }
+  }
+  const bits = pool(new T.OctahedronGeometry(0.72), chip, 220)
+  const planks = pool(splinter(), fibers, 31)
+  const petals = pool(new T.SphereGeometry(1, 6, 4), new T.MeshLambertMaterial({ emissive: 0x471505 }), 90)
+  const clouds = pool(new T.PlaneGeometry(), mist, 52)
+  const wave = new T.Mesh(new T.RingGeometry(0.87, 1, 56), new T.MeshBasicMaterial({
+    color: 0xffc955, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide,
+  }))
+  wave.visible = false
+  scene.add(wave)
+  let life = 0
+  const ward = new T.Mesh(new T.SphereGeometry(1, 24, 15), new T.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    uniforms: { strength: { value: 0 } },
+    vertexShader: `varying float rim;
+      void main(){
+        vec4 eye=modelViewMatrix*vec4(position,1.);
+        rim=1.-abs(dot(normalize(normalMatrix*normal),normalize(eye.xyz)));
+        gl_Position=projectionMatrix*eye;
+      }`,
+    fragmentShader: `varying float rim; uniform float strength;
+      void main(){
+        gl_FragColor=vec4(.36,1.,.61,strength*(.065+rim*rim));
+        #include <colorspace_fragment>
+      }`,
+  }))
+  scene.add(ward)
+  const rand = Math.random
+  let density = 1
+  function emit(run: Run, { cue, item, power, side = 1 }: Event) {
+    if (cue === 'roll' || cue === 'axle' || cue === 'chime' || cue === 'surge' || cue === 'roar' || cue === 'warning' || cue === 'miss') return
+    if (cue === 'wish') {
+      for (let i = 0; i < 70 * density; i++) {
+        const angle = i * 2.4
+        bits.spawn(bend(run.at) + run.x, ground(run.at, run.x) + run.y + 1.5 * run.size, -run.at - run.size * 1.7,
+          9 * Math.sin(angle), 12 * rand() - 4, 5 * Math.cos(angle), 0.11, 0.19, 0.12, 0.72,
+          [0xef7fff, 0xffed9c, 0x8f83ff][i % 3])
+      }
+      return
+    }
+    if (cue === 'splinters' && item) {
+      const x = bend(item.s), y = ground(item.s, 0)
+      for (let i = 0; i < 10 * density; i++) {
+        const dx = (rand() - 0.5) * 2.45
+        planks.spawn(x + dx, y + 0.75 + rand(), -item.s, -dx * 4 + 6, rand() * 2, -46,
+          0.09, 0.09, 1.7, 0.24, 0xffd967)
+      }
+      return
+    }
+    if (cue === 'break' && item) {
+      const clay = item.kind === 'pots', cart = item.kind === 'cart'
+      const x = bend(item.s) + item.x, y = ground(item.s, item.x)
+      for (let i = 0; i < (cart ? 20 : 12) * density; i++) {
+        const offset = (rand() * 2 - 1) * item.half
+        const direction = offset * 5 + side * 3.7
+        planks.spawn(x + offset, y + 0.64 + rand(), -item.s, direction, 1 + rand() * 6, -3 - rand() * 7,
+          clay ? 0.19 : cart ? 0.77 : 0.115, clay ? 0.13 : cart ? 0.22 : 0.96, 0.1, 0.58 + rand() * 0.3,
+          clay ? 0xff8653 : cart ? 0xffdda3 : 0xffe36a)
+        petals.spawn(x + offset, y + 0.6, -item.s, direction * 1.4, rand() * 6.6, -rand() * 6,
+          0.078, 0.025, 0.052, 0.68, i % 2 ? 0xffb300 : 0xff650e)
+      }
+      return
+    }
+    if (cue === 'stomp') {
+      const x = bend(run.at) + run.x, y = ground(run.at, run.x)
+      wave.position.set(x, y + 0.17, -run.at)
+      wave.rotation.x = -Math.PI / 2 + Math.atan((ground(run.at + 2, run.x) - ground(run.at - 2, run.x)) / 4)
+      life = 1
+      for (let i = 0; i < 48 * density; i++) {
+        const a = i * 2.4, xSpeed = Math.cos(a) * run.reach, zSpeed = Math.sin(a) * run.reach
+        bits.spawn(x, y + 0.09, -run.at, xSpeed * 4, 1 + rand() * 5, zSpeed * 4,
+          0.07, 0.12, 0.06, 0.3 + rand() * 0.31, i % 3 ? 0xffbc26 : 0xfffaaf)
+        if (i % 2) clouds.spawn(x, y + 0.17, -run.at, xSpeed * 2.8, 1.7, zSpeed * 2.8,
+          2.9, 1.27, 1, 0.48, wet(run.at) ? 0xbcefff : 0xf5c385)
+      }
+      return
+    }
+    const bite = cue === 'bite'
+    const gate = cue === 'smash'
+    const leaf = cue === 'rustle'
+    const step = cue === 'step'
+    const water = wet(run.at) > 0.2
+    if (cue === 'duck' || cue === 'jump' || cue === 'dive') return
+    const x = bend(run.at) + run.x + (step ? (Math.floor(run.stride * 2) % 2 ? -1 : 1) * 0.29 * run.size : 0)
+    const y = ground(run.at, run.x) + (bite ? 1.52 * run.size + run.y : 0.08)
+    const z = -run.at + (bite ? -1.72 * run.size : 0)
+    const celebration = cue === 'lantern' || cue === 'finish' || cue === 'minute' || cue === 'cascade' || cue === 'shortcut'
+    if (gate || cue === 'blessing' || celebration || ((step || cue === 'land' || cue === 'glide') && water)) {
+      for (let i = 0; i < (step ? 5 : celebration ? 46 : 23) * density; i++) {
+        const side = i % 2 ? -1 : 1
+        petals.spawn(x + side * rand(), y + (gate ? 1.2 : 0.22), z, side * (rand() * 5 + 1),
+          rand() * 4.8 + 1.6, 1.1 - rand() * 3.1, 0.083, 0.014, 0.046, 0.48 + rand() * 0.29,
+          i % 3 ? 0xff9d0e : 0xffdc40)
+      }
+    }
+    if (gate && item) {
+      for (let i = 0; i < 28 * density; i++) {
+        const side = i % 2 ? 1 : -1
+        planks.spawn(bend(item.s) + item.x + side * rand() * 2.25, y + rand() * 2.4, -item.s,
+          side * (4 + rand() * 12), 1 + rand() * 9, -1 - rand() * 9,
+          0.38 + rand() * 1.31, 0.068 + rand() * 0.27, 0.088, 0.63 + rand() * 0.43, 0xffdeab)
+      }
+    }
+    const magic = celebration || cue === 'torch' || cue === 'sprint' || cue === 'moon' || cue === 'crown' || cue === 'blessing' || cue === 'blocked'
+    const color = power ? tint.set(powers[power].color).getHex() : cue === 'blocked' ? 0x86ffac
+      : cue === 'moon' || run.monsoon ? 0x76edff : cue === 'crown' || run.sprinting ? 0xffc548
+      : bite ? (item?.kind === 'guava' ? 0xff4b28 : 0xffc21c)
+      : leaf ? 0x8cbc27 : gate ? 0xffab4d : water ? 0xc6f9ff : 0xc3854c
+    const count = step ? (water || run.sprinting ? 18 : 8) : bite ? 12 : gate ? 68 : magic ? 59 : 36
+    for (let i = 0; i < count * density; i++) {
+      const r = (leaf ? 0.088 : 0.021) + rand() * 0.041
+      const side = rand() - 0.5
+      const launch = cue === 'torch' || celebration
+      bits.spawn(launch ? bend(run.at) + Math.sign(side) * 5.54 : x + side,
+        y + (launch ? 2.76 : magic ? rand() : 0), z, side * (gate ? 21 : water ? 12 : 8),
+        rand() * (gate || magic ? 10 : step && !water ? 2.5 : 5.2),
+        rand() * 5 - (gate ? 6 : 0.8), r, r * (water ? 1.3 : 0.51), r * (run.sprinting ? 2.6 : 1.72),
+        0.21 + rand() * 0.46, color)
+    }
+    if (!bite && !magic) for (let i = 0; i < (step ? 3 : 11) * density; i++) {
+      const r = (0.8 + rand()) * (step ? 0.66 + 0.23 * run.size : 1.58)
+      clouds.spawn(x + (rand() - 0.5) * (step ? 0.58 : 3.8), y, z, (rand() - 0.5) * 3, rand() * 1.8, 1 + rand(),
+        r, r, 1, 0.29 + rand() * 0.42, water ? 0xd4fcff : 0xffcc8c)
+    }
+  }
+  return {
+    emit,
+    setBudget(low: boolean) { density = low ? 0.52 : 1 },
+    update(dt: number, run: Run, reduced: boolean) {
+      if (dt > 0 && run.nearCollapse && !run.hit) {
+        const s = run.at - run.lead
+        for (let i = 0; i < dt * density * (reduced ? 40 : 138); i++) {
+          const side = (rand() - 0.5) * 10
+          const x = bend(s) + side, y = ground(s, side)
+          bits.spawn(x, y, -s, side * 0.4, 1 + rand() * 4, 1, 0.46, 0.32, 0.43, 0.68, 0x794327)
+          clouds.spawn(x, y, -s, side, 2.5, -2, 2.1, 1.4, 1, 0.44, 0xe89a4a)
+        }
+        // The chase camera can't see the falling edge. Carry its dust up both shoulders.
+        if (!reduced && rand() < dt * density * 24) {
+          const pressure = 1 - run.lead / approachLead
+          const at = run.at + pressure * 5 + rand() * 2
+          for (const side of [-1, 1]) {
+            const offset = side * (4.6 + rand() * 0.6)
+            const x = bend(at) + offset, y = ground(at, offset)
+            clouds.spawn(x, y, -at, side, 2 + pressure * 4, -3, 1.5, 1 + pressure * 2, 1, 0.42, 0xe59849)
+            bits.spawn(x, y, -at, side * 2, 2 + rand() * 5, -1, 0.25, 0.32, 0.23, 0.5, 0x834829)
+          }
+        }
+      }
+      const wheel = run.wheel
+      if (dt > 0 && !reduced && Math.abs(run.at - ford) < 19) {
+        const height = run.reverseFalls ? 3.85 : 2.65
+        for (let i = 0; i < 330 * density * dt; i++) {
+          const side = i % 2 ? 1 : -1
+          const s = run.at + rand() * 8
+          if (Math.abs(s - ford) > 8.7) continue
+          const x = bend(s) + run.x * 0.25 + side * 3.8
+          bits.spawn(x, surface + height - 0.45, -s, side * (rand() - 0.78) * 3,
+            rand() * 5, -2, 0.063, 0.12, 0.055, 0.44, i % 3 ? 0xf1ffff : 0x87e5ff)
+          if (run.reverseFalls && i % 2) {
+            bits.spawn(bend(ford) - 8.2 + rand(), surface + rand() * 1.8, -ford + rand() * 7 - 3.5,
+              rand() * 2, 15 + rand() * 9, 0, 0.08, 0.38, 0.08, 0.76, 0xc6f8ff)
+          }
+        }
+      }
+      if (wheel?.onLine && !run.hit) {
+        const x = bend(wheel.s) + wheel.x, y = ground(wheel.s, wheel.x)
+        for (let i = 0; i < 6 * density; i++) {
+          const spray = i % 2 && wet(wheel.s)
+          bits.spawn(x + rand() * 0.8 - 0.4, y + 0.24, -wheel.s, rand() * 5 - 2.5, rand() * 6.5, rand() * 3,
+            0.06, 0.06, 0.24, 0.23, spray ? 0xe8ffff : 0xffc111)
+        }
+      }
+      life = Math.max(0, life - dt * 2.8)
+      wave.visible = life > 0
+      wave.scale.setScalar((1 - life ** 3) * run.reach)
+      wave.material.opacity = life * 0.85
+      bits.move(dt); planks.move(dt); clouds.move(dt); petals.move(dt)
+      ward.visible = run.guarded > 0
+      if (ward.visible) {
+        ward.position.set(bend(run.at) + run.x, ground(run.at, run.x) + run.y + 1.08 * run.size, -run.at)
+        ward.scale.set(1.47, 1.44, 2.67).multiplyScalar(run.size + 0.35 * (0.7 - run.guarded))
+        ward.material.uniforms.strength.value = run.guarded * 1.48
+      }
+    },
+    clear() { life = 0; bits.reset(); planks.reset(); clouds.reset(); petals.reset() },
+  }
+}

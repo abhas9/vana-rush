@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env*
+.DS_Store
+*.log
+test-results/
+
+# Only optimized runtime assets belong in the game repository.
+*.obj
+*.blend
+*.blend1

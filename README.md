@@ -1,0 +1,106 @@
+# Vana Rush
+
+For 66 million years, only his echo answered. This New Year's Eve, the last dinosaur has one wish: **someone to roar back.**
+
+Vana Rush is a 3D browser game set in the lost forest of Shivalik. Choose **12 Grapes** for the New Year story or **Endless** for the original Diwali runner. Both play locally with WebGL 2.
+
+[Play Vana Rush](https://abhas9.github.io/vana-rush/) · [Watch the 18-second One More Roar teaser](media/one-more-roar.mp4) · [Watch the Endless demo](media/vana-rush.mp4)
+
+## One More Roar · New Year 2027
+
+The story takes its cue from [Spain's twelve lucky grapes](https://www.spain.info/en/calendar/new-years-eve/): one grape per midnight chime, one for each month of the coming year. In Shivalik, the bells follow your progress rather than a real-world clock. The challenge is playable year-round.
+
+Steer through the **purple grapes in gold rings** on a fixed 700 m trail. Each one lights a month and grants a power, from a giant stomp to a waterfall that flows uphill. The purple arrows help you line up; you can catch a grape even while airborne. Ordinary fruit still helps you grow but doesn't count toward the twelve.
+
+Catch all twelve in one run to see the ending and unlock **Celestial Rex** in Forest Trials. Even a partial run earns a playful 2027 fortune based on your catches. Share the illustrated card on a supported phone or save it as a PNG. Add `#grapes` to the game's URL to invite someone straight to the challenge.
+
+**Endless** keeps its own records, checkpoints, secrets and trials. A story attempt never consumes your first Endless shield or overwrites a checkpoint.
+
+## Play
+
+| Action | Keyboard | Phone (Tilt or Touch) |
+| --- | --- | --- |
+| Start from zero | Space | Choose a control style, then tap Play or Fresh run |
+| Continue from a checkpoint | R | Tap Continue and the distance |
+| Steer | A/D or Left/Right | Tilt left/right or drag horizontally in Touch mode |
+| Sprint (optional) | Hold Shift | Hold Rush |
+| Jump | Space or Up | Swipe up |
+| Stomp while airborne | Tap S or Down | Swipe down in the air |
+| Duck | Hold S or Down | Swipe down; the Rex stands up automatically |
+| Switch camera | C | Camera button |
+| Pause or resume | P or Escape | Pause or Resume |
+| Toggle audio | M | Speaker button |
+
+Use **F** for fullscreen where supported. Both portrait and landscape are supported.
+
+### Phone controls
+
+With **Tilt**, hold the phone comfortably when starting. Small movements near center are ignored. Lean farther to steer faster, then level the phone to stop steering. Rotating the screen pauses tilt play; tap **Recenter & resume** to set a new neutral position.
+
+Tilt needs a compatible browser and a secure context such as HTTPS on GitHub Pages. Allow motion access when prompted. If motion access is blocked or the browser doesn't provide readings, the game switches to **Touch**. Drag anywhere on the playfield to steer. Use the same up/down swipes in both modes. Hold **Rush** for optional speed.
+
+Choose **Buttons** on the menu or while paused for the original left-thumb steering, Jump, Duck/Stomp and Rush controls. Short illustrations teach steering, the first wall, the cart, ducking, jumping and the bridge during play. Your control preference and learned gestures stay in this browser.
+
+## Valley Stomp
+
+[![A run through the Shivalik foothills](media/vana-rush.gif)](media/vana-rush.mp4)
+
+Follow the gold chevrons down the first ridge. The ramp launches you automatically; the outside lanes stay on the ground. Steer in the air to line up with the cart. The action briefly slows on your first descent when the landing marker turns gold. **Swipe down, press Down or tap Stomp** to dive. Holding Duck before takeoff will not trigger a stomp.
+
+- Land early to shatter clay pots. The river parts for every runner, but hit the axle to reverse the waterfall and send the wheel through two bamboo screens for a **wheel combo**, a bonus mango and sprint energy.
+- Skip the stomp to follow the high fruit arc and carry speed out of the landing. A chalk footprint marks your previous landing on the next attempt.
+- Grow from Young to Hunter at 3 fruit and **Apex (2.5x)** at 9. The meter then counts down to **Titan (3.2x)** at 60 seconds in a single run. Pausing stops the clock. Titan lasts until the run ends.
+- Larger stomps reach more breakables. As Apex, sprint through the center of the first gate past the ford to splinter the next bamboo screen. Titan's sprinting footsteps also break nearby pots and cane on the climb. Red hazards never become smashable.
+
+## Staying ahead in Endless
+
+**You never need to sprint to survive.** Dodge red crosses, jump over full-width spikes and duck under downward chevrons. Release Duck once you're through. At 15 seconds the trail starts collapsing behind you. Running normally builds your lead automatically. Clearing obstacles, smashing gates and taking shortcuts push the collapse back faster.
+
+Spending a shield or staying crouched too long lets the collapse catch up. Glowing cracks spread inward from the edges and turn red as the gap shrinks. Run over them and keep dodging. If they burn white-hot, release Duck within two seconds. The countdown pauses during an automatic ramp jump and resets once you rebuild a 5 m lead. Guard cannot stop a collapse.
+
+Sprint in bursts for extra speed: holding sprint continuously tapers the boost. Release to recover and re-arm after running out. Sprint past three pairs of tall **mashaals** (torches) to trigger **Lantern Rush** immediately. It refills energy and accelerates on clear stretches, but you still need to steer, jump and duck.
+
+Smash gold timber to refill sprint energy. Consecutive gates build a chain; missing one or spending a shield resets the chain. A free shield protects the first turn of your first run. Steer left or right to select Lotus (pull fruit), Wind (longer sprints) or Guard (absorb one hit). Guard does not stack and leaves the pool for at least 24 seconds after a save. Wind and Lotus together unlock Monsoon while sprinting.
+
+After the first lap, steer onto a bridge before the path splits. The jade crossing is intact. The gold shortcut has more fruit and a break in the planks: jump the red marker to get a speed burst, energy and four meters of extra lead. Later laps mix sliding barricades and tighter jump/duck combinations. The side of the shortcut and the hazard patterns vary between runs.
+
+## Checkpoints
+
+Pass a **jade-banner gateway** to save automatically. The first three are at **484 m**, **1,038 m** and **1,496 m**. Gates follow clear stretches of trail roughly every 500 m, rather than dropping you into a bridge split, a jump or a combination of hazards.
+
+After a crash or on the title screen, choose **Continue** to return to your furthest gate. You keep the same route, growth clock, fruit, blessings and torch charge. You restart grounded in the center with full sprint energy, a 14 m lead and a brief slow approach. You can keep reaching new checkpoints and finding forest secrets.
+
+**Fresh run** starts from zero. Only fresh runs count toward personal bests and Forest Trials. A shorter run won't erase a farther checkpoint. The save stays in this browser on this site; if storage is blocked, it lasts only in the current tab.
+
+## Forest Trials
+
+Open **Forest Trials** before a run, from pause or after a crash. The journal shows up to three unfinished goals. All five count from the start: smash 15 objects in a run, go 30 seconds without a shield save, land three perfect cart stomps across runs, reach 1,000 m and survive to Titan.
+
+Finishing 1, 2, 3 and 5 trials unlocks Obsidian Rex, Monsoon Rex, Golden Maharaja and Firestorm Rex respectively. Equip any unlocked hide without changing the stats. Trial progress, your selection, best distance, two forest secrets and sound preference stay in your browser.
+
+## Run locally
+
+Use Node.js 22.12+ and npm.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the URL printed by Vite. For the production build, run `npm run build` followed by `npm run preview`. Serve `dist/` over HTTP rather than opening its HTML directly. There is no application backend, account, analytics, external asset service or API key.
+
+## GitHub Pages
+
+Keep the six optimized `public/rex-*` files and the compact textures in `public/start/` with the game. Vite generates compressed copies of the two startup meshes in `dist/start/` during the build. The original high-resolution model, private generation assets and credentials are not needed.
+
+The first push builds the game but skips publishing if Pages is off. In **Settings → Pages → Build and deployment → Source**, select **GitHub Actions**. Then open **Actions → Publish Vana Rush → Run workflow**, choose `main` and run it. No additional workflow or commit is needed.
+
+Once Pages is enabled, the [workflow](.github/workflows/pages.yml) publishes only `dist/` on pushes to `main` or `master`. Assets use relative paths, so repository subpaths and custom domains both work. The workflow creates no commits or deployment branch.
+
+## How it works
+
+The entire route is playable with the initial, lower-detail art. After startup, the game progressively upgrades textures and the Rex on capable devices, with a lighter water path for slower devices. It skips optional downloads on connections reporting data saver or 2G.
+
+The TypeScript simulation advances at 60 fixed steps per second. Three.js renders the skinned dinosaur, curved terrain, pickups and hazards. The legs use inverse kinematics to plant each foot as the ground moves. Web Audio synthesizes the percussion, footsteps, air and pickup notes locally.
+
+The MP4 and GIF live outside the game bundle. See [asset credits](public/credits.txt) for source material and licenses. The Rex is adapted from an AI-generated Tripo model. Preserve the embedded AI-origin metadata when processing the GLBs. Publication of the game does not grant a separate open-source license for the artwork.

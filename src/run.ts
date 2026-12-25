@@ -1,0 +1,954 @@
+export const step = 1 / 60
+export const length = 360
+export const edge = 4.9
+export const threshold = 3
+export const apex = 9
+export const titanTime = 60
+export const apexSize = 2.5
+export const titanSize = 3.2
+const chaseStart = 15
+export const bridge = { entry: 148, gap: 169, exit: 191, split: 1.22, lane: 3.35 }
+export const maxLead = 14
+export const approachLead = 9
+export const warningLead = 5
+export const recoveryTime = 2
+export const ford = 108
+export const surface = -0.51
+export const torches = [55, 110, 143, 215, 323, 347]
+export const riverLamps = Array.from({ length: 12 }, (_, i) => ford - 11 + i * 2)
+export const diyas = [1, 4, 27, 29, 31, 33, 35, ...riverLamps, 135, 138, 141, 220, 223, 226, 253, 256, 259, 325, 328, 331, 352]
+export const lampX = 5.44
+export const lip = 66
+export const axle = 90
+// Absolute metres, lateral target, month and gift. The route is identical on every attempt.
+export const grapes = [
+  [11, 0, 'January', 'First roar'],
+  [55, -3, 'February', 'Giant stomp'],
+  [124, 0, 'March', 'Fruit magnet'],
+  [166, 3, 'April', 'Sun crown'],
+  [244, -2, 'May', 'Second chance'],
+  [298, 3, 'June', 'Monsoon'],
+  [346, -2.5, 'July', 'Lantern flight'],
+  [416, -3, 'August', 'River reversal'],
+  [482, 0, 'September', 'Bridge guard'],
+  [585, -2, 'October', 'Titan'],
+  [646, 3, 'November', 'Thunder roar'],
+  [687, 0, 'December', 'Midnight'],
+] as const
+export const rampWidth = 3.55
+export const screens = [105, 120]
+const ridgeGate = 56
+const fordGate = 124
+
+// Assign each 500 m target to the nearest clear ridge or ford, never the split
+// or a red combo. Only the second return climb has a clear run-out after 307 m.
+export function checkpointAt(lap: number) {
+  if (lap === 2) return 318
+  if (!lap || lap === 3) return 0
+  const middle = lap * length + (ridgeGate + fordGate) / 2
+  const offset = Math.round(middle / 500) * 500 - middle
+  if (Math.abs(offset) > length / 2) return 0
+  return offset < 0 ? ridgeGate : fordGate
+}
+
+const firstWall = 48
+export const openingGate = 17
+const openingPots = 23
+const rushGate = 155
+const rushScreen = 164
+export const echoes = [0.48, 0.81, 1.14, 1.78]
+const altars = [132, 184, 244]
+const fordAltar = 119
+const tau = Math.PI * 2
+export const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x))
+function ease(x: number) {
+  const t = clamp(x, 0, 1)
+  return t * t * (3 - 2 * t)
+}
+
+export function bend(s: number) {
+  const at = (s % length + length) % length
+  const turn = clamp((at - 141) / 56, 0, 1)
+  return 8.6 * Math.sin(s * tau / 180) - 2.2 * Math.sin(s * tau / 90) + 5.6 * Math.sin(turn * Math.PI) ** 2
+}
+
+export function grade(s: number) {
+  const ridge = 7.65 * (1 - ease((s - 40) / 56) + ease((s - 289) / 71))
+  return ridge + 1.64 * Math.sin(s * tau / 120) - 0.94 * Math.cos(s * tau / 180)
+}
+
+export function ground(s: number, x: number) {
+  s = (s % length + length) % length
+  const ramp = ease((s - lip + 8) / 8) * (1 - ease((s - lip) / 6))
+  const rise = 1.37 * ramp * ease((rampWidth + 1 - Math.abs(x)) / 1.55)
+  const hill = grade(s) + rise + 0.038 * Math.sin(s * tau / 90) * x - 0.006 * x * x
+  const d = Math.abs(s - ford)
+  const bank = clamp((17 - d) / 6, 0, 1)
+  const bed = surface - 0.19 + 0.003 * x * x + 0.25 * clamp((d - 7) / 4, 0, 1)
+  return hill + (bed - hill) * bank * bank * (3 - 2 * bank)
+}
+
+export function heading(s: number) {
+  return -Math.atan((bend(s + 0.25) - bend(s - 0.25)) * 2)
+}
+
+export function wet(s: number) {
+  return clamp((11 - Math.abs(s % length - ford)) / 4, 0, 1)
+}
+
+export const powers = {
+  lotus: { name: 'Lotus', effect: 'Fruit pull', color: '#ff8ec8' },
+  wind: { name: 'Wind', effect: 'Longer sprint', color: '#78f4ff' },
+  guard: { name: 'Guard', effect: 'Block one hit', color: '#b3fb80' },
+}
+export type Power = keyof typeof powers
+export type Secret = 'moon' | 'crown'
+type Kind = 'fork' | 'gap' | 'collapse' | 'pots' | 'cane' | 'cart' | 'gate' | 'rock' | 'low' | 'arch' | 'brush' | 'mango' | 'guava' | 'grape' | 'blessing' | Secret
+export interface Thing {
+  kind: Kind
+  s: number
+  x: number
+  half: number
+  lift: number
+  used: boolean
+  deflected?: boolean
+  sliding?: boolean
+  month?: number
+}
+export type Cue = 'bite' | 'smash' | 'jump' | 'duck' | 'land' | 'grow' | 'crash' | 'rustle' | 'step'
+  | 'launch' | 'dive' | 'stomp' | 'break' | 'axle' | 'roll' | 'cascade' | 'glide'
+  | 'roar' | 'chime' | 'surge' | 'splinters' | 'shortcut' | 'rumble' | 'warning'
+  | 'sprint' | 'blessing' | 'blocked' | 'torch' | 'lantern' | 'finish' | 'minute' | 'wish' | 'miss' | Secret
+export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; bell?: number }
+
+// This is the only obstacle classification, shared by collision, signs and HUD.
+export function action(o: Thing) {
+  switch (o.kind) {
+    case 'gate': return 'smash'
+    case 'rock': return o.x > 0 ? 'left' : 'right'
+    case 'low': return 'jump'
+    case 'arch': return 'duck'
+    case 'fork': return 'choose'
+    case 'gap': return 'leap'
+    case 'collapse': return 'escape'
+  }
+}
+
+// Sliding walls settle before even a Titan's nose can reach them.
+export function obstacleX(o: Thing, ahead: number) {
+  return o.sliding ? o.x + Math.sign(o.x) * 3.35 * ease((ahead - 22) / 27) : o.x
+}
+
+function isHazard(o: Thing) {
+  const move = action(o)
+  return move && move !== 'smash'
+}
+
+export function bridgeEdge(s: number) {
+  return bridge.split + 1.25 * ease((s - bridge.entry) / 10) * ease((bridge.exit - s) / 10)
+}
+
+export function obstacleYaw(s: number) {
+  return heading(s) * 0.35
+}
+
+// Project the moving head and chest into the same rotated frame as the barricade.
+function contact(o: Thing, s: number, x: number, vx: number, size: number, forward: number) {
+  const yaw = heading(s) - vx * 0.024
+  const angle = obstacleYaw(o.s)
+  const side = bend(s) + x - bend(o.s) - o.x - Math.sin(yaw) * forward * size
+  const gap = o.s - s - Math.cos(yaw) * forward * size
+  return [side * Math.cos(angle) - gap * Math.sin(angle), gap * Math.cos(angle) + side * Math.sin(angle)]
+}
+
+// Clip a step to the time interval spent inside each expanded slab. Infinity means a miss.
+function sweep(a: number[], b: number[], width: number, depth: number) {
+  let start = 0, end = 1
+  for (let i = 0; i < 2; i++) {
+    const radius = i ? depth : width
+    const delta = b[i] - a[i]
+    if (Math.abs(delta) < 1e-8) {
+      if (Math.abs(a[i]) > radius) return Infinity
+      continue
+    }
+    const from = (-radius - a[i]) / delta, to = (radius - a[i]) / delta
+    start = Math.max(start, Math.min(from, to))
+    end = Math.min(end, Math.max(from, to))
+  }
+  return start <= end ? start : Infinity
+}
+
+function course(lap: number, seed: number) {
+  const objects: Thing[] = []
+  function place(kind: Kind, s: number, x: number, half: number, lift = 0) {
+    objects.push({ kind, s, x, half, lift, used: false, sliding: kind === 'rock' && lap >= 2 })
+  }
+  // Keep the opening readable. Later encounters vary within spaced, solvable slots.
+  const pattern = Math.imul((lap + 1) ^ Math.imul(seed + 1, 2654435761), 1597334677) >>> 0
+  const sign = lap && (pattern & 0x40000) ? -1 : 1
+  const fastSide = pattern & 0x200000 ? 1 : -1
+  const turn = lap && (pattern & 0x8000000) ? -1 : 1
+  const wall = lap ? firstWall + (pattern % 7) - 3 : firstWall
+  const first = lap ? 207 + (pattern >>> 5) % 7 : 205
+  const second = lap ? 268 + (pattern >>> 9) % 8 : 276
+  const third = lap ? 301 + (pattern >>> 13) % 7 : 311
+  const jumpFirst = lap > 0 && !!(pattern & 0x20000000)
+  const firstJump = lap === 1 || (lap > 1 && !jumpFirst)
+  function obstacle(s: number, jump: boolean) {
+    place(jump ? 'low' : 'arch', s, 0, 5.9)
+  }
+  if (lap) obstacle(10 + (pattern >>> 16) % 7, firstJump)
+  else place('gate', openingGate, 0, 2.87)
+  place('pots', openingPots, -1.1 * sign, 0.95)
+  place('cane', 34, -3.1 * sign, 1.18)
+  place('rock', wall, 1.42 * sign, 2.26)
+  const cartX = lap ? -2.15 * sign : -1.38
+  place('pots', 77, cartX, 1.1)
+  place('pots', 81, cartX - 1.47 * sign, 0.84)
+  place('cart', axle, cartX, 1.67)
+  place('cane', screens[0], cartX * 0.48, 1.2)
+  place('cane', screens[1], 0.85 * sign, 1.2)
+  place('pots', 74, 4.14 * sign, 0.82)
+  place('pots', 95, 4.05 * sign, 0.82)
+  if (lap) {
+    place('fork', bridge.entry, fastSide * bridge.lane, bridge.split)
+    place('gap', bridge.gap, fastSide * bridge.lane, 2.3)
+    place('gate', 157, fastSide * bridge.lane, 1.45)
+    place('cane', 180, fastSide * bridge.lane, 1.2)
+    place('pots', 174, -fastSide * bridge.lane, 0.93)
+  } else {
+    place('gate', rushGate, 0, 2.87)
+    place('cane', rushScreen, 0, 1.2)
+    place('gate', 173, 3, 1.55)
+  }
+  obstacle(first, jumpFirst)
+  if (lap >= 2) obstacle(first + (jumpFirst ? 35 : 29), !jumpFirst)
+  else place('gate', 231, 0, 2.87)
+  place('cane', 235, -2.9 * turn, 1.2)
+  place('pots', 230, -1.2 * turn, 0.9)
+  place('pots', 259, 3.5 * turn, 0.92)
+  place('rock', second, -2.32 * turn, 2.26)
+  place('pots', 288, 3.15 * turn, 0.95)
+  place('cane', 293, 1.2 * turn, 0.98)
+  if (lap >= 4) {
+    place('pots', 285, -2.3 * turn, 1.1)
+    place('cane', 294, -2.9 * turn, 1.2)
+  }
+  obstacle(third, !jumpFirst)
+  if (lap >= 3) obstacle(third + (jumpFirst ? 29 : 35), jumpFirst)
+  else place('gate', 335, 0, 2.87)
+  place('gate', 354, -3 * sign, 1.55)
+  for (const s of lap ? [fordAltar] : altars) place('blessing', s, 0, edge)
+  place('moon', ford, -3.72, 0.76)
+  place('crown', 225, 3.4, 0.94)
+  function line(start: number, end: number, from: number, to: number, count: number, high = false) {
+    for (let i = 0; i < count; i++) {
+      const t = i / (count - 1)
+      place(high || i === count - 1 ? 'guava' : 'mango', start + t * (end - start),
+        from + (to - from) * t, 1.04, high ? 1.6 * Math.sin(Math.PI * t) : 0)
+    }
+  }
+  line(4, 12, 0, -0.45, 3, firstJump)
+  line(20, 28, 0, -0.9 * sign, 3)
+  line(32, 49, -1.75 * sign, -3.35 * sign, 4)
+  line(53, 64, -3.35 * sign, cartX, 4)
+  line(68, 97, -4.28 * sign, -4.18 * sign, 6)
+  for (const [i, lift] of [4.3, 6.9, 8, 8.55, 8, 6.1, 3.8].entries()) {
+    place('guava', 73 + i * 4.5, cartX + (1.45 + i * 0.53) * sign, 1, lift)
+  }
+  line(108, 127, 2.3 * sign, 3.42 * sign, 5)
+  if (lap) {
+    const fast = fastSide * bridge.lane
+    line(134, 150, fast * 0.45, fast, 5)
+    line(154, 182, fast, fast, 10, true)
+    line(139, 180, -fast, -fast, 4)
+  } else {
+    line(138, 151, 1.8, 0, 4)
+    line(159, 171, 0.3, 3.18, 4)
+  }
+  if (jumpFirst) line(first - 6, first + 6, -1, 0.3, 5, true)
+  else line(first - 15, first - 9, 1.8, 1, 2)
+  line(214, 227, 0.4, 1.54 * sign, 4)
+  line(234, 247, 0, 2.75 * turn, 4, lap >= 2 && !jumpFirst)
+  line(second - 16, second + 2, 0.4, 3.45 * turn, 5)
+  line(283, 295, 3.32 * turn, 0.1, 3)
+  line(third - 6, third + 6, 0, 0, 5, !jumpFirst)
+  line(324, 332, 0, -0.5 * sign, 3)
+  line(339, 351, 0.1, -3 * sign, 4)
+  for (let i = 0; i < 33; i++) {
+    const s = 7.5 + i * 10.7
+    if (lap && s >= bridge.entry && s < bridge.exit) continue
+    if (objects.every(o => Math.abs(s - o.s) > 2.6 || o.kind === 'mango' || o.kind === 'guava')) {
+      place('brush', s, Math.sin(i * 2.67) * 3.23, 1.18)
+    }
+  }
+  return objects.sort((a, b) => a.s - b.s)
+}
+
+function midnightCourse(lap: number) {
+  const start = lap * length
+  const things = course(lap, 0).filter(o => {
+    if (o.kind === 'blessing' || o.kind === 'moon' || o.kind === 'crown') return false
+    if (o.kind !== 'guava' && o.kind !== 'mango') return true
+    return !grapes.some(([s]) => Math.abs(start + o.s - s) < 10)
+  })
+  grapes.forEach(([distance, x], month) => {
+    const s = distance - start
+    if (s >= 0 && s < length) things.push({ kind: 'grape', s, x, month, half: 1.95, lift: 0, used: false })
+  })
+  return things.sort((a, b) => a.s - b.s)
+}
+
+export class Run {
+  private readonly routeSeed: number
+  continuedFrom = 0
+  marker = 0
+  things = course(0, 0)
+  next: Thing[]
+  fork?: Thing
+  cart = this.things.find(o => o.kind === 'cart')!
+  readonly events: Event[] = []
+  readonly ranks = { lotus: 0, wind: 0, guard: 0 }
+  private deck: Power[] = ['lotus', 'wind', 'guard']
+  energy = 1
+  sprinting = false
+  exhausted = false
+  moonlight = 0
+  crowned = false
+  guarded = 0
+  private lastSave = 0
+  private guardReady = 0
+  lead = maxLead
+  private caughtTicks = 0
+  branch = 0
+  private shortcut = 0
+  private heldDuck = 0
+  private duckUntil = 0
+  starter = false
+  teachingTurn = false
+  newYear = false
+  months = 0
+  bells = 0
+  picked = 0
+  lights = 0
+  lit = 0
+  rushStart = -100
+  rushEnd = -100
+  private boostEnd = -100
+  chain = 0
+  bestChain = 0
+  crushed = 0
+  cascades = 0
+  reverseFalls = false
+  roarAge = Infinity
+  private splinterS = 0
+  diving = false
+  launched = false
+  landing?: { x: number; s: number }
+  lastLanding?: { x: number; s: number }
+  wheel?: { x: number; s: number; drift: number; hits: number; onLine: boolean }
+  reward = 0
+  rewardX = 0
+  private airSpeed = 0
+  private altitude = 0
+  private diveQueued = false
+  private momentum = 0
+  private sprintTime = 0
+  private rackFall = 0
+  distance = 0
+  private ticks = 0
+  x = 0
+  y = 0
+  vx = 0
+  speed = 17.5
+  fruit = 0
+  wrecked = 0
+  size = 1
+  crouch = 0
+  stride = 0
+  rush = 0
+  hit?: Thing
+  private buffer = 0
+  private wasDown = false
+
+  constructor(seed = Math.floor(Math.random() * 0x1000000), beginner = false) {
+    this.starter = beginner
+    this.routeSeed = seed
+    this.next = course(1, seed)
+    seed %= 6
+    if (seed >= 3) this.deck.reverse()
+    this.deck.push(...this.deck.splice(0, seed % 3))
+  }
+
+  static midnight() {
+    const run = new Run(0, true)
+    run.newYear = true
+    run.enterLap(midnightCourse(0))
+    return run
+  }
+
+  private enterLap(things: Thing[]) {
+    this.things = things
+    this.fork = things.find(o => o.kind === 'fork')
+    this.cart = things.find(o => o.kind === 'cart')!
+    this.next = this.newYear ? (this.lap ? [] : midnightCourse(1)) : course(this.lap + 1, this.routeSeed)
+    this.marker = this.newYear ? 0 : checkpointAt(this.lap)
+  }
+
+  private snapshot() {
+    return {
+      distance: this.lap * length + this.marker, seed: this.routeSeed, ticks: this.ticks,
+      fruit: this.fruit, size: this.size, ranks: { ...this.ranks }, guardReady: this.guardReady,
+      crowned: this.crowned, moonlight: this.moonlight, roared: this.roarAge !== Infinity,
+      lights: this.lights, lit: this.lit, rushStart: this.rushStart, rushEnd: this.rushEnd, boostEnd: this.boostEnd,
+      wrecked: this.wrecked, crushed: this.crushed, chain: this.chain, bestChain: this.bestChain,
+      cascades: this.cascades, reward: this.reward, rewardX: this.rewardX,
+      // The mouth can already have collected fruit beyond the gate.
+      taken: this.things.flatMap((o, i) => o.used && o.s > this.marker ? [i] : []),
+    }
+  }
+
+  static resume(save: Checkpoint): Run {
+    const run = new Run(save.seed)
+    run.distance = run.continuedFrom = save.distance
+    run.enterLap(course(run.lap, save.seed))
+    run.things.forEach((o, i) => { o.used = o.s <= run.at || save.taken.includes(i) })
+    run.ticks = save.ticks
+    run.size = save.size
+    run.fruit = save.fruit
+    run.ranks.lotus = save.ranks.lotus
+    run.ranks.wind = save.ranks.wind
+    run.ranks.guard = save.ranks.guard
+    run.guardReady = save.guardReady
+    run.crowned = save.crowned
+    run.moonlight = save.moonlight
+    if (save.roared) run.roarAge = 3
+    run.lights = save.lights
+    run.lit = save.lit
+    run.rushStart = save.rushStart
+    run.rushEnd = save.rushEnd
+    run.boostEnd = save.boostEnd
+    run.wrecked = save.wrecked
+    run.crushed = save.crushed
+    run.chain = save.chain
+    run.bestChain = save.bestChain
+    run.cascades = save.cascades
+    run.reward = save.reward
+    run.rewardX = save.rewardX
+    return run
+  }
+
+  get time() { return this.ticks * step }
+  get finished() { return this.newYear && this.distance >= 700 }
+  get won() { return this.finished && this.picked === grapes.length }
+  get titan() { return this.time >= titanTime || !!(this.months & (1 << 9)) }
+  get hunter() { return this.titan || this.fruit >= threshold }
+  get apex() { return this.titan || this.fruit >= apex }
+  get at() { return this.distance % length }
+  get lap() { return Math.floor(this.distance / length) }
+  get lantern() { return this.distance < this.rushEnd }
+  get chasing() { return !this.newYear && this.time >= chaseStart }
+  get nearCollapse() { return this.chasing && this.lead < approachLead }
+  get inDanger() { return this.chasing && this.lead < warningLead }
+  get recoveryLeft() { return recoveryTime - this.caughtTicks * step }
+  get dragging() { return this.heldDuck > 1.15 }
+  get safeTime() { return this.time - this.lastSave }
+  get monsoon() { return this.sprinting && this.ranks.lotus > 0 && this.ranks.wind > 0 }
+  get pull() { return this.monsoon ? 11 : 1.28 + 1.22 * this.ranks.lotus }
+
+  // A magnet must not collect the shortcut's rewards from the intact bridge.
+  canPull(o: Thing) {
+    if (!this.fork || o.s < bridge.entry || o.s > bridge.exit) return true
+    return (this.branch || Math.sign(this.x)) * o.x > 0
+  }
+
+  choice(s: number, left: boolean): Power {
+    const lap = Math.floor(this.distance / length) + Number(s < this.at - 18)
+    const index = (s === fordAltar ? 0 : altars.indexOf(s)) + lap
+    const key = this.deck[(index + (left ? 0 : 1)) % 3]
+    if (key !== 'guard' || (!this.ranks.guard && !this.guardReady)) return key
+    return this.deck[(index + 2) % 3]
+  }
+
+  jump() {
+    this.duckUntil = 0
+    this.buffer = 0.13
+  }
+  stomp() { if (this.y > 0) this.diveQueued = true }
+  get autoDuck() { return this.time < this.duckUntil }
+  swipeDown() {
+    if (this.y) {
+      this.stomp()
+      // A late jump/duck combo can require ducking as soon as the stomp lands.
+      if (!this.things.some(o => o.kind === 'arch' && !o.used && o.s > this.at && o.s - this.at < this.speed)) return
+    }
+    this.duckUntil = this.time + 0.94
+  }
+
+  get reach() { return this.months & 2 ? 9 : this.titan ? 7.2 : this.apex ? 6.1 : this.hunter ? 4.9 : 3.8 }
+  get onTarget() {
+    return !this.cart.used && Math.abs(this.landingGap) <= this.reach - 0.45 &&
+      Math.abs(this.x - this.cart.x) <= this.cart.half + 0.36
+  }
+  get timeScale() {
+    if (this.newYear && this.bells === grapes.length) return 0.48
+    if (this.teachingTurn && this.distance >= openingGate && this.distance < firstWall) return 0.58
+    // Ease back into full speed without changing launch physics or jump distances.
+    if (this.continuedFrom && this.distance < this.continuedFrom + 36) {
+      return 0.32 + 0.68 * ease((this.distance - this.continuedFrom) / 36)
+    }
+    if (this.lap || !this.launched || this.diving || this.at >= axle || !this.onTarget) return 1
+    // Keep roughly 600 ms of real aiming time as the approach gets faster.
+    return clamp(18 / this.speed, 0.56, 0.8)
+  }
+  get landingGap() {
+    // Refine the time of impact on the slope, not a flat plane at the axle.
+    let s = axle
+    for (let i = 0; i < 2; i++) {
+      const fall = Math.max(0, this.altitude - ground(s, this.x))
+      s = this.at + this.speed * (Math.sqrt(22 * 22 + 40 * fall) - 22) / 20
+    }
+    return axle - s
+  }
+
+  private ring(o: Thing, caught: boolean) {
+    const month = o.month!
+    o.used = true
+    this.bells++
+    this.events.push({ cue: caught ? 'wish' : 'miss', item: o })
+    if (!caught) return
+    this.months |= 1 << month
+    this.picked++
+    this.energy = 1
+    this.exhausted = false
+    switch (month) {
+      case 0:
+        this.fruit = Math.max(this.fruit, threshold)
+        this.roarAge = 0
+        break
+      case 1: break // Giant stomp is applied by reach.
+      case 2: this.ranks.lotus = 3; break
+      case 3: this.crowned = true; break
+      case 4: case 8: this.ranks.guard = 1; break
+      case 5: this.ranks.wind = this.ranks.lotus = 3; break
+      case 6:
+        this.rushStart = this.distance
+        this.rushEnd = this.distance + 46
+        this.boostEnd = this.distance // Free sprint energy, not forced acceleration into the spikes.
+        break
+      case 7: this.reverseFalls = true; break
+      case 9: break // The October grape activates Titan immediately.
+      case 10:
+        this.roarAge = 0
+        for (const item of this.things) {
+          if (!item.used && item.s > this.at && item.s < this.at + 28 &&
+            (item.kind === 'cane' || item.kind === 'pots' || item.kind === 'arch')) {
+            item.used = item.deflected = true
+            this.crushed++
+            this.events.push({ cue: 'break', item })
+          }
+        }
+        break
+      case 11: this.crowned = true; break
+    }
+  }
+
+  private eat() {
+    this.fruit++
+    this.energy = Math.min(1, this.energy + 0.023)
+    this.events.push({ cue: 'bite' })
+    if (!this.titan && (this.fruit === threshold || this.fruit === apex)) {
+      this.events.push({ cue: 'grow' })
+      this.rush = 1.15
+    }
+  }
+
+  private crush(o: Thing, direct = false) {
+    o.used = true
+    this.crushed++
+    const side = Math.sign(o.x - this.x) || 1
+    this.events.push({ cue: 'break', item: o, side })
+    if (o.kind !== 'cart') return
+    const endX = this.things.find(item => item.kind === 'cane' && item.s === screens[1])!.x
+    // A late stomp can be several metres beyond the axle. Eject ahead of the feet,
+    // on the same line, so the fastest Rex cannot take the first screen from the wheel.
+    const drift = direct ? (endX - o.x) / (screens[1] - axle) : side * 0.52
+    const s = direct ? Math.max(axle, this.at + 1.5) : axle
+    this.wheel = { x: o.x + drift * (s - axle), s, drift, hits: 0, onLine: direct }
+    if (direct) {
+      this.reverseFalls = true
+      this.rush = 1.4
+      this.events.push({ cue: 'axle', item: o })
+    }
+  }
+
+  private roll() {
+    if (this.splinterS) {
+      this.splinterS += step * 46
+      if (this.splinterS >= rushScreen) {
+        const screen = this.things.find(o => o.s === rushScreen && o.kind === 'cane')!
+        if (!screen.used) this.crush(screen)
+        this.splinterS = 0
+      }
+    }
+    if (this.rackFall > 0) {
+      this.rackFall -= step
+      if (this.rackFall <= 0) {
+        const pots = this.things.find(o => o.kind === 'pots' && o.s === openingPots)
+        if (pots && !pots.used) this.crush(pots)
+      }
+    }
+    if (this.reward > 0) {
+      this.reward = Math.max(0, this.reward - step)
+      if (!this.reward) this.eat()
+    }
+    const w = this.wheel
+    if (!w) return
+    const start = w.s
+    w.s += 44 * step
+    w.x += (w.s - start) * w.drift
+    if (w.onLine) {
+      for (const o of this.things) {
+        if (o.kind !== 'cane' || o.used || o.s <= start || o.s > w.s) continue
+        const impactX = w.x - (w.s - o.s) * w.drift
+        if (Math.abs(impactX - o.x) > o.half) continue
+        this.crush(o)
+        w.hits++
+        this.events.push({ cue: 'roll', item: o })
+        if (w.hits === screens.length) {
+          this.cascades++
+          this.energy = Math.min(1, this.energy + 0.35)
+          this.reward = 0.44
+          this.rewardX = o.x
+          this.events.push({ cue: 'cascade', item: o })
+          w.drift = Math.sign(w.x) * 0.45
+        }
+      }
+    }
+    if (Math.abs(w.x) > 8 || w.s > screens[1] + 16) this.wheel = undefined
+  }
+
+  private flight(last: number, oldX: number, down: boolean) {
+    const launch = last < lip && this.at >= lip && Math.abs(this.x) <= rampWidth
+    const pressed = this.diveQueued || (down && !this.wasDown)
+    this.diveQueued = false
+    const duck = down && !this.y && !launch
+    if (duck && !this.wasDown) this.events.push({ cue: 'duck' })
+    this.wasDown = down
+    this.crouch += ((duck ? 1 : 0) - this.crouch) * 0.31
+    if (!this.y && (launch || (this.buffer > 0 && !duck))) {
+      this.launched = launch
+      this.altitude = ground(last, oldX)
+      const slope = (ground(last + 1, oldX) - ground(last - 1, oldX)) * 0.5
+      this.airSpeed = launch ? 12.1 : 9.9 + clamp(slope * this.speed, -2, 3)
+      this.buffer = 0
+      this.events.push({ cue: launch ? 'launch' : 'jump' })
+    } else if (this.y && pressed && !this.diving) {
+      this.diving = true
+      this.airSpeed = -22
+      this.events.push({ cue: 'dive' })
+    }
+    this.buffer -= step
+    if (this.y || this.airSpeed) {
+      this.altitude += (this.airSpeed - 10 * step) * step
+      this.airSpeed -= 20 * step
+      this.y = Math.max(0, this.altitude - ground(this.at, this.x))
+      if (!this.y) {
+        if (this.launched) this.landing = { x: this.x, s: this.at }
+        if (this.diving) {
+          this.events.push({ cue: 'stomp' })
+          for (const o of this.things) {
+            if (o.used || (o.kind !== 'cart' && o.kind !== 'pots' && o.kind !== 'cane')) continue
+            const lateral = Math.max(0, Math.abs(o.x - this.x) - o.half)
+            // Touchdown is between ticks. Include the distance swept during this step.
+            const gap = Math.max(0, o.s - this.at, last - o.s)
+            if (o.kind === 'cart') {
+              if (gap <= this.reach && lateral <= 0.36) this.crush(o, true)
+            } else if (Math.hypot(lateral, gap) <= this.reach) this.crush(o)
+          }
+        } else if (this.launched) {
+          this.momentum = Math.max(this.momentum, 4.4)
+          this.events.push({ cue: 'glide' })
+        } else this.events.push({ cue: 'land' })
+        this.airSpeed = 0
+        this.diving = this.launched = false
+      }
+    }
+    return duck
+  }
+
+  private impactFraction(o: Thing, last: number, oldX: number, oldVx: number) {
+    const depth = o.kind === 'rock' ? 1.13 : o.kind === 'gate' ? 0.48 : 0.83
+    const body = (forward: number, radius: number) => {
+      const a = contact(o, last, oldX, oldVx, this.size, forward)
+      const b = contact(o, this.at, this.x, this.vx, this.size, forward)
+      // Keep the full nose reach but don't scale the side padding past the skinned torso.
+      const width = Math.min(radius * this.size, 0.5 * this.size + 0.1)
+      return sweep(a, b, o.half + width, depth + radius * this.size)
+    }
+    return Math.min(body(1.93 + this.crouch * 0.04, 0.56), body(0.61, 0.69))
+  }
+
+  private loseGround(o: Thing) {
+    if (o.kind !== 'collapse' && (this.starter || this.ranks.guard)) {
+      if (this.starter) this.starter = false
+      else {
+        this.ranks.guard = 0
+        this.guardReady = this.time + 24
+      }
+      this.lastSave = this.time
+      this.chain = 0
+      this.guarded = 0.7
+      if (this.chasing) this.lead = Math.min(this.lead, warningLead - 1)
+      o.used = o.deflected = true
+      this.events.push({ cue: 'blocked', item: o })
+      return
+    }
+    this.hit = o
+    this.events.push({ cue: 'crash', item: o })
+  }
+
+  private crossing(o: Thing) {
+    if (o.kind === 'fork') {
+      if (this.at < o.s) return
+      if (Math.abs(this.x) < o.half) {
+        this.loseGround(o)
+        if (this.hit) return
+        this.x = -o.x
+      }
+      this.branch = Math.sign(this.x)
+      if (this.branch * o.x < 0) this.things.find(item => item.kind === 'gap')!.used = true
+      o.used = true
+    } else if (this.at >= o.s - 3) {
+      if (this.y < 0.65) this.loseGround(o)
+      else if (this.at >= o.s + 3) {
+        o.used = true
+        this.shortcut = 1.25
+        this.energy = Math.min(1, this.energy + 0.38)
+        this.lead = Math.min(maxLead, this.lead + 4)
+        this.events.push({ cue: 'shortcut' })
+      }
+    }
+  }
+
+  step(steer: number, down: boolean, sprint = false) {
+    this.events.length = 0
+    if (this.hit || this.finished) return
+    this.ticks++
+    if (this.guardReady && this.time >= this.guardReady &&
+      !this.things.some(o => o.kind === 'blessing' && !o.used && o.s >= this.at && o.s - this.at < 28)) {
+      this.guardReady = 0
+    }
+    this.shortcut = Math.max(0, this.shortcut - step)
+    this.rush = Math.max(0, this.rush - step)
+    this.guarded = Math.max(0, this.guarded - step)
+    this.moonlight = Math.max(0, this.moonlight - step)
+    if (!sprint) this.exhausted = false
+    const active = this.lantern || (sprint && !this.exhausted && this.energy > 0)
+    if (active && !this.sprinting) this.events.push({ cue: 'sprint' })
+    this.sprinting = active
+    this.sprintTime = active ? this.sprintTime + step : Math.max(0, this.sprintTime - step * 2)
+    this.energy = this.lantern ? 1 : clamp(this.energy + step * (active ? -1 / (3 + 0.65 * this.ranks.wind) : 0.15), 0, 1)
+    if (this.energy === 0) this.exhausted = true
+    const last = this.at
+    const slope = (ground(last - 2, this.x) - ground(last + 2, this.x)) / 4
+    if (!this.y) this.momentum += (clamp(slope * 22, -1, 7) - this.momentum) * 0.038
+    const sprintBoost = this.lantern && this.distance < this.boostEnd ? 9
+      : sprint && active ? 8 - 5 * ease((this.sprintTime - 0.7) / 1.8) : 0
+    const pressure = clamp((this.time - chaseStart) / 55, 0, 1)
+    const target = 17.5 + Math.min(4.5, this.distance / 16) + 2.6 * Math.min(1, this.rush * 2) + sprintBoost + this.momentum
+    const pace = Math.min(31, target) + pressure * 5 + 4 * Math.min(1, this.shortcut * 2)
+    this.speed += (pace - this.speed) * (this.y ? 0.014 : 0.085)
+    const dx = this.speed * step
+    this.distance += dx
+    const oldX = this.x, oldVx = this.vx
+    this.vx += (steer * 9.7 - this.vx) * (steer ? 0.168 : 0.26)
+    this.x = clamp(this.x + this.vx * step, -edge, edge)
+    if (Math.abs(this.x) === edge) this.vx = 0
+    if (this.at >= bridge.exit || this.at < last) this.branch = 0
+    if (this.branch && this.x * this.branch < bridgeEdge(this.at)) {
+      this.x = this.branch * bridgeEdge(this.at)
+      this.vx = 0
+    }
+    const stride = this.stride
+    this.stride += dx / (5.46 * this.size)
+    this.roll()
+    const duck = this.flight(last, oldX, down || this.autoDuck)
+    const previousLead = this.lead
+    if (this.chasing) {
+      if (this.ticks === chaseStart / step) this.events.push({ cue: 'rumble' })
+      this.heldDuck = duck ? this.heldDuck + step : 0
+      // Clean travel opens the gap, even on the safe route with no sprint or pickups.
+      this.lead = clamp(this.lead + (this.dragging ? -6 * step : dx / 30), 0, maxLead)
+    }
+    if (!this.y && Math.floor(this.stride * 2) !== Math.floor(stride * 2)) {
+      this.events.push({ cue: 'step' })
+      if (this.titan && this.sprinting && this.at > bridge.exit) {
+        for (const item of this.things) {
+          if (!item.used && (item.kind === 'cane' || item.kind === 'pots') &&
+            Math.hypot(item.s - this.at, item.x - this.x) < this.reach) this.crush(item)
+        }
+      }
+    }
+    if (this.at < last) {
+      this.lit = 0
+      this.reverseFalls = false
+      this.lastLanding = this.landing ?? this.lastLanding
+      this.landing = undefined
+      this.enterLap(this.next)
+    }
+    if (last < axle + 4 && this.at >= axle + 4) this.events.push({ cue: 'surge' })
+    if (!this.newYear && this.apex && this.roarAge === Infinity && last < 228 && this.at >= 228) {
+      this.roarAge = 0
+      this.events.push({ cue: 'roar' })
+    } else if (this.roarAge < 2.5) {
+      const age = this.roarAge
+      this.roarAge += step
+      for (let bell = 0; bell < echoes.length; bell++) {
+        if (!this.newYear && age < echoes[bell] && this.roarAge >= echoes[bell]) this.events.push({ cue: 'chime', bell })
+      }
+    }
+    if (this.distance - dx < this.rushEnd && !this.lantern) {
+      this.sprintTime = 0
+      this.events.push({ cue: 'finish' })
+    }
+    for (let i = 0; i < torches.length; i++) {
+      if (last >= torches[i] || this.at < torches[i] || !active || this.lantern) continue
+      this.lit |= 1 << i
+      if (++this.lights === 3) {
+        this.lights = 0
+        this.rushStart = this.lap * length + torches[i]
+        // Keep the energy reward, but release forced acceleration ahead of a decision.
+        const hazard = this.things.find(o => !o.used && o.s > this.at && isHazard(o))
+        const nextHazard = this.next.find(isHazard)
+        const clearance = (hazard?.s ?? (nextHazard ? length + nextHazard.s : Infinity)) - torches[i]
+        this.rushEnd = this.rushStart + 46
+        this.boostEnd = this.rushStart + clamp(clearance - 30, 0, 46)
+        this.lead = Math.min(maxLead, this.lead + 2)
+        this.exhausted = false
+        this.events.push({ cue: 'lantern' })
+      } else {
+        this.events.push({ cue: 'torch' })
+      }
+    }
+    if (this.ticks === titanTime / step) {
+      this.events.push({ cue: 'minute' })
+    }
+    const scale = this.titan ? titanSize : this.apex ? apexSize
+      : this.hunter ? 1.46 + (this.fruit - threshold) * 0.009 : 1 + this.fruit * 0.026
+    this.size += (scale - this.size) * 0.065
+    // The Titan's snout reaches past the old seven-metre collision window.
+    const lookahead = Math.max(7, 2.55 * this.size + 1.2)
+    for (const o of this.things) {
+      const gap = o.s - this.at
+      if (gap > lookahead) break
+      // Count a clean pass once, even for jumps and ducks already marked used.
+      // The gap has its own reward and is skipped entirely on the safe bridge.
+      if (gap < -1.6 && last - o.s <= 1.6) {
+        if (o.kind === 'gate' && !o.used) this.chain = 0
+        if (o.kind === 'arch') this.duckUntil = 0
+        if (!this.dragging && !o.deflected && o.kind !== 'gap' && isHazard(o)) {
+          this.lead = Math.min(maxLead, this.lead + 2)
+        }
+      }
+      if (o.used) continue
+      if (o.kind === 'grape') {
+        // Each chime tests steering, independent of jump height, size and fruit magnets.
+        if (gap <= 1.7 * this.size && Math.abs(this.x - o.x) <= o.half) this.ring(o, true)
+        else if (gap < -1.6) this.ring(o, false)
+        continue
+      }
+      if (o.kind === 'fork' || o.kind === 'gap') {
+        this.crossing(o)
+        if (this.hit) break
+        continue
+      }
+      if (gap < -1.6) continue
+      const food = o.kind === 'mango' || o.kind === 'guava'
+      if (o.kind === 'cart' || o.kind === 'cane' || o.kind === 'pots') {
+        if (this.y > (o.kind === 'pots' ? 0.65 : 1.4) || (this.diving && o.kind === 'cart')) continue
+        if (gap <= 0.6 + 0.93 * this.size && Math.abs(this.x - o.x) <= o.half + 0.38 * this.size) this.crush(o)
+        continue
+      }
+      const move = action(o)
+      let f: number
+      if (move && move !== 'jump') {
+        f = this.impactFraction(o, last, oldX, oldVx)
+        if (!Number.isFinite(f)) continue
+      } else {
+        const reach = food ? 1.7 * this.size : move === 'jump' ? 0.63 + this.size * 0.42 : 1.08
+        if (gap > reach) continue
+        f = clamp((gap + dx - reach) / dx, 0, 1)
+        const side = Math.abs(oldX + f * (this.x - oldX) - o.x)
+        if (side > (food ? this.pull : o.half + 0.32)) continue
+      }
+      if (food) {
+        if (!this.canPull(o)) continue
+        const verticalReach = o.lift > 1.6 ? 1.85 : this.ranks.lotus ? Infinity : 1.06
+        if (Math.abs(this.y - o.lift) > verticalReach) continue
+        o.used = true
+        this.eat()
+      } else if (o.kind === 'blessing') {
+        o.used = true
+        const power = this.choice(o.s, this.x < 0)
+        this.ranks[power] = Math.min(power === 'guard' ? 1 : 3, this.ranks[power] + 1)
+        this.energy = Math.min(1, this.energy + 0.22)
+        this.events.push({ cue: 'blessing', power })
+      } else if (o.kind === 'moon' || o.kind === 'crown') {
+        if (o.kind === 'moon') {
+          if (this.y > 0.24) continue
+          this.moonlight = 9
+        } else {
+          if (this.y < 1.07 || this.crowned) continue
+          this.crowned = true
+        }
+        o.used = true
+        this.events.push({ cue: o.kind })
+      } else if (o.kind === 'brush') {
+        if (this.y > 0.48) continue
+        o.used = true
+        this.events.push({ cue: 'rustle', item: o })
+      } else if (move === 'smash') {
+        o.used = true
+        if (o.s === openingGate) this.rackFall = 0.28
+        if (o.s === rushGate && this.apex && this.sprinting && Math.abs(this.x) < 1.5) {
+          this.splinterS = o.s
+          this.events.push({ cue: 'splinters', item: o })
+        }
+        this.wrecked++
+        this.lead = Math.min(maxLead, this.lead + 1.15)
+        this.bestChain = Math.max(this.bestChain, ++this.chain)
+        this.energy = Math.min(1, this.energy + (this.apex ? 0.18 : this.hunter ? 0.14 : 0.1))
+        this.rush = 1.28
+        this.events.push({ cue: 'smash', item: o })
+      } else if ((move === 'jump' && this.y > 0.89) || (move === 'duck' && duck)) {
+        if (gap < -0.6) o.used = true
+      } else {
+        this.loseGround(o)
+        if (!this.hit) continue
+        this.distance -= dx * (1 - f)
+        this.x = oldX + (this.x - oldX) * f
+        this.vx = oldVx + (this.vx - oldVx) * f
+        this.stride = stride + (this.stride - stride) * f
+        break
+      }
+    }
+    // Resolve all rewards first. A brief recovery pauses but doesn't reset the grace period.
+    if (!this.inDanger) this.caughtTicks = 0
+    else if (!this.hit) {
+      if (previousLead >= warningLead || (!this.lead && previousLead > 0 && !this.caughtTicks)) {
+        this.events.push({ cue: 'warning' })
+      }
+      // The ramp takes control of takeoff. Give the player the full landing before resuming the countdown.
+      if (!this.lead && !this.launched) {
+        if (this.caughtTicks >= recoveryTime / step) {
+          this.loseGround({ kind: 'collapse', s: this.at, x: this.x, half: 0, lift: 0, used: true })
+        } else this.caughtTicks++
+      }
+    }
+    if (this.distance >= firstWall) this.starter = false
+    if (!this.hit && last < this.marker && this.at >= this.marker) return this.snapshot()
+  }
+}
+
+export type Checkpoint = NonNullable<ReturnType<Run['step']>>

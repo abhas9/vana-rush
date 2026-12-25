@@ -1,0 +1,522 @@
+import * as T from 'three'
+import { starter } from './assets'
+import { Reflector } from 'three/addons/objects/Reflector.js'
+import { clone } from 'three/addons/utils/SkeletonUtils.js'
+import { createRex } from './rex'
+import { buildTrail } from './ground'
+import { createEncounters, halo } from './encounters'
+import { createEffects } from './impact'
+import { axle, bend, ford, ground, heading, lampX, lip, powers, riverLamps, surface, wet, type Event, Run } from './run'
+import { sacredGrove } from './forest'
+import { horizon, prepareKit } from './materials'
+
+const { lerp, damp, smoothstep, clamp } = T.MathUtils
+
+function mountain(map: T.Texture) {
+  const sky = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
+    uniforms: { peaks: { value: map }, view: { value: new T.Vector3() }, moon: { value: 0 }, dusk: { value: 0 } },
+    depthTest: false, depthWrite: false,
+    vertexShader: `varying vec2 coord;
+      void main() { coord = uv; gl_Position = vec4(position.xy, 1., 1.); }`,
+    fragmentShader: `uniform sampler2D peaks;
+      uniform vec3 view;
+      uniform float moon, dusk;
+      varying vec2 coord;
+      void main() {
+        vec2 uv=vec2(.5+view.x,.53+view.y)+(coord-.5)*vec2(view.z,.91);
+        vec3 valley = texture2D(peaks,uv).rgb;
+        valley = mix(valley,vec3(.15,.38,.67),smoothstep(.92,1.15,uv.y));
+        valley *= mix(vec3(1.), vec3(.77,1.03,1.17), moon);
+        valley *= mix(vec3(1.),vec3(.18,.2,.55),dusk);
+        if (dusk > 0.) {
+          vec2 tile = uv * 230.;
+          float seed = fract(sin(dot(floor(tile),vec2(52.1,70.7)))*8591.);
+          valley += dusk * smoothstep(.54,.72,uv.y) * step(.975,seed) *
+            (1.-smoothstep(.0,.23,length(fract(tile)-.5))) * vec3(.95,.8,.58);
+        }
+        gl_FragColor=vec4(valley,1.);
+        #include <colorspace_fragment>
+      }`,
+  }))
+  sky.frustumCulled = false
+  sky.renderOrder = -500
+  return sky
+}
+
+function stream(detail: T.Texture, sky: T.Texture, reflect: boolean) {
+  const geometry = new T.PlaneGeometry(30, 22, 152, 80)
+  const shader = {
+    uniforms: {
+      clock: { value: 0 }, moon: { value: 0 }, tDiffuse: { value: null },
+      runner: { value: new T.Vector2() }, surge: { value: new T.Vector3() },
+      textureMatrix: { value: new T.Matrix4() }, color: { value: new T.Color() },
+      detail: { value: null }, sky: { value: null },
+      rings: { value: Array.from({ length: 6 }, () => new T.Vector4(0, 0, 2, 0)) },
+    },
+    vertexShader: `uniform mat4 textureMatrix;
+      uniform float clock;
+      uniform vec2 runner;
+      uniform vec3 surge;
+      varying vec4 mirrored;
+      varying vec3 world;
+      varying vec3 wake;
+      void main(){
+        vec3 p=position;
+        p.z+=.013*sin(p.x*4.-clock*3.+p.y)+.009*sin(p.y*6.+clock*3.6-p.x);
+        float s=${ford}.0+p.y;
+        float bend=8.6*sin(s*.0349066)-2.2*sin(s*.0698132);
+        float lateral=p.x+${bend(ford).toFixed(5)}-bend-surge.y;
+        float open=smoothstep(0.,9.,surge.x-s)*(1.-smoothstep(2.,10.,runner.x-s));
+        float edge=abs(lateral)-mix(1.35,3.85,open)+.26*sin(s*.98+clock*4.+lateral*.17);
+        float wall=exp(-edge*edge*1.16)*open*smoothstep(0.,3.8,11.-abs(p.y));
+        float chop=.32*sin(s*1.36-clock*5.+lateral*.4)+.12*cos(s*2.7+clock*4.);
+        p.z+=wall*(surge.z+chop);
+        p.x-=sign(lateral)*wall*wall*(.59+.13*sin(s*1.5+clock*6.));
+        wake=vec3(wall,open,edge);
+        mirrored=textureMatrix*vec4(p,1.);
+        world=(modelMatrix*vec4(p,1.)).xyz;
+        gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+      }`,
+    fragmentShader: `uniform sampler2D detail, sky, tDiffuse;
+      uniform float clock, moon;
+      uniform vec2 runner;
+      uniform vec4 rings[6];
+      varying vec4 mirrored;
+      varying vec3 world;
+      varying vec3 wake;
+      void main() {
+        vec2 p=world.xz;
+        vec2 a=texture2D(detail,p*vec2(.052,.12)-vec2(clock*.089,.0)).rg-.5;
+        vec2 b=texture2D(detail,p.yx*vec2(.071,.045)+vec2(.013,-.049)*clock).rg-.5;
+        vec2 n=a*.27+b.yx*.18;
+        n+=.062*sin(p.yx*4.+n*8.-clock*2.);
+        float crest=0.;
+        for(int i=0;i<6;i++){
+          vec2 delta=p-rings[i].xy;
+          float age=rings[i].z;
+          float strength=rings[i].w*(1.-smoothstep(.05,1.,age));
+          float d=length(delta)-age*3.4;
+          float wave=exp(-abs(d)*5.)*strength;
+          n+=delta/(length(delta)+.01)*sin(14.*d)*wave*.24;
+          crest+=wave*.6;
+        }
+        vec3 normal=normalize(vec3(n.x,1.,n.y));
+        vec3 face=normalize(cross(dFdx(world),dFdy(world)));
+        normal=normalize(mix(normal,face+n.xyy,min(1.,wake.x*2.)));
+        vec3 eye=normalize(cameraPosition-world);
+        float fresnel=pow(1.-max(0.,dot(eye,normal)),3.);
+        vec3 reflected=${reflect ? 'texture2D(tDiffuse,clamp(mirrored.xy/mirrored.w+n*.18,.002,.998)).rgb'
+          : 'texture2D(sky,vec2(.5,.61)+reflect(-eye,normal).xy*.32+n*.12).rgb'};
+        float highlight=pow(max(0.,dot(reflect(-eye,normal),normalize(vec3(.41,.68,-.61)))),95.);
+        float shore=abs(p.y+108.)+.7*sin(p.x*1.27+n.y*4.)+n.x*3.;
+        float foam=smoothstep(7.2,9.8,shore)*smoothstep(.09,.18,length(n));
+        vec3 deep=mix(vec3(.012,.16,.16),vec3(.055,.31,.29),.45+n.x);
+        vec3 color=mix(deep,reflected,.28+.62*fresnel);
+        vec2 swirl=texture2D(detail,vec2(p.y*.18,world.y*.19-clock*.35)+a*.26).rg-.5;
+        float froth=clamp((swirl.x+swirl.y)*2.5+.46,0.,1.);
+        vec3 curl=mix(vec3(.008,.135,.176),vec3(.08,.53,.58),wake.x*.73+froth*.31);
+        color=mix(color,curl+reflected*(.11+froth*.19),min(1.,wake.x*2.8));
+        foam+=smoothstep(.76,1.07,wake.x+froth*.18)*(.28+.67*froth);
+        color+=vec3(1.,.94,.65)*highlight*2.7;
+        // The nearest pair of lamps glints in the current, including on phones without a reflection pass.
+        const float spacing = ${(riverLamps[1] - riverLamps[0]).toFixed(1)};
+        const float first = ${riverLamps[0].toFixed(1)};
+        float lampS = first + round((-p.y - first)/spacing)*spacing;
+        float bankX = 8.6*sin(lampS*.0349066)-2.2*sin(lampS*.0698132);
+        vec2 streak=vec2((abs(p.x-bankX)-${(lampX - 0.25).toFixed(2)}+n.x*2.)*4.8,(p.y+lampS+n.y*2.)*1.58);
+        float glow=exp(-dot(streak,streak))*(.72+runner.y*exp(-.047*pow(abs(lampS-runner.x-6.),2.)));
+        glow*=1.-smoothstep(.04,.33,wake.x);
+        color+=vec3(1.8,.69,.13)*glow;
+        float petal=length(p-vec2(-10.87,-108.));
+        color+=vec3(.025,.37,.59)*exp(-petal*1.6)*(.7+sin(petal*17.-clock*3.)*.26);
+        color=mix(color,vec3(.85,1.,1.),clamp(foam+crest,0.,1.));
+        color+=moon*vec3(.045,.32,.44)*(.48+crest+.32*sin(p.y*3.+clock*2.+a.y*6.));
+        float bank = 1.-smoothstep(5.55,7.15,abs(p.x-bankX)+n.x*.32);
+        float dry=wake.y*(1.-smoothstep(-1.4,-.43,wake.z));
+        float alpha=clamp(.44+.49*fresnel+crest*.5+glow+wake.x,.0,.98);
+        gl_FragColor=vec4(color,bank*(1.-dry)*mix(alpha,.68+.27*froth,wake.x)*(1.-smoothstep(8.7,10.9,shore)));
+        #include <colorspace_fragment>
+      }`,
+  }
+  const water = reflect ? new Reflector(geometry, { shader, textureWidth: 640, textureHeight: 360, multisample: 0 })
+    : new T.Mesh(geometry, new T.ShaderMaterial(shader))
+  const mat = water.material as T.ShaderMaterial
+  mat.transparent = true
+  mat.depthWrite = false
+  mat.uniforms.detail.value = detail
+  mat.uniforms.sky.value = sky
+  water.rotation.x = -Math.PI / 2
+  water.position.set(bend(ford), surface, -ford)
+  const rings: T.Vector4[] = mat.uniforms.rings.value
+  let next = 0
+  function splash(run: Run, land: boolean) {
+    if (wet(run.at) < 0.18) return
+    const offset = land ? 0 : Math.floor(run.stride * 2) % 2 ? -0.34 : 0.34
+    rings[next++ % rings.length].set(bend(run.at) + run.x + offset, -run.at, 0, land ? 2 : 1)
+  }
+  function update(run: Run, clock: number, dt: number, moon: number, reduced: boolean) {
+    water.visible = run.at > ford - 63 && run.at < ford + 22
+    mat.uniforms.clock.value = clock
+    mat.uniforms.moon.value = moon
+    mat.uniforms.runner.value.set(run.at, run.sprinting ? 1 : 0)
+    const front = Math.max(run.at + 11, run.wheel?.onLine ? run.wheel.s + 5 : 0)
+    mat.uniforms.surge.value.set(front, run.x * 0.25, reduced ? 1.15 : run.reverseFalls ? 3.85 : 2.65)
+    for (const ring of rings) ring.z += dt
+  }
+  return { water, splash, update, reset() { for (const ring of rings) ring.z = 2 } }
+}
+
+function waterfall(stone: T.BufferGeometry, rock: T.MeshStandardMaterial, glow: T.Texture, creeper: T.Texture) {
+  const group = new T.Group()
+  const face = new T.Mesh(new T.PlaneGeometry(9.5, 17), new T.ShaderMaterial({
+    uniforms: { clock: { value: 0 }, reverse: { value: 0 }, noiseMap: { value: rock.map } },
+    transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true,
+    vertexShader: `varying vec2 coord;
+      void main(){coord=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `uniform sampler2D noiseMap;
+      uniform float clock, reverse;
+      varying vec2 coord;
+      void main(){
+        float y=coord.y;
+        vec2 p=vec2(coord.x*2.,y*.25+clock*.42);
+        float ripple=texture2D(noiseMap,p*vec2(1.9,1.)).r;
+        float spray=texture2D(noiseMap,p*vec2(6.,2.4)+vec2(y*y*.21,clock*.38)).g;
+        float width=.33+.11*pow(1.-y,4.)+.09*ripple+.12*spray;
+        float column=1.-smoothstep(width-.1,width,abs(coord.x-.5));
+        vec3 base=mix(vec3(.23,.5,.59),vec3(.95,1.,1.),clamp(ripple+spray+.47*(1.-y),0.,1.));
+        float flash=pow(max(0.,sin(y*24.+clock*5.+spray*10.+cos(coord.x*17.)*3.)),6.);
+        base+=reverse*(vec3(.03,.28,.38)+flash*vec3(.51,.49,.32));
+        float gaps=smoothstep(.04,.42,texture2D(noiseMap,vec2(p.x*.78,y*.03)).g+.23*ripple+.08);
+        gl_FragColor=vec4(base,column*(.63+.44*ripple+.47*spray)*smoothstep(0.,.15,y)*(.48+.52*gaps));
+        #include <colorspace_fragment>
+      }`,
+  }))
+  face.position.y = 7
+  group.add(face)
+  const wall = rock.clone()
+  wall.map = rock.map!.clone()
+  wall.map.repeat.set(2.3, 5.6)
+  wall.map.needsUpdate = true
+  wall.color.setHex(0x8a8989)
+  const cliff = new T.InstancedMesh(stone, wall, 39)
+  const block = new T.Object3D()
+  for (let i = 0; i < 39; i++) {
+    const high = i < 9
+    const r = 0.39 + Math.sin(i * 2.85) ** 2 * 1.21
+    block.position.set(high ? (i - 4) * 2.5 : Math.cos(i * 2.07) * 9.3,
+      high ? -2 : -1.51 + Math.sin(i * 3.1) * 0.65, high ? -4.92 - Math.sin(i * 3.3) : Math.sin(i * 0.86) * 1.6)
+    block.rotation.y = i * 0.69
+    block.scale.set(high ? 4.2 : r, high ? 22 + Math.cos(i * 3.1) * 2.8 : r * 1.74, high ? 3.95 : r)
+    block.updateMatrix()
+    cliff.setMatrixAt(i, block.matrix)
+  }
+  group.add(cliff)
+  const ivy = new T.InstancedMesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({
+    map: creeper, alphaTest: 0.47, side: T.DoubleSide,
+  }), 12)
+  for (let i = 0; i < 12; i++) {
+    const side = i % 2 ? 1 : -1
+    block.position.set(side * (5.35 + 1.09 * Math.cos(i * 2.6)), 2.29 + i * 0.9, 0.61 + 0.16 * Math.cos(i))
+    block.rotation.set(0, side * 0.36, Math.sin(i * 1.6) * 0.39)
+    block.scale.set(4.46 + Math.sin(i), 4.76 + Math.cos(i * 2.58), 1)
+    block.updateMatrix()
+    ivy.setMatrixAt(i, block.matrix)
+  }
+  group.add(ivy)
+  const clouds = Array.from({ length: 9 }, () => {
+    const sprite = new T.Sprite(new T.SpriteMaterial({
+      map: glow, color: 0xe1faff, depthWrite: false, transparent: true, opacity: 0.34,
+    }))
+    sprite.scale.set(6.1, 6.5, 1)
+    group.add(sprite)
+    return sprite
+  })
+  group.position.set(bend(ford) - 9.3, ground(ford, -5), -ford)
+  group.rotation.y = 1.17
+  let flow = 0
+  function update(t: number, run: Run, dt: number, reduced: boolean) {
+    const s = run.at
+    group.visible = s > 17 && s < 123
+    const reverse = run.reverseFalls ? smoothstep(s, axle - 2, axle + 7) * (1 - smoothstep(s, ford + 4, ford + 15)) : 0
+    flow += dt * (1 - (reduced ? 2 : 3.4) * reverse)
+    face.material.uniforms.clock.value = flow
+    face.material.uniforms.reverse.value = reverse
+    clouds.forEach((c, i) => c.position.set(Math.cos(i * 7) * 3, 0.9 + Math.sin(t * 2 + i) * 0.56, 0.84 + i * 0.41))
+  }
+  return { group, update }
+}
+
+export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progress: (ratio: number) => void) {
+  const touch = matchMedia('(pointer: coarse)')
+  const low = touch.matches || innerWidth < 760
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  const renderer = new T.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' })
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFSoftShadowMap
+  const scene = new T.Scene()
+  const fog = new T.FogExp2(0xb5aa92, 0.0084)
+  scene.fog = fog
+  const camera = new T.PerspectiveCamera(55, 1, 0.16, 145)
+  const { model, carvings, maps, upgrade } = await starter(low, progress)
+  const yieldFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+  await yieldFrame()
+  const buildStart = performance.now()
+  const sky = mountain(maps.peaks)
+  const glow = halo()
+  const ambient = new T.HemisphereLight(0xe6f7ff, 0xffd19a, 1.53)
+  const sun = new T.DirectionalLight(0xffeed1, 3.55)
+  const night = new T.Color(0xd8c3ff)
+  sun.castShadow = true
+  Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 24, bottom: -24, near: 1, far: 110 })
+  sun.shadow.mapSize.setScalar(low ? 1024 : 1536)
+  sun.shadow.normalBias = 0.033
+  sun.shadow.bias = -0.00023
+  const rim = new T.DirectionalLight(0xffe1a5, 1.15)
+  rim.position.set(-5, 4, -5)
+  scene.add(sky, ambient, sun, sun.target, rim)
+  const hatchling = createRex(clone(model) as T.Group, maps.hide, maps.scales, maps.roughness, maps.markings)
+  hatchling.root.visible = false
+  hatchling.root.getObjectByName('skull')!.scale.multiplyScalar(1.22)
+  const clearing = new Run(0), little = new Run(0)
+  clearing.things = clearing.next = []
+  clearing.crowned = true
+  clearing.newYear = true
+  clearing.rushStart = 0
+  clearing.rushEnd = 54
+  little.size = 0.48
+  const rex = createRex(model, maps.hide, maps.scales, maps.roughness, maps.markings)
+  const trail = buildTrail(maps, low)
+  const constrained = low || performance.now() - buildStart > 85
+  await yieldFrame()
+  const river = stream(maps.detail, maps.peaks, !constrained && renderer.extensions.has('EXT_color_buffer_float'))
+  const falls = waterfall(trail.stone, trail.rockMat, glow, maps.creeper)
+  const kit = prepareKit(carvings, maps)
+  await yieldFrame()
+  const forest = sacredGrove(scene, maps, kit, glow)
+  const props = createEncounters(trail, glow, kit, maps)
+  const effects = createEffects(scene, glow, kit.Wood)
+  const shadow = new T.Mesh(new T.PlaneGeometry(2.6, 4.5), new T.MeshBasicMaterial({
+    map: glow, color: 0x351501, depthWrite: false, transparent: true,
+  }))
+  const littleShadow = shadow.clone()
+  scene.add(rex.root, hatchling.root, ...trail.sections, props.models, props.library, shadow, littleShadow, falls.group, river.water)
+  props.library.visible = false
+  horizon(scene, sky.material)
+  let quality = constrained ? 0.84 : 0.94
+  function resize() {
+    const w = canvas.clientWidth, h = canvas.clientHeight
+    camera.aspect = w / h
+    renderer.setPixelRatio(Math.min(devicePixelRatio, Math.sqrt((low ? 970000 : 2350000) / (w * h))) * quality)
+    renderer.setSize(w, h, false)
+    camera.updateProjectionMatrix()
+  }
+  resize()
+  window.addEventListener('resize', resize)
+  const target = new T.Vector3()
+  let clock = 0, landing = 0, bite = 0, boost = 0, tremor = 0, crash = 0
+  let follow = 0, chase = 0, frameCount = 0, elapsed = 0, lift = 0, framing = 1
+  let centered = false
+  let intensity = 0, moon = 0, pulse = 0
+  const blessing = new T.Color()
+  let replacement: T.Group | undefined
+  let stable = 0
+  function useReplacement() {
+    if (!replacement) return
+    const old = rex.root.getObjectByName('Rex') as T.SkinnedMesh
+    const fresh = replacement.getObjectByName('Rex') as T.SkinnedMesh
+    // Both exports share the same bind skeleton, bone order and UV layout.
+    old.geometry.dispose()
+    old.geometry = fresh.geometry
+    const small = hatchling.root.getObjectByName('Rex') as T.SkinnedMesh
+    small.geometry = fresh.geometry
+    if (!Array.isArray(fresh.material)) fresh.material.dispose()
+    fresh.skeleton.dispose()
+    replacement = undefined
+  }
+  function cue(run: Run, event: Event) {
+    if (event.power) {
+      blessing.set(powers[event.power].color)
+      pulse = 1
+    }
+    effects.emit(run, event)
+    if (['step', 'land', 'stomp', 'glide'].includes(event.cue)) river.splash(run, event.cue !== 'step')
+    switch (event.cue) {
+      case 'wish':
+        blessing.set(0xe092ff)
+        pulse = boost = bite = 1
+        break
+      case 'sprint': case 'torch': tremor = 0.055; break
+      case 'lantern': case 'finish': case 'minute': case 'cascade': case 'shortcut':
+        blessing.set(0xffb23c)
+        pulse = 1
+        boost = 1
+        break
+      case 'blocked': tremor = 0.11; break
+      case 'moon': case 'crown': boost = 1; break
+      case 'bite': bite = 1; break
+      case 'grow': boost = 1; tremor = 0.106; break
+      case 'roar': tremor = 0.14; break
+      case 'land': case 'glide': landing = 1; tremor = 0.093; break
+      case 'stomp': landing = 1.85; tremor = 0.22; break
+      case 'axle': boost = 1; break
+      case 'break': tremor = Math.max(tremor, 0.066); break
+      case 'crash': tremor = 0.22; break
+      case 'smash': tremor = 0.18; break
+      case 'step': tremor = Math.max(tremor, 0.018 * run.size); break
+    }
+  }
+  function reset(skipIntro: boolean, size = 1) {
+    effects.clear()
+    river.reset()
+    useReplacement()
+    pulse = 0
+    framing = size
+    chase = skipIntro || reduced.matches ? 1 : 0
+    landing = bite = boost = tremor = crash = follow = intensity = moon = lift = 0
+  }
+  function draw(run: Run, idle: boolean, dt: number, warm = false, ending = 0) {
+    const reunion = run.won
+    if (reunion) {
+      run = clearing
+      run.roarAge = ending
+    }
+    const dusk = run.newYear ? 1 - smoothstep(ending, 1.45, 3.9) : 0
+    sky.material.uniforms.dusk.value = dusk
+    const sceneDt = dt * run.timeScale
+    clock += sceneDt
+    if (!warm && !run.hit && dt > 0) {
+      stable = idle || dt < 0.028 ? stable + 1 : 0
+      if (stable >= (idle ? 5 : 18) && (idle || stable % 5 === 0)) {
+        upgrade(renderer, asset => { replacement = asset }, idle || run.distance > 51)
+        if (idle || (run.at > 105 && run.at < 113)) useReplacement()
+      }
+    }
+    if (!idle && !run.hit && dt > 0) {
+      elapsed += dt
+      if (++frameCount >= 45) {
+        const q = clamp(quality + (elapsed > 1.21 ? -0.11 : elapsed < 0.81 ? 0.06 : 0), 0.64, 1)
+        if (quality !== q) { quality = q; resize() }
+        effects.setBudget(quality < 0.8 || low)
+        renderer.shadowMap.autoUpdate = quality >= 0.78
+        frameCount = elapsed = 0
+      }
+    }
+    const s = run.at, x = run.x + bend(s), y = ground(s, run.x)
+    const tilt = Math.atan((ground(s + 4, run.x) - ground(s - 4, run.x)) / 8)
+    const valley = smoothstep(s, lip - 23, lip + 5) * (1 - smoothstep(s, axle, axle + 25))
+    const pitch = Math.atan((ground(s + 10, run.x) - ground(s - 7, run.x)) / 17)
+    lift = damp(lift, run.y, reduced.matches ? 8 : 12, sceneDt)
+    const yaw = heading(s)
+    const narrow = 1 - smoothstep(camera.aspect, 0.48, 1.34)
+    const shake = reduced.matches ? 0 : Math.sin(clock * 94) * tremor
+    intensity = damp(intensity, run.sprinting ? 1 : 0, 6.6, dt)
+    const rush = reduced.matches ? 0 : Math.max(intensity * 1.46, smoothstep(run.rush, 0, 1))
+    if (run.hit) crash = Math.min(1, crash + dt * 3.5)
+    if (!idle) chase = run.vx || run.y || run.sprinting || run.crouch ? 1 : Math.min(1, chase + dt * 2.7)
+    const mix = idle ? 0 : smoothstep(chase, 0, 1)
+    const portrait = touch.matches ? mix * (1 - smoothstep(camera.aspect, 0.48, 1)) : 0
+    follow = damp(follow, run.x, 8, sceneDt)
+    framing = reduced.matches ? run.size : damp(framing, run.size, 4, sceneDt)
+    // Let growth fill the frame. Gain more height than distance to keep the trail visible.
+    const growth = framing - 1
+    const distance = 6.99 + growth * 1.94 + narrow * 3.38 + valley * 1.85 + portrait * 0.8
+    const height = 3.15 + growth * 2.21 + narrow * 1.56 + valley * (3.15 + growth) + portrait * 1.8
+    const shoulder = centered ? 0 : 2.56 - narrow * 1.57 + growth * (1.1 - narrow * 0.61)
+    const angle = lerp(1.29 - narrow * 0.79 + 0.034 * Math.sin(clock * 0.72), Math.atan2(shoulder, distance), mix)
+    const arm = lerp(6.52 + 1.95 * narrow, Math.hypot(shoulder, distance), mix)
+    const camZ = -s + Math.cos(angle + yaw) * arm
+    const center = bend(-camZ)
+    const camX = bend(s) + follow * 0.84 + Math.sin(angle + yaw) * arm
+    camera.position.set(lerp(camX, clamp(camX, center - 4.5, center + 4.42), mix),
+      y + lerp(1.19 + narrow * 0.97, height + lift * (0.28 + 0.55 * valley) - Math.sin(pitch) * distance * 0.52, mix) + shake, camZ)
+    target.set(bend(s + 6) * mix + bend(s) * (1 - mix) + run.x * 0.68 + shoulder * mix * 0.2,
+      y + lerp(1.11 + narrow * 0.58, 0.75 + 0.44 * lift + 1.02 * growth + pitch * 3.8, mix),
+      -s + lerp(1.14 * (1 - narrow), -5.5, mix) - portrait * 2.6)
+    camera.fov = lerp(42 + narrow * 19, 55 + narrow * 10 + rush * 6 + (reduced.matches ? 0 : valley * 6), mix) + portrait * 4
+    if (reunion) {
+      camera.position.set(-0.6, y + 2.15, Math.max(7, 5.9 / camera.aspect))
+      target.set(-0.6, y + 1.17, 0)
+      camera.fov = 43
+    }
+    camera.updateProjectionMatrix()
+    camera.lookAt(target)
+    if (!reduced.matches) camera.rotateZ(run.vx * (run.branch ? -0.008 : -0.003) + shake * 0.033)
+    sky.material.uniforms.view.value.set(-Math.sin(yaw + angle) * 0.106, mix * -0.102 + pitch * 0.31,
+      clamp(camera.aspect * 0.39, 0.31, 0.75))
+    moon = run.newYear ? dusk : damp(moon, run.moonlight > 0 ? 1 : 0, 3.4, dt)
+    sky.material.uniforms.moon.value = moon
+    forest(run, clock, moon, blessing, pulse, reduced.matches)
+    pulse = Math.max(0, pulse - dt * 0.64)
+    river.update(run, clock, sceneDt, moon, reduced.matches)
+    falls.update(clock, run, sceneDt, reduced.matches)
+    const shade = smoothstep(s, 46, 80) * (1 - smoothstep(s, 90, 113))
+    sun.target.position.set(x, y, -s - 10)
+    sun.position.set(x + 22, y + 38, -s - 26)
+    sun.intensity = 3.86 - shade - moon * 0.24 - dusk * 1.65
+    sun.color.setHex(0xffeed1).lerp(night, dusk)
+    ambient.color.setRGB(0.81 - moon * 0.14 - dusk * 0.42, 0.95 - dusk * 0.62, 1 - dusk * 0.24)
+    fog.color.setRGB(0.42 - moon * 0.09 - dusk * 0.26, 0.38 + moon * 0.08 - dusk * 0.38, 0.31 + moon * 0.16 - dusk * 0.22)
+    const falling = run.hit?.kind === 'fork' || run.hit?.kind === 'gap' || run.hit?.kind === 'collapse'
+    const retreat = falling ? 0 : crash * run.size * (reduced.matches ? 0.09 : 0.5)
+    const drop = falling && !reduced.matches ? crash * crash * 7 : 0
+    rex.root.position.set(x + Math.sin(yaw) * retreat, y + run.y - drop, -s + Math.cos(yaw) * retreat)
+    rex.root.rotation.set(0, Math.PI / 2 + yaw - run.vx * 0.024, run.launched ? (run.diving ? -0.16 : 0.04) : tilt, 'YXZ')
+    rex.pose(run, clock, idle || reunion, bite, landing, crash, boost, smoothstep(ending, 2.76, 3.9))
+    shadow.position.set(x, y + 0.045, -s)
+    shadow.rotation.set(-Math.PI / 2 + tilt, yaw, 0, 'YXZ')
+    shadow.scale.setScalar(run.size)
+    shadow.material.opacity = Math.max(0.16, 0.86 - run.y * 0.21)
+    hatchling.root.visible = littleShadow.visible = reunion && ending >= 1.56
+    if (reunion) {
+      rex.root.rotation.set(0, 0.04, 0)
+      rex.root.position.set(-2.14, ground(0, -2.14), 0)
+      shadow.position.copy(rex.root.position).y += 0.05
+      shadow.rotation.set(-Math.PI / 2, 0, Math.PI / 2)
+      const approach = reduced.matches ? 1 : smoothstep(ending, 1.56, 2.68)
+      const childX = 5 - approach * 3.54
+      little.roarAge = Math.max(0, ending - 2.65)
+      little.stride = approach * 1.7
+      hatchling.root.position.set(childX, ground(0, childX), 0.15)
+      hatchling.root.rotation.y = Math.PI - 0.06
+      hatchling.pose(little, clock, approach === 1, 0, 0, 0, 0)
+      littleShadow.position.copy(hatchling.root.position).y += 0.05
+      littleShadow.rotation.copy(shadow.rotation)
+      littleShadow.scale.setScalar(little.size)
+    }
+    trail.move(run)
+    props.update(run, clock, idle)
+    effects.update(sceneDt, run, reduced.matches)
+    tremor *= Math.exp(-dt * 13)
+    bite = Math.max(0, bite - dt * 5.4)
+    boost = Math.max(0, boost - dt * 1.56)
+    landing = Math.max(0, landing - dt * 6.5)
+    if (!renderer.shadowMap.autoUpdate && (idle || !(frameCount % 2))) renderer.shadowMap.needsUpdate = true
+    renderer.render(scene, camera)
+  }
+  // Compile once, then actually draw the chase, dust and reflection variants behind the loader.
+  // compileAsync alone does not allocate a reflector's render target.
+  await yieldFrame()
+  forest(initial, 0, 0, blessing, 0, true)
+  effects.emit(initial, { cue: 'step' })
+  effects.emit(initial, { cue: 'smash', item: initial.things.find(o => o.kind === 'gate') })
+  effects.update(0.05, initial, true)
+  await renderer.compileAsync(scene, camera)
+  const warm = new Run(0)
+  warm.distance = ford - 13
+  warm.crowned = true
+  warm.roarAge = 0.55
+  warm.guarded = 0.6
+  warm.rushStart = 76
+  warm.rushEnd = 130
+  chase = 1
+  await yieldFrame()
+  draw(warm, false, 0, true)
+  await yieldFrame()
+  warm.distance = 12
+  draw(warm, false, 0, true)
+  await yieldFrame()
+  return {
+    draw, reset, cue, equip: rex.equip,
+    changeCamera() { centered = !centered; return centered },
+  }
+}

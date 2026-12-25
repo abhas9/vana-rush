@@ -1,0 +1,186 @@
+import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { clamp, type Run } from './run'
+import { hides } from './trials'
+
+const tau = 2 * Math.PI
+const bodyLength = 4.85
+
+function sunCrown() {
+  const crown = new T.Group()
+  const gold = [new T.CylinderGeometry(0.047, 0.044, 0.012, 36, 1, true).scale(1, 1, 0.92)]
+  const trim: T.BufferGeometry[] = [], stones: T.BufferGeometry[] = []
+  for (const h of [-0.006, 0.006]) {
+    trim.push(new T.TorusGeometry(h > 0 ? 0.047 : 0.044, 0.002, 6, 48)
+      .rotateX(-Math.PI / 2).scale(1, 1, 0.92).translate(0, h, 0))
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = i * tau / 12, x = Math.cos(a), z = Math.sin(a)
+    const short = i % 2, h = short ? 0.022 : 0.036
+    const ray = new T.ConeGeometry(0.01, h, 6).rotateZ(-x * 0.21).rotateX(z * 0.21)
+      .translate(0.048 * x, h / 2 + 0.005, 0.044 * z)
+    const bead = new T.IcosahedronGeometry(short ? 0.0028 : 0.005, 1).translate(0.046 * x, 0, 0.042 * z)
+    const points = short ? gold : trim
+    const jewels = short ? trim : stones
+    points.push(ray)
+    jewels.push(bead)
+  }
+  crown.add(
+    new T.Mesh(mergeGeometries(gold), new T.MeshStandardMaterial({
+      color: 0xffb82c, metalness: 0.32, roughness: 0.3, emissive: 0x683000,
+    })),
+    new T.Mesh(mergeGeometries(trim.map(g => g.index ? g.toNonIndexed() : g)), new T.MeshStandardMaterial({
+      color: 0xffdf73, metalness: 0.26, roughness: 0.27, emissive: 0x7b4400,
+    })),
+    new T.Mesh(mergeGeometries(stones), new T.MeshStandardMaterial({
+      color: 0x28cbc3, metalness: 0.2, emissive: 0x005d55,
+    })),
+  )
+  // Both mesh tiers have the same off-axis brow in skull-local coordinates.
+  crown.position.set(0.041, 0.064, 0.021)
+  crown.rotation.y = -0.18
+  crown.scale.set(1, 0.98, 0.932)
+  return crown
+}
+
+export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, roughness: T.Texture, markings: T.Texture) {
+  const material = new T.MeshStandardMaterial({
+    map: color, normalMap: normal, roughnessMap: roughness, roughness: 0.9,
+    normalScale: new T.Vector2(0.72, 0.72),
+  })
+  const pattern = { value: 0 }, base = new T.Color(), accent = new T.Color()
+  // Three side profiles, painted in bind space so they follow the same muscles on both LODs.
+  markings.flipY = false
+  material.onBeforeCompile = shader => {
+    shader.uniforms.hideKind = pattern
+    shader.uniforms.hideBase = { value: base }
+    shader.uniforms.hideAccent = { value: accent }
+    shader.uniforms.markings = { value: markings }
+    shader.vertexShader = 'varying vec3 hidePosition;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nhidePosition = position;')
+    shader.fragmentShader = `varying vec3 hidePosition;
+      uniform float hideKind;
+      uniform sampler2D markings;
+      uniform vec3 hideBase, hideAccent;
+    ` + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      if (hideKind > .5) {
+        vec3 p = hidePosition;
+        float grain = dot(diffuseColor.rgb,vec3(.42,.48,.10));
+        if (hideKind < 1.5) {
+          float mark = cos(p.x*58.+p.y*13.)*.45+sin(abs(p.z)*139.)*.55;
+          float stripe = smoothstep(.48,.96,mark) * smoothstep(.08,.24,p.y);
+          diffuseColor.rgb = mix(hideBase,hideAccent,stripe) * (.16 + 2.55*grain);
+          totalEmissiveRadiance += hideAccent * stripe * .12;
+        } else if (hideKind > 4.5) {
+          vec2 sky = vec2(p.x + .38 * p.z, p.y + .23 * abs(p.z));
+          vec2 cell = floor(sky * 94.);
+          float star = fract(sin(dot(cell, vec2(12.9898,78.233))) * 43758.5453);
+          float twinkle = step(.87,star) * (1.-smoothstep(.01,.25,length(fract(sky*94.)-.5)));
+          float veil = pow(.5+.5*sin(p.y*44.+sin(p.x*16.)*2.+p.z*18.),3.);
+          vec2 uv = vec2(p.x+.5,clamp(2.*p.y-.24*abs(p.z),.01,.99)/3.);
+          float pearls = smoothstep(.46,.86,texture2D(markings,uv).r);
+          vec3 nebula = mix(hideBase,vec3(.39,.08,.81),veil);
+          nebula = mix(nebula,hideAccent,pearls*.72);
+          vec3 enamel = diffuseColor.rgb * vec3(.85,1.3,1.65);
+          diffuseColor.rgb = mix(nebula*(.34+grain*4.6),enamel,smoothstep(.31,.415,p.x)*.75);
+          totalEmissiveRadiance += nebula*.19 + hideAccent*pearls*.18 + vec3(1.,.9,.62)*twinkle*2.4;
+        } else {
+          float side = abs(p.z - .02*smoothstep(.26,.36,p.x));
+          vec2 uv = vec2(p.x+.5, (hideKind-2.+clamp(2.*p.y-.24*side,.01,.99))/3.);
+          float pigment = texture2D(markings,uv).r;
+          vec3 shade;
+          if (hideKind < 2.5) {
+            shade = mix(hideBase,vec3(.009,.19,.23),smoothstep(.14,.56,pigment));
+            shade = mix(shade,hideAccent,smoothstep(.46,.87,pigment));
+          } else if (hideKind < 3.5) {
+            shade = mix(hideBase,hideAccent,smoothstep(.24,.82,pigment));
+          } else {
+            shade = mix(hideBase,vec3(.48,.024,.003),smoothstep(.19,.56,pigment));
+            shade = mix(shade,hideAccent,smoothstep(.44,.78,pigment));
+            totalEmissiveRadiance += vec3(1.,.15,.012)*smoothstep(.48,.92,pigment);
+          }
+          float enamel = smoothstep(.36,.62,grain)*smoothstep(.34,.39,p.x);
+          diffuseColor.rgb = mix(shade*(.24+3.05*grain),diffuseColor.rgb,enamel);
+        }
+      }`)
+  }
+  function equip(i: number) {
+    pattern.value = i
+    base.setHex(hides[i].base)
+    accent.setHex(hides[i].accent)
+    material.metalness = i === 3 ? 0.32 : i === 1 ? 0.24 : 0
+    material.roughness = i === 2 || i === 5 ? 0.45 : i === 3 || i === 1 ? 0.56 : 0.9
+  }
+  for (const map of [color, normal, roughness]) map.flipY = false
+  root.traverse(obj => {
+    if (obj instanceof T.SkinnedMesh) {
+      obj.material = material
+      obj.castShadow = obj.receiveShadow = true
+      obj.frustumCulled = false
+    }
+  })
+  const bone = (name: string) => root.getObjectByName(name) as T.Bone
+  const hips = bone('hips'), chest = bone('chest'), neck = bone('neck'), skull = bone('skull')
+  const tail = ['tailA', 'tailB', 'tailC'].map(bone)
+  const jaw = bone('jaw')
+  const crown = sunCrown()
+  skull.add(crown)
+  const legs = ['right', 'left'].map((side, i) => {
+    const [thigh, shin, hock, toes] = ['Thigh', 'Shin', 'Hock', 'Toes'].map(part => bone(side + part))
+    // Each leg starts at a different point in the sculpt's stride.
+    const angle = (b: T.Bone) => Math.atan2(b.position.x, -b.position.y)
+    const upper = shin.position.length(), lower = hock.position.length(), ankle = toes.position.length()
+    const bind = [angle(shin), angle(hock), angle(toes), i ? -2.06 : 0]
+    return { thigh, shin, hock, toes, upper, lower, ankle, bind }
+  })
+
+  function pose(run: Run, clock: number, idle: boolean, bite: number, landing: number, crash: number, growth: number, bow = 0) {
+    const stride = idle ? 0.14 : run.stride
+    const phase = stride * tau
+    const jump = clamp(run.y * 1.1, 0, 1)
+    const slam = run.diving ? jump : 0
+    const roar = Math.sin(Math.PI * clamp(run.roarAge / 0.85, 0, 1))
+    const lean = run.vx / 9.7
+    crown.visible = run.crowned
+    material.emissive.setHex(run.guarded ? 0x65ffab : run.monsoon ? 0x167d98 : 0xb13c06)
+    material.emissiveIntensity = run.guarded ? 0.8 : run.sprinting ? 0.24 : 0
+    const crouch = run.crouch
+    const breath = idle ? Math.sin(clock * 2.4) : 0
+    const bounce = idle ? breath * 0.003 : -Math.cos(phase * 2 - 1.6) * 0.012 * (1 - jump)
+    const height = 0.239 + bounce - 0.072 * crouch - 0.031 * landing - 0.078 * crash
+    root.scale.setScalar(bodyLength * run.size)
+    hips.position.y = height
+    hips.rotation.x = lean * 0.14
+    hips.rotation.y = Math.sin(phase) * 0.048
+    chest.rotation.z = 0.026 * Math.sin(phase * 2) - crouch * 0.32 + jump * 0.08 - 0.2 * slam - crash * 0.26 - (run.sprinting ? 0.088 : 0)
+    neck.rotation.z = 0.06 + breath * 0.042 - bite * 0.152 + growth * 0.23 - crouch * 0.19 + roar * 0.37 - bow * 0.35
+    skull.rotation.z = -0.045 - chest.rotation.z * 0.27 + 0.05 * bite
+    skull.rotation.y = idle ? 0.08 * breath - 0.24 : lean * -0.19
+    jaw.rotation.z = -0.19 * bite - growth * 0.22 - slam * 0.21 - roar * 0.54 + 0.019 * Math.sin(clock * 4)
+    tail.forEach((b, i) => {
+      b.rotation.y = Math.sin((idle ? clock * 1.6 : phase) - i * 0.92) * 0.179 + lean * 0.21
+      b.rotation.z = Math.cos(phase * 2 - i * 0.75) * 0.042 + jump * 0.067 - crouch * 0.045
+    })
+
+    legs.forEach(({ thigh, shin, hock, toes, upper, lower, ankle, bind }, i) => {
+      const p = (stride + i * 0.5) % 1
+      const swing = clamp((p - 0.255) / 0.745, 0, 1)
+      const lift = idle ? 0 : Math.sin(swing * Math.PI)
+      const advance = swing * swing * (3 - 2 * swing)
+      const planted = idle ? (i ? -0.082 : 0.069) : (0.136 - p + advance) * 5.46 / bodyLength
+      const target = T.MathUtils.lerp(planted, run.diving ? 0.042 : i ? -0.095 : 0.057, jump)
+      const rise = 0.018 + lift * (0.094 - crouch * 0.043) * (1 - jump) + (jump - slam) * (i ? 0.12 : 0.09)
+      const heel = 0.36 + lift * 0.11 + crouch * 0.42 + jump * 0.28
+      const dx = target - Math.sin(heel) * ankle
+      const dy = height - rise - Math.cos(heel) * ankle
+      const d = clamp(Math.hypot(dx, dy), Math.abs(upper - lower) + 0.002, upper + lower - 0.001)
+      const a = Math.atan2(dx, dy) + Math.acos((upper ** 2 + d ** 2 - lower ** 2) / (2 * upper * d))
+      const b = a - Math.acos((d ** 2 - upper ** 2 - lower ** 2) / (2 * upper * lower))
+      thigh.rotation.z = a - bind[0]
+      shin.rotation.z = b - bind[1] - thigh.rotation.z
+      hock.rotation.z = heel - bind[2] - (b - bind[1])
+      toes.rotation.z = -bind[3] - (heel - bind[2]) - 0.52 * lift - 0.37 * jump
+    })
+  }
+  return { root, pose, equip }
+}

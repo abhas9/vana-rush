@@ -1,0 +1,407 @@
+import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import type { buildTrail } from './ground'
+import type { Kit } from './materials'
+import { createValley, valleyProps } from './valley'
+import { action, bend, bridge, bridgeEdge, ford, ground, length, lip, obstacleX, obstacleYaw, powers, surface,
+  type Power, type Run, type Thing } from './run'
+
+export function halo() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 64
+  const ctx = canvas.getContext('2d')!
+  const shade = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+  shade.addColorStop(0, '#ffffff')
+  shade.addColorStop(0.33, '#ffffffb0')
+  shade.addColorStop(1, '#ffffff00')
+  ctx.fillStyle = shade
+  ctx.fillRect(0, 0, 64, 64)
+  return new T.CanvasTexture(canvas)
+}
+
+function fruit(red: boolean, glow: T.Texture, freckles: T.Texture) {
+  const group = new T.Group()
+  const flesh = new T.SphereGeometry(0.43, 20, 14)
+  const { position } = flesh.attributes
+  const colors = []
+  const top = new T.Color(red ? 0xff9791 : 0xffec34)
+  const bottom = new T.Color(red ? 0xd51437 : 0xff5d04)
+  for (let i = 0; i < position.count; i++) {
+    const h = position.getY(i)
+    const mix = T.MathUtils.smoothstep(h + position.getX(i) * 0.4, -0.24, 0.38)
+    colors.push(...bottom.clone().lerp(top, mix).toArray())
+    if (!red) position.setX(i, position.getX(i) * (1 + h * 0.34) + 0.075 * Math.sin(h * 4))
+  }
+  flesh.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  flesh.computeVertexNormals()
+  const skin = new T.MeshStandardMaterial({
+    vertexColors: true, map: freckles, bumpMap: freckles, bumpScale: 0.018,
+    emissive: red ? 0x63060e : 0x742800, roughness: 0.43,
+  })
+  const body = new T.Mesh(flesh, skin)
+  body.scale.y = red ? 1 : 1.23
+  body.rotation.z = 0.31
+  body.castShadow = true
+  const leaves = new T.MeshLambertMaterial({ color: 0x6ab317, emissive: 0x203306 })
+  const crown: T.BufferGeometry[] = [-1, 1].map(i => new T.SphereGeometry(1, 10, 6)
+    .scale(0.285, 0.052, 0.122).rotateZ(i * 0.48).rotateY(i * 0.36).translate(i * 0.17, 0.52, 0))
+  crown.push(new T.CylinderGeometry(0.017, 0.032, 0.24, 6).rotateZ(0.26).translate(-0.025, 0.51, 0))
+  group.add(new T.Mesh(mergeGeometries(crown), leaves))
+  const sprite = new T.Sprite(new T.SpriteMaterial({
+    color: red ? 0xff5d40 : 0xffc225, map: glow, transparent: true, opacity: 0.31,
+    depthWrite: false, blending: T.AdditiveBlending,
+  }))
+  sprite.scale.set(2.14, 2.14, 1)
+  sprite.position.z = -0.22
+  group.add(body, sprite)
+  return group
+}
+
+function wishGrape(glow: T.Texture, freckles: T.Texture) {
+  const group = new T.Group()
+  const orb = new T.SphereGeometry(0.88, 24, 18).scale(1, 1.14, 1)
+  const colors = []
+  const tint = new T.Color(), blush = new T.Color(0xf195ff)
+  for (let i = 0; i < orb.attributes.position.count; i++) {
+    const y = orb.attributes.position.getY(i)
+    colors.push(...tint.setHex(0x4714a8).lerp(blush, (y + 1) ** 3 / 8).toArray())
+  }
+  orb.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  const skin = new T.MeshStandardMaterial({
+    vertexColors: true, emissive: 0x4f0b95, roughness: 0.23, bumpMap: freckles, bumpScale: 0.012,
+  })
+  const leaves = new T.MeshStandardMaterial({ color: 0x96ed52, emissive: 0x185d16 })
+  const vine = new T.CatmullRomCurve3([
+    new T.Vector3(0, 0.85, 0), new T.Vector3(-0.13, 1.39, 0), new T.Vector3(-0.5, 1.5, 0),
+    new T.Vector3(-0.62, 1.29, 0), new T.Vector3(-0.46, 1.25, 0),
+  ])
+  const gold = new T.MeshBasicMaterial({ color: 0xffe689 })
+  const stars = []
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6
+    stars.push(new T.OctahedronGeometry(0.1).scale(0.7, 1.65, 0.7).translate(0, 1.67, 0).rotateZ(a))
+  }
+  const aura = new T.Sprite(new T.SpriteMaterial({
+    map: glow, color: 0xcf5eff, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+  }))
+  aura.scale.setScalar(5.8)
+  aura.position.z = -0.45
+  group.add(new T.Mesh(orb, skin), new T.Mesh(mergeGeometries([
+    new T.TubeGeometry(vine, 16, 0.057, 6),
+    new T.SphereGeometry(1, 14, 8).scale(0.57, 0.21, 0.1).rotateZ(0.42).translate(0.37, 1.19, 0),
+  ]), leaves), new T.Mesh(mergeGeometries([...stars, new T.TorusGeometry(1.67, 0.023, 6, 56).toNonIndexed()]), gold), aura)
+  return group
+}
+
+function pigment(map: T.Texture, color: number, detail: T.Texture) {
+  return new T.MeshStandardMaterial({
+    map, color, normalMap: detail, normalScale: new T.Vector2(0.44, 0.44),
+    alphaTest: 0.36, roughness: 0.74, emissiveMap: map, emissive: color, emissiveIntensity: 0.47,
+  })
+}
+
+function mark(move: NonNullable<ReturnType<typeof action>>, gold: T.Material, red: T.Material, arrows: T.Material) {
+  if (move === 'smash') return new T.Mesh(new T.PlaneGeometry(3.14, 2.17).translate(0, 1.42, 0.36), gold)
+  if (move === 'left' || move === 'right') {
+    return new T.Mesh(new T.PlaneGeometry(1.81, 1.81).translate(0, 1.3, 1.06), red)
+  }
+  const down = move === 'duck'
+  const chevrons = [-2, -1, 0, 1, 2].map(i => new T.PlaneGeometry(down ? 1.02 : 0.89, down ? 0.76 : 0.56)
+    .rotateZ(down ? Math.PI : 0).translate(i * (down ? 2.1 : 1.1), down ? 2.85 : 0.31, down ? 0.74 : 0.59))
+  return new T.Mesh(mergeGeometries(chevrons), arrows)
+}
+
+function lotus(blue: boolean) {
+  const petals = []
+  const root = new T.Group()
+  const tip = new T.Color(blue ? 0xcfffff : 0xffebeb)
+  const base = new T.Color(blue ? 0x0462aa : 0xbc0d54)
+  for (let i = 0; i < 22; i++) {
+    const inner = i >= 12
+    const petal = new T.SphereGeometry(1, 9, 8)
+    const { position } = petal.attributes
+    const colors = []
+    for (let j = 0; j < position.count; j++) {
+      const y = position.getY(j)
+      const x = position.getX(j) * (1 - 0.6 * y)
+      position.setXYZ(j, x * 0.17, y * 0.423, position.getZ(j) * 0.055 + x * x * 0.076 + y * y * 0.042)
+      colors.push(...base.clone().lerp(tip, (y + 1) * 0.48).toArray())
+    }
+    petal.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+    petal.computeVertexNormals()
+    petals.push(petal.rotateX(inner ? 0.5 : 1.18).translate(0, inner ? 0.12 : -0.086, inner ? 0.21 : 0.36)
+      .rotateY(i * Math.PI * 2 / (inner ? 10 : 12)))
+  }
+  const crystal = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, emissive: blue ? 0x064677 : 0x820e47 })
+  const heart = new T.Mesh(new T.SphereGeometry(0.132, 12, 9), new T.MeshStandardMaterial({ color: 0xffce50, emissive: 0xbd670b }))
+  heart.position.y = 0.34
+  root.add(new T.Mesh(mergeGeometries(petals), crystal), heart)
+  if (blue) {
+    const pad = new T.Mesh(new T.CircleGeometry(0.87, 26, 0.18, 5.86), new T.MeshStandardMaterial({ color: 0x397141 }))
+    pad.rotation.x = -Math.PI / 2
+    pad.position.y = -0.19
+    root.add(pad)
+  }
+  return root
+}
+
+function relic(key: Power, glow: T.Texture, maps: Record<string, T.Texture>, brass: T.Material) {
+  const group = new T.Group()
+  if (key === 'wind') {
+    const quill = new T.PlaneGeometry(0.92, 2.27, 12, 16)
+    const { position } = quill.attributes
+    for (let i = 0; i < position.count; i++) {
+      position.setZ(i, position.getY(i) ** 2 * 0.21 - Math.abs(position.getX(i)) * 0.48)
+    }
+    quill.computeVertexNormals()
+    const feather = new T.Mesh(quill, new T.MeshStandardMaterial({
+      map: maps.feather, emissive: 0x57cdec, emissiveMap: maps.feather, roughness: 0.29,
+      alphaTest: 0.36, side: T.DoubleSide, bumpMap: maps.feather, bumpScale: 0.028,
+    }))
+    feather.rotation.z = -0.51
+    group.add(feather)
+  } else if (key === 'lotus') {
+    const flower = lotus(false)
+    flower.scale.setScalar(1.33)
+    flower.rotation.x = 0.59
+    group.add(flower)
+  } else {
+    const cap = new T.CircleGeometry(0.87, 40)
+    cap.attributes.position.setZ(0, 0.29)
+    cap.computeVertexNormals()
+    const shield = new T.Mesh(cap, new T.MeshStandardMaterial({
+      map: maps.dhal, normalMap: maps.dhalNormal, roughness: 0.41, metalness: 0.18,
+      emissiveMap: maps.dhal, emissive: 0x36bc47,
+    }))
+    const gem = new T.Mesh(new T.IcosahedronGeometry(0.141, 1),
+      new T.MeshStandardMaterial({ color: 0x71ea50, emissive: 0x268802, roughness: 0.13, flatShading: true }))
+    gem.position.z = 0.29
+    group.add(shield, gem, new T.Mesh(new T.TorusGeometry(0.851, 0.039, 7, 40), brass))
+  }
+  const aura = new T.Sprite(new T.SpriteMaterial({
+    map: glow, color: powers[key].color, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0.52,
+  }))
+  aura.position.z = -0.25
+  aura.scale.setScalar(3.25)
+  group.add(aura)
+  return group
+}
+
+export function bellShape() {
+  const profile = [[0.03, 0.55], [0.21, 0.49], [0.32, 0.24], [0.36, 0.05], [0.53, -0.21], [0.55, -0.31], [0.48, -0.34]]
+  return mergeGeometries([
+    new T.LatheGeometry(profile.map(([x, y]) => new T.Vector2(x, y)), 18),
+    new T.SphereGeometry(0.15, 12, 8).translate(0, -0.37, 0),
+    new T.TorusGeometry(0.52, 0.046, 5, 18).rotateX(Math.PI / 2).translate(0, -0.26, 0),
+    new T.TorusGeometry(0.108, 0.035, 5, 12).translate(0, 0.58, 0),
+  ])
+}
+
+function causeway(models: T.Group, kit: Kit, maps: Record<string, T.Texture>, trail: ReturnType<typeof buildTrail>) {
+  const group = new T.Group()
+  const wood = kit.Wood.clone()
+  // Each bridge gets its own pair of cracks, leaving the route markings and missing planks intact.
+  wood.onBeforeCompile = shader => trail.warnOnTrail(shader,
+    'vec3(position.x * 10.8, -(instanceMatrix * vec4(position, 1.)).z, max(0., normal.y))')
+  const planks = new T.InstancedMesh(new T.BoxGeometry(1, 0.24, 1), wood, 96)
+  const rims = new T.InstancedMesh(new T.BoxGeometry(0.14, 0.18, 1.04),
+    new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.64, emissive: 0x281507 }), 192)
+  const marker = new T.Mesh(new T.PlaneGeometry(2.16, 1.7), pigment(maps.arrows, 0xff5626, maps.stoneNormal))
+  planks.receiveShadow = true
+  planks.frustumCulled = rims.frustumCulled = false
+  group.add(planks, rims, marker)
+  models.add(group)
+  const dummy = new T.Object3D()
+  const amber = new T.Color(0xffba2d), green = new T.Color(0x62e5c0), red = new T.Color(0xfb321f)
+  return (run: Run) => {
+    const fork = run.fork
+    group.visible = !!fork && run.at > bridge.entry - 84 && run.at < bridge.exit + 12
+    if (!fork || !group.visible) return
+    let n = 0
+    for (const side of [-1, 1]) {
+      const fast = side * fork.x > 0
+      for (let s = bridge.entry - 0.5; s <= bridge.exit + 0.5; s++) {
+        const gap = Math.abs(s - bridge.gap)
+        if (fast && gap < 3) continue
+        const inner = bridgeEdge(s) - 0.26
+        const outer = 5.46
+        const x = (inner + outer) * side / 2
+        const fall = Math.max(0, run.at - run.lead - s)
+        if (fall > 5) continue
+        const y = ground(s, x) - 0.055 - fall * fall * 0.67
+        dummy.position.set(bend(s) + x, y, -s)
+        dummy.rotation.set(Math.atan(ground(s + 0.5, x) - ground(s - 0.5, x)), 0,
+          0.018 * Math.sin(s * 2) + side * fall * 0.31)
+        dummy.scale.set(outer - inner, 1, 0.99)
+        dummy.updateMatrix()
+        planks.setMatrixAt(n, dummy.matrix)
+        for (let i = 0; i < 2; i++) {
+          dummy.position.set(bend(s) + (i ? outer : inner) * side, y + 0.13, -s)
+          dummy.scale.set(1, 1, 1.08)
+          dummy.updateMatrix()
+          rims.setMatrixAt(2 * n + i, dummy.matrix)
+          rims.setColorAt(2 * n + i, fast ? gap < 5 ? red : amber : green)
+        }
+        n++
+      }
+    }
+    planks.count = n
+    rims.count = 2 * n
+    planks.instanceMatrix.needsUpdate = rims.instanceMatrix.needsUpdate = true
+    rims.instanceColor!.needsUpdate = true
+    marker.position.set(bend(bridge.gap) + fork.x, ground(bridge.gap, fork.x) + 0.95, -bridge.gap)
+    marker.visible = run.at < bridge.gap
+  }
+}
+
+export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.Texture,
+  kit: Kit, maps: Record<string, T.Texture>) {
+  const gold = pigment(maps.goldleaf, 0xffed55, maps.grain)
+  const red = pigment(maps.vermilion, 0xf66147, maps.stoneNormal)
+  const arrows = pigment(maps.arrows, 0xff6248, maps.stoneNormal)
+  const brush = new T.Mesh(trail.fronds, trail.fern)
+  brush.scale.set(1.18, 0.65, 1.18)
+  const jewels = (Object.keys(powers) as Power[]).map(key => {
+    const gem = relic(key, glow, maps, kit.Brass)
+    gem.name = key
+    return gem
+  })
+  const bell = new T.Mesh(bellShape(), new T.MeshStandardMaterial({
+    color: 0xffbd39, emissive: 0x703706, roughness: 0.35, side: T.DoubleSide,
+  }))
+  const contact = new T.Mesh(new T.PlaneGeometry(2.42, 1.62), new T.MeshBasicMaterial({
+    map: glow, transparent: true, depthWrite: false, opacity: 0.67, color: 0x361406,
+  }))
+  contact.rotation.x = -Math.PI / 2
+  const templates = {
+    ...valleyProps(kit, maps, gold),
+    gate: kit.piece('Timber'), brush, low: kit.piece('Thorns'), arch: kit.piece('Lintel'),
+    rock: kit.piece('Barricade'), blessing: new T.Group(), moon: lotus(true), crown: bell,
+    guava: fruit(true, glow, maps.freckles), mango: fruit(false, glow, maps.freckles), grape: wishGrape(glow, maps.freckles),
+  }
+  templates.gate.add(mark('smash', gold, red, arrows))
+  templates.low.add(mark('jump', gold, red, arrows))
+  templates.low.scale.x = 5.9 / 3.06
+  templates.arch.add(mark('duck', gold, red, arrows))
+  templates.rock.add(mark('left', gold, red, arrows))
+  const chain = new T.Mesh(new T.CylinderGeometry(0.034, 0.034, 1, 6).translate(0, 0.5, 0), kit.Brass)
+  chain.position.y = 0.55
+  bell.add(chain)
+  for (const x of [-2.79, 2.79]) {
+    const socket = new T.Group()
+    socket.position.set(x, 1.81, 0)
+    for (const gem of jewels) socket.add(gem.clone())
+    const shadow = contact.clone()
+    shadow.position.x = x
+    templates.blessing.add(socket, shadow)
+  }
+  // Pool only the objects within the view window, including the start of the next lap.
+  const models = new T.Group()
+  const crossing = causeway(models, kit, maps, trail)
+  const valley = createValley(models, kit, templates.mango, maps.freckles)
+  const pools = new Map<Thing['kind'], T.Object3D[]>()
+  const active = new Map<Thing, T.Object3D>()
+  for (const kind of Object.keys(templates) as Thing['kind'][]) pools.set(kind, [])
+  function take(item: Thing, kind: keyof typeof templates) {
+    const model = pools.get(kind)!.pop() ?? templates[kind].clone()
+    if (!model.parent) models.add(model)
+    model.position.set(bend(item.s) + item.x, ground(item.s, item.x), -item.s)
+    model.rotation.y = obstacleYaw(item.s)
+    if (item.kind === 'gate') model.scale.x = item.half / 2.87
+    model.visible = true
+    if (item.kind === 'brush') {
+      model.scale.copy(brush.scale)
+      if (Math.abs(item.s - ford) < 9) {
+        model.scale.setScalar(0.34)
+        model.position.y = surface - 0.1
+      }
+    }
+    if (item.kind === 'blessing') {
+      for (const shadow of model.children) {
+        if (shadow instanceof T.Mesh) shadow.position.y = ground(item.s, shadow.position.x) - ground(item.s, 0) + 0.074
+      }
+    }
+    active.set(item, model)
+    return model
+  }
+  function update(run: Run, t: number, idle: boolean) {
+    crossing(run)
+    valley(run, t)
+    gold.emissiveIntensity = 0.93 + 0.49 * Math.max(0, Math.sin(t * 6)) ** 6
+    for (const model of active.values()) model.visible = false
+    for (const batch of [run.things, run.next]) for (const item of batch) {
+      const distance = item.s - run.at + (batch === run.next ? length : 0)
+      if (distance > 80) break
+      if (item.kind === 'fork' || item.kind === 'gap' || item.kind === 'collapse') continue
+      if (item.kind === 'brush' && item.s > lip - 10 && item.s < lip + 10) continue
+      const move = action(item)
+      if (distance < (move ? -1.56 : -2.4) || item.deflected || (item.used && (!move || move === 'smash')) ||
+        (item.kind === 'crown' && run.crowned)) continue
+      const model = active.get(item) ?? take(item, item.kind)
+      model.visible = true
+      model.position.z = -item.s - (batch === run.next ? length : 0)
+      if (item.sliding) {
+        const x = obstacleX(item, distance)
+        model.position.x = bend(item.s) + x
+        model.position.y = ground(item.s, x)
+      } else if (item.kind === 'gate') {
+        const line = Math.abs(run.x - item.x)
+        const buckle = run.apex ? (1 - T.MathUtils.smoothstep(distance, 4, 16)) *
+          (1 - T.MathUtils.smoothstep(line, item.half, item.half + 1)) : 0
+        model.rotation.x = -0.22 * buckle
+        model.rotation.z = 0.07 * buckle * Math.sin(t * 28)
+        model.scale.y = 1 - 0.16 * buckle
+      } else if (item.kind === 'arch') {
+        // The sculpt clears a 2.4 m opening; the duck pose is about 1.5 m per unit of scale.
+        model.scale.y = Math.max(1, run.size * 0.7)
+      } else if (item.kind === 'blessing') {
+        for (const socket of model.children) {
+          if (!(socket instanceof T.Group)) continue
+          const key = run.choice(item.s, socket.position.x < 0)
+          socket.position.y = 1.79 + 0.19 * Math.sin(3 * t)
+          socket.rotation.y = 0.37 * Math.sin(t * 2.7 + socket.position.x)
+          for (const gem of socket.children) gem.visible = gem.name === key
+        }
+      } else if (item.kind === 'moon') {
+        model.rotation.y = t * 0.55
+        model.position.y = surface + 0.23 + Math.sin(t * 3.5) * 0.018
+      } else if (item.kind === 'crown') {
+        const height = 1.85 * run.size + 1.5
+        model.position.y = ground(item.s, item.x) + height
+        model.children[0].scale.y = 12.6 - height
+        model.rotation.z = Math.sin(2.5 * t) * 0.08
+      } else if (item.kind === 'grape') {
+        const pull = (1 - T.MathUtils.smoothstep(distance, run.size * 1.7, run.size * 1.7 + 6)) *
+          (1 - T.MathUtils.smoothstep(Math.abs(run.x - item.x), item.half - 0.25, item.half))
+        model.position.x = bend(item.s) + T.MathUtils.lerp(item.x, run.x, pull)
+        model.position.y = ground(item.s, item.x) + T.MathUtils.lerp(2.5 + 0.12 * Math.sin(t * 3),
+          run.size * 1.5 + run.y, pull)
+        model.scale.setScalar((1.15 - pull * 0.55) * T.MathUtils.smoothstep(distance, -2, 1))
+        model.children[2].rotation.z = t * 0.55
+      } else if (item.kind === 'mango' || item.kind === 'guava') {
+        const vertical = Math.abs(run.y - item.lift)
+        const arc = item.lift > 1.6
+        const aligned = arc ? 1 - T.MathUtils.smoothstep(vertical, 1.65, 2.35)
+          : run.ranks.lotus ? 1 : 1 - T.MathUtils.smoothstep(vertical, 0.84, 1.4)
+        const mouth = 1.9 * run.size
+        const pull = idle || !run.canPull(item) ? 0 : (1 - T.MathUtils.smoothstep(distance, mouth, mouth + 2.72 + run.pull))
+          * (1 - T.MathUtils.smoothstep(Math.abs(run.x - item.x), run.pull - 0.25, run.pull + 0.25))
+          * aligned
+        model.position.x = bend(item.s) + T.MathUtils.lerp(item.x, run.x, pull)
+        model.position.y = ground(item.s, item.x) + T.MathUtils.lerp(1.29 + item.lift +
+          0.11 * Math.sin(t * 3.45 + item.s), 1.45 * run.size + run.y, pull)
+        model.rotation.y = item.s * 0.7 + 0.65 * Math.sin(t * 2.4 + item.s)
+        model.rotation.z = Math.cos(t * 3.14 + item.s) * 0.13
+        const scale = arc && run.at > lip && (!run.launched || run.diving) ? 0.35 : 1
+        model.scale.setScalar(scale * (0.9 - 0.63 * pull) * T.MathUtils.smoothstep(distance, -2.4, 0.4))
+      }
+    }
+    for (const [item, model] of active) if (!model.visible) {
+      pools.get(item.kind)!.push(model)
+      active.delete(item)
+    }
+  }
+  const library = new T.Group()
+  library.add(...Object.values(templates))
+  return { models, library, update }
+}

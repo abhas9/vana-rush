@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#162824">
+  <title>Vana Rush | One More Roar</title>
+  <meta name="description" content="For 66 million years, only his echo answered. Catch the twelve lucky grapes in Vana Rush and make the last dinosaur's New Year wish come true.">
+  <link rel="icon" href="./mango.svg">
+</head>
+<body data-mode="loading">
+  <main>
+    <canvas aria-label="Vana Rush: eat fruit, smash gold timber, avoid red stone, and steer into blessings."></canvas>
+    <div id="shade"></div>
+    <div id="streaks"></div>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="camera" viewBox="0 0 24 24"><path d="M3 7H7L9 4H15L17 7H21V20H3Z"/><circle cx="12" cy="13" r="4"/></symbol>
+      <symbol id="audio" viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z" fill="currentColor"/><path d="M16 8Q20 12 16 16M19 5Q26 12 19 19"/></symbol>
+      <symbol id="quiet" viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z" fill="currentColor"/><path d="M16 9L22 15M22 9L16 15"/></symbol>
+      <symbol id="up" viewBox="0 0 24 24"><path d="M4 12L12 4L20 12M4 20L12 12L20 20"/></symbol>
+      <symbol id="phone" viewBox="0 0 24 24"><rect x="5.5" y="1.5" width="13" height="21" rx="2.5"/><path d="M10 19h4"/></symbol>
+      <symbol id="hand" viewBox="0 0 24 24"><path d="M9 22l-6-8a1.7 1.7 0 0 1 2.5-2.2L8 14V3a1.6 1.6 0 0 1 3.2 0v7-2a1.6 1.6 0 0 1 3.2 0v3-2a1.6 1.6 0 0 1 3.2 0v3-1a1.6 1.6 0 0 1 3.2 0v4q0 4-3 7Z"/></symbol>
+      <symbol id="pad" viewBox="0 0 24 24"><path d="M7 5h10q4 0 5 12c.3 3-3 4-5 1l-2-3H9l-2 3c-2 3-5.3 2-5-1Q3 5 7 5Z"/><path d="M5 10h5M7.5 7.5v5M15 11h.1M18 9h.1"/></symbol>
+      <symbol id="grapes" viewBox="0 0 24 24"><path d="M12 7q0-6 7-5-1 5-7 5L9 2" stroke="#adf289"/><g stroke="#44245d" stroke-width="1" fill="#d496ff"><circle cx="5" cy="9" r="4"/><circle cx="19" cy="9" r="4"/><circle cx="12" cy="9" r="4"/><circle cx="8" cy="15" r="4"/><circle cx="16" cy="15" r="4"/><circle cx="12" cy="20" r="3.5"/></g></symbol>
+      <symbol id="pauseIcon" viewBox="0 0 24 24"><path d="M8 6V18M16 6V18" stroke-width="4"/></symbol>
+      <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15"/></symbol>
+      <symbol id="flame" viewBox="0 0 24 28"><path fill="currentColor" stroke="none" d="M12 27C3 27-1 17 5 9q0 5 3 5C7 7 15 6 12 0q9 6 6 15 3-1 3-5c5 9-1 17-9 17Z"/><path fill="#fff4ba" stroke="none" d="M12 26c-5 0-6-6 0-11q0 3 3 4c2 3 1 7-3 7Z"/></symbol>
+    </svg>
+    <div id="loader" role="status">
+      <div class="claws"></div>
+      <strong>VANA <em>RUSH</em></strong>
+      <progress max="100" value="4"></progress>
+      <span id="status">Opening the valley...</span>
+    </div>
+    <div id="record"><span class="claws"></span> Personal best &nbsp;<strong id="best">0 M</strong></div>
+    <div id="paths" role="group" aria-label="Game mode">
+      <button id="midnight"><svg><use href="#grapes"/></svg>12 Grapes</button>
+      <button id="endless">Endless</button>
+    </div>
+    <div id="tools">
+      <button id="angle" title="Switch camera (C)" aria-label="Switch camera"><svg><use href="#camera"/></svg></button>
+      <button id="mute" title="Mute (M)" aria-label="Mute"><svg><use href="#audio"/></svg></button>
+      <button id="full" title="Fullscreen (F)" aria-label="Fullscreen"><svg><use href="#expand"/></svg></button>
+      <button id="pause" title="Pause (Esc)" aria-label="Pause"><svg><use href="#pauseIcon"/></svg></button>
+    </div>
+    <div id="panel">
+      <span id="eyebrow">Diwali &nbsp; / &nbsp; Forest of Shivalik</span>
+      <h1><span id="topLine">Vana</span><br><em id="bottomLine">Rush</em></h1>
+      <h2 id="title"></h2>
+      <p id="tagline">Ride the drop. Stomp the gold cart.</p>
+      <p id="result"></p>
+      <div id="rules"><span><i class="claws"></i>Smash gold</span><span><i class="danger"></i>Avoid red</span></div>
+      <div id="actions">
+        <button id="go"><span id="action">Start run</span><svg viewBox="0 0 28 24"><path d="m5 4 8 8-8 8m10-16 8 8-8 8" stroke-width="4"/></svg></button>
+        <button id="continue" aria-keyshortcuts="R" aria-describedby="checkpointNote" hidden>
+          <svg viewBox="0 0 24 24"><path d="M5 21V4c5-5 9 4 15-1v11c-6 5-10-4-15 1"/></svg>
+          <span id="continueLabel"></span><kbd>R</kbd>
+        </button>
+        <button id="trials" aria-haspopup="dialog">Forest Trials</button>
+        <button id="share" hidden>Share 2027</button>
+        <span id="checkpointNote" hidden>Only fresh runs count for records and trials.</span>
+      </div>
+      <div id="earned"></div>
+      <div id="secrets"></div>
+    </div>
+    <dialog id="journal" aria-labelledby="trialTitle">
+      <div id="journalTop"><h2 id="trialTitle">Forest Trials</h2><button id="closeJournal" aria-label="Close">&times;</button></div>
+      <p id="standing"></p>
+      <div id="goals"></div>
+      <h3>Rex hides</h3>
+      <div id="hides"></div>
+      <p class="journalNote">Cosmetic only &middot; Saved on this device</p>
+    </dialog>
+    <div id="controls">
+      <span><kbd>A</kbd><kbd>D</kbd> Steer</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>Space</kbd> Jump</span><span><kbd>S</kbd> Duck / Stomp in air</span><span><kbd>C</kbd> Camera</span>
+    </div>
+    <div id="touchHelp" role="group" aria-label="Phone controls">
+      <button id="tilt" title="Tilt to steer"><svg><use href="#phone"/></svg>Tilt</button>
+      <button id="drag" title="Drag to steer"><svg><use href="#hand"/></svg>Touch</button>
+      <button id="buttons" title="Use the joystick and action buttons"><svg><use href="#pad"/></svg>Buttons</button>
+    </div>
+    <div id="answer" aria-live="polite"></div>
+    <div id="hud">
+      <div id="wishHud">
+        <div><svg><use href="#grapes"/></svg><b id="picked"></b><span id="month"></span></div>
+        <div id="months" aria-hidden="true"></div>
+      </div>
+      <div id="distance"><span id="meters">0</span><small>m</small><span id="continued" hidden>Continued</span></div>
+      <div id="level"><img src="./mango.svg" alt="Fruit"><b id="count">0</b><div><span id="stage">Young Rex</span><div id="meter"><i></i></div></div></div>
+      <div id="powers"><span id="lotus"></span><span id="wind"></span><span id="guard"></span></div>
+      <div id="challenge">
+        <svg><use href="#flame"/></svg><svg><use href="#flame"/></svg><svg><use href="#flame"/></svg>
+        <span id="mission">Sprint past torches</span>
+      </div>
+      <div id="starter">First turn guarded</div>
+      <div id="chase" hidden><span id="lead"></span><div><i></i></div></div>
+      <div id="trialUpdate" aria-live="polite"></div>
+      <div id="velocity"><b id="speed">40</b><small>km/h</small>
+        <div id="charge"><span id="chargeLabel">Sprint</span><div><i></i></div></div>
+      </div>
+      <div id="notice" aria-live="polite"></div>
+      <div id="hint"></div>
+      <div id="lesson" hidden>
+        <svg viewBox="0 0 64 54" aria-hidden="true">
+          <path class="toward" d="M14 20l-8 7 8 7"/>
+          <path class="away" d="M50 20l8 7-8 7"/>
+          <use class="device" href="#phone" x="14" y="9" width="36" height="36"/>
+          <use class="finger" href="#hand" x="17" y="12" width="30" height="30"/>
+        </svg>
+        <span id="instruction"></span>
+      </div>
+      <div id="fork" hidden><b></b><b></b></div>
+      <div id="choice" hidden><span>Steer to choose</span><div><b id="left"></b><b id="right"></b></div></div>
+    </div>
+    <div id="touch">
+      <div id="stick"><div id="nub"></div></div>
+      <button id="sprint" aria-label="Hold to sprint"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M14 1 3 14h7l-1 9 12-14h-8z"/></svg>Rush</button>
+      <button id="duck"><svg><use href="#up"/></svg><span id="duckLabel">Duck</span></button>
+      <button id="jump" aria-label="Jump"><svg><use href="#up"/></svg>Jump</button>
+    </div>
+  </main>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>
