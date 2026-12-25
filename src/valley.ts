@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Kit } from './materials'
-import { axle, bend, ford, ground, heading, lip, rampWidth, screens, surface, type Run } from './run'
+import { axle, bend, chute, ford, ground, heading, lip, pool, rampWidth, screens, surface, type Run } from './run'
 
 function batch(parent: T.Group, material: T.Material, pieces: T.BufferGeometry[]) {
   const mesh = new T.Mesh(mergeGeometries(pieces), material)
@@ -23,6 +23,22 @@ function cartwheel(kit: Kit) {
   return wheel
 }
 
+function timber(kit: Kit, bark: T.Material, radius: number, span: number) {
+  const log = new T.Group()
+  const trunk = new T.CylinderGeometry(radius, radius * .94, span, 14).rotateZ(Math.PI / 2)
+  batch(log, bark, [trunk])
+  const ends = [], ties = []
+  for (const side of [-1, 1]) {
+    ends.push(new T.CircleGeometry(radius * 0.89, 14).rotateY(side * Math.PI / 2).translate(side * (span / 2 + 0.01), 0, 0))
+    for (const d of [.29, .33]) {
+      ties.push(new T.TorusGeometry(radius, 0.035, 5, 14).rotateY(Math.PI / 2).translate(side * d * span, 0, 0))
+    }
+  }
+  batch(log, kit.Wood, ends)
+  batch(log, kit.Brass, ties)
+  return log
+}
+
 export function valleyProps(kit: Kit, maps: Record<string, T.Texture>, gold: T.Material) {
   const pots = new T.Group()
   const clay = new T.MeshStandardMaterial({
@@ -32,12 +48,12 @@ export function valleyProps(kit: Kit, maps: Record<string, T.Texture>, gold: T.M
     [0.25, 0.72], [0.23, 0.79], [0.29, 0.82], [0.28, 0.88], [0.22, 0.88], [0.19, 0.78]]
     .map(([r, y]) => new T.Vector2(r, y)), 16)
   const stripe = new T.TorusGeometry(0.458, 0.033, 5, 16).rotateX(Math.PI / 2)
-  const jars = [], bands = []
+  const vessels = [], bands = []
   for (const [x, y, scale] of [[-0.5, 0, 1], [0.46, 0, 1], [0, 0.79, 0.72]]) {
-    jars.push(belly.clone().scale(scale, scale, scale).translate(x, y, 0))
+    vessels.push(belly.clone().scale(scale, scale, scale).translate(x, y, 0))
     for (const h of [0.36, 0.49]) bands.push(stripe.clone().scale(scale, scale, scale).translate(x, y + h * scale, 0))
   }
-  batch(pots, clay, jars)
+  batch(pots, clay, vessels)
   batch(pots, kit.Brass, bands)
 
   const cane = new T.Group()
@@ -73,6 +89,24 @@ export function valleyProps(kit: Kit, maps: Record<string, T.Texture>, gold: T.M
     wheel.position.set(0, 0.86, side * 0.99)
     cart.add(wheel)
   }
+  const wagon = cart.clone()
+  batch(wagon, kit.Wood, wood)
+  batch(wagon, kit.Brass, trim)
+  const bark = new T.MeshStandardMaterial({ map: maps.bark, roughness: .87 })
+  const payload = timber(kit, bark, 0.72, 4.8)
+  payload.position.y = 1.94
+  wagon.add(payload)
+  const stack = new T.Group()
+  const logs = []
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3 - i; j++) {
+      logs.push(new T.CylinderGeometry(0.37, 0.39, 3.05, 10).rotateZ(Math.PI / 2)
+        .translate(0, 0.39 + i * 0.68, (j - 1 + i * 0.5) * 0.8))
+    }
+  }
+  batch(stack, bark, logs)
+  batch(stack, kit.Rope, [-1, 1].map(side => new T.TorusGeometry(1.15, .072, 5, 12)
+    .rotateY(Math.PI / 2).translate(side * 1.12, 0.89, 0)))
   batch(cart, kit.Wood, wood)
   batch(cart, kit.Brass, trim)
   const harvest = []
@@ -80,12 +114,65 @@ export function valleyProps(kit: Kit, maps: Record<string, T.Texture>, gold: T.M
     harvest.push(new T.SphereGeometry(0.22, 8, 6).scale(1, 1.24, 1).rotateZ(i * 2.7)
       .translate((i % 7 - 3) * 0.42, 1.53 + 0.13 * Math.sin(i * 12.78), Math.floor(i / 7) * 0.37 - 0.54))
   }
-  batch(cart, new T.MeshStandardMaterial({ color: 0xffb619, map: maps.freckles, emissive: 0xa23b00 }), harvest)
+  const mango = new T.MeshStandardMaterial({ color: 0xffb619, map: maps.freckles, emissive: 0xa23b00 })
+  batch(cart, mango, harvest)
   const garland = new T.MeshBasicMaterial({ map: maps.marigold, alphaTest: 0.42 })
   cart.add(new T.Mesh(new T.PlaneGeometry(3.38, 0.37).translate(0, 1.42, 0.98), garland))
   const sun = new T.MeshStandardMaterial({ map: maps.rosette, emissiveMap: maps.rosette, emissive: 0xffae36 })
   cart.add(new T.Mesh(new T.CircleGeometry(0.46, 24).translate(0, 0.86, 1.21), sun))
-  return { cart, pots, cane }
+  const barrow = cart.clone()
+  batch(barrow, kit.Wood, [-1, 1].map(i => new T.CylinderGeometry(.075, .11, 3.1, 7)
+    .rotateX(Math.PI / 2).translate(i * .64, .68, -2.05)))
+  barrow.add(new T.Mesh(new T.PlaneGeometry(1.1, .74).translate(0, 1.35, 1.26), gold))
+  const jars = new T.Group()
+  const clayPile = [], rims = []
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3 - i; j++) {
+      const x = (j - 1 + i * 0.5) * 0.93
+      clayPile.push(belly.clone().translate(x, i * 0.82, 0))
+      rims.push(stripe.clone().translate(x, i * 0.82 + 0.33, 0))
+    }
+  }
+  batch(jars, clay, clayPile)
+  batch(jars, kit.Brass, rims)
+
+  const stall = new T.Group(), tower = new T.Group()
+  const cloth = new T.MeshStandardMaterial({ map: maps.silk, side: T.DoubleSide, roughness: 0.83 })
+  for (const building of [stall, tower]) {
+    const high = building === tower
+    const h = high ? 4.85 : 2.62
+    const frame = [], lashings = []
+    for (const side of [-1, 1]) {
+      for (const z of [-.8, .8]) {
+        frame.push(new T.CylinderGeometry(.085, .136, h + .5, 8).translate(side * 1.46, h / 2 - .12, z))
+        for (const y of [1, h - .27]) {
+          lashings.push(new T.CylinderGeometry(.158, .156, .22, 8).translate(side * 1.46, y, z))
+        }
+      }
+      frame.push(new T.BoxGeometry(3.54, .13, .16).translate(0, h - .27, side * .8))
+      if (high) frame.push(new T.CylinderGeometry(.078, .093, 4.55, 7).rotateZ(.69 * side).translate(0, 1.92, .85))
+    }
+    const shelf = high ? 3.28 : 1
+    frame.push(new T.BoxGeometry(3.3, .2, 1.85).translate(0, shelf, 0))
+    frame.push(new T.BoxGeometry(3.48, .3, .16).translate(0, shelf + .13, .92))
+    batch(building, high ? bamboo : kit.Wood, frame)
+    batch(building, kit.Rope, lashings)
+    const awning = new T.PlaneGeometry(3.96, 2.49, 16, 6)
+    const p = awning.attributes.position
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getY(i)
+      p.setXYZ(i, x, h + (high ? 1 : .51) * (1 - Math.abs(x) / 2) - .16 * z + .04 * Math.cos(16 * x), -z)
+    }
+    awning.computeVertexNormals()
+    building.add(new T.Mesh(awning, cloth), new T.Mesh(new T.PlaneGeometry(3.84, .48).translate(0, h - .06, 1.24), garland))
+    if (high) building.add(new T.Mesh(new T.PlaneGeometry(1.4, 1.32).translate(0, h - .92, 1.02), cloth))
+    else batch(stall, mango, harvest.map(g => g.clone().translate(0, -.22, 0)))
+  }
+  for (const [model, y, z] of [[stall, .95, 1.08], [tower, 2.2, 1.08], [jars, 1, .5],
+    [stack, 1, 1.26], [wagon, 1.24, 1.1]] as const) {
+    model.add(new T.Mesh(new T.PlaneGeometry(1.39, .97).translate(0, y, z), gold))
+  }
+  return { cart, pots, cane, jars, stall, tower, stack, wagon, barrow }
 }
 
 // Project each vertex down onto the trail so paint stays flush on the bank and ramp.
@@ -148,7 +235,7 @@ function mahseer(scales: T.Texture) {
   } }
 }
 
-export function createValley(models: T.Group, kit: Kit, fruit: T.Group, scales: T.Texture) {
+export function createValley(models: T.Group, kit: Kit, fruit: T.Group, maps: Record<string, T.Texture>) {
   const paint = new T.MeshBasicMaterial({ color: 0xffce4b, transparent: true, opacity: 0.92, depthWrite: false })
   const lines = []
   for (const side of [-1, 1]) {
@@ -162,6 +249,9 @@ export function createValley(models: T.Group, kit: Kit, fruit: T.Group, scales: 
   const ring = new T.Mesh(new T.RingGeometry(0.94, 1, 48), paint.clone())
   const aim = new T.Mesh(new T.RingGeometry(0.83, 1, 40), paint.clone())
   const wheel = cartwheel(kit)
+  const log = timber(kit, new T.MeshStandardMaterial({ map: maps.bark }), .72, 4.8)
+  batch(log, new T.MeshBasicMaterial({ color: 0xffc04a }), [-1, 1].map(side =>
+    new T.TorusGeometry(.735, .042, 5, 18).rotateY(Math.PI / 2).translate(1.77 * side, 0, 0)))
   const halo = new T.Mesh(new T.TorusGeometry(0.89, 0.037, 6, 36),
     new T.MeshBasicMaterial({ color: 0xffe47c }))
   wheel.add(halo)
@@ -182,8 +272,8 @@ export function createValley(models: T.Group, kit: Kit, fruit: T.Group, scales: 
     print.updateMatrix()
     prints.setMatrixAt(i, print.matrix)
   }
-  const { fish, swim } = mahseer(scales)
-  models.add(ramp, ring, aim, wheel, prize, footprint, prints, fish)
+  const { fish, swim } = mahseer(maps.freckles)
+  models.add(ramp, ring, aim, wheel, log, prize, footprint, prints, fish)
   function at(mesh: T.Object3D, s: number, x: number) {
     mesh.position.set(bend(s) + x, ground(s, x) + 0.12, -s)
     const tilt = Math.atan(ground(s + 0.5, x) - ground(s - 0.5, x))
@@ -193,16 +283,35 @@ export function createValley(models: T.Group, kit: Kit, fruit: T.Group, scales: 
     const s = run.at
     prints.visible = run.newYear && s > 225
     swim(run, t)
+    log.visible = !!run.log
+    if (run.log) {
+      const { s, x } = run.log
+      const rise = T.MathUtils.smoothstep(s, chute.stack - 5, chute.stack)
+      log.position.set(bend(s) + x, run.ground(s, x) + .72 + 2.2 * rise, -s)
+      log.rotation.set(-(s - chute.wagon) / .72, heading(s), .05 * Math.sin(s), 'YXZ')
+    }
     ramp.visible = s > 12 && s < lip + 8
-    ring.visible = s > 38 && s < axle + 2 && !run.cart.used
+    const landing = run.terrain === 'steps' && s > 205 && s < pool + 2 ? pool
+      : run.log && s > 209 && s < chute.stack + 2 ? chute.stack : 0
+    ring.visible = !!landing || s > 38 && s < axle + 2 && !run.cart.used
     if (ring.visible) {
-      at(ring, axle, run.cart.x)
+      const targetX = landing ? run.log?.x ?? 0 : run.cart.x
+      at(ring, landing || axle, targetX)
+      if (landing) {
+        ring.position.y = run.ground(landing, targetX) + .19
+        ring.rotation.x = -Math.PI / 2
+      }
       ring.scale.set(2.19, 2.8, 1)
       ring.material.opacity = 0.77 + 0.21 * Math.cos(t * 8)
     }
-    aim.visible = run.launched && !run.diving && !run.cart.used && s < axle
+    aim.visible = run.launched && !run.diving && (run.finisher || (!run.cart.used && s < axle))
     if (aim.visible) {
-      at(aim, axle - run.landingGap, run.x)
+      const targetS = run.landingTarget - run.landingGap
+      at(aim, targetS, run.x)
+      if (run.finisher) {
+        aim.position.y = run.ground(targetS, run.x) + .23
+        aim.rotation.x = -Math.PI / 2 + Math.atan(run.ground(targetS + .5, run.x) - run.ground(targetS - .5, run.x))
+      }
       aim.material.color.setHex(run.onTarget ? 0xffde37 : 0xfff8d4)
       aim.scale.setScalar(run.onTarget ? 1.22 : 0.84)
     }

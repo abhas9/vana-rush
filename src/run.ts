@@ -53,6 +53,15 @@ export function checkpointAt(lap: number) {
 
 const firstWall = 48
 export const openingGate = 17
+const guardWindow = 120
+export const terraces = [194, 215, 236]
+export const pool = 256
+export const chute = { wagon: 201, fences: [218, 233], lip: 239, stack: 258 }
+export type Terrain = 'ridge' | 'hills' | 'steps' | 'chute' | 'market'
+const landscapes: Terrain[] = ['market', 'hills', 'steps', 'chute']
+function landscape(lap: number): Terrain {
+  return lap ? landscapes[lap % landscapes.length] : 'ridge'
+}
 const openingPots = 23
 const rushGate = 155
 const rushScreen = 164
@@ -75,6 +84,24 @@ export function bend(s: number) {
 export function grade(s: number) {
   const ridge = 7.65 * (1 - ease((s - 40) / 56) + ease((s - 289) / 71))
   return ridge + 1.64 * Math.sin(s * tau / 120) - 0.94 * Math.cos(s * tau / 180)
+}
+
+// The ford, checkpoint landings and lap seam stay at the same height on every route.
+export function relief(s: number, x: number, terrain: Terrain) {
+  if (terrain === 'ridge' || s <= 128 || s >= 306) return 0
+  const rise = ease((s - 128) / 64)
+  const exit = 1 - ease((s - 266) / 40)
+  if (terrain === 'hills' || terrain === 'market') {
+    return rise * exit * (2.2 + 2.9 * Math.cos((s - 188) * tau / 95))
+  }
+  let height = 7.25
+  if (terrain === 'steps') {
+    for (const lip of terraces) height -= 2.8 * ease((s - lip) / 8)
+  } else {
+    height -= 10 * ease((s - 192) / 73)
+    height += clamp(x, -6, 6) * 0.14 * Math.sin((s - 195) * tau / 72) * ease((s - 192) / 20)
+  }
+  return (height - grade(s)) * rise * exit
 }
 
 export function ground(s: number, x: number) {
@@ -103,7 +130,12 @@ export const powers = {
 }
 export type Power = keyof typeof powers
 export type Secret = 'moon' | 'crown'
-type Kind = 'fork' | 'gap' | 'collapse' | 'pots' | 'cane' | 'cart' | 'gate' | 'rock' | 'low' | 'arch' | 'brush' | 'mango' | 'guava' | 'grape' | 'blessing' | Secret
+type Prop = 'pots' | 'cane' | 'cart' | 'stall' | 'tower' | 'wagon' | 'stack' | 'jars' | 'barrow'
+type Kind = 'fork' | 'gap' | 'collapse' | Prop | 'gate' | 'rock' | 'low' | 'arch' | 'brush' | 'mango' | 'guava' | 'grape' | 'blessing' | Secret
+function breakable(kind: Kind): kind is Prop {
+  return kind === 'pots' || kind === 'cane' || kind === 'cart' || kind === 'stall' ||
+    kind === 'tower' || kind === 'wagon' || kind === 'stack' || kind === 'jars' || kind === 'barrow'
+}
 export interface Thing {
   kind: Kind
   s: number
@@ -118,6 +150,7 @@ export interface Thing {
 export type Cue = 'bite' | 'smash' | 'jump' | 'duck' | 'land' | 'grow' | 'crash' | 'rustle' | 'step'
   | 'launch' | 'dive' | 'stomp' | 'break' | 'axle' | 'roll' | 'cascade' | 'glide'
   | 'roar' | 'chime' | 'surge' | 'splinters' | 'shortcut' | 'rumble' | 'warning'
+  | 'shield' | 'bound' | 'splash' | 'timber' | 'tumble' | 'shatter'
   | 'sprint' | 'blessing' | 'blocked' | 'torch' | 'lantern' | 'finish' | 'minute' | 'wish' | 'miss' | Secret
 export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; bell?: number }
 
@@ -144,8 +177,9 @@ function isHazard(o: Thing) {
   return move && move !== 'smash'
 }
 
-export function bridgeEdge(s: number) {
-  return bridge.split + 1.25 * ease((s - bridge.entry) / 10) * ease((bridge.exit - s) / 10)
+export function bridgeEdge(s: number, wide = false) {
+  const split = wide ? bridge.split * ease((s - bridge.entry) / 12) : bridge.split
+  return split + 1.25 * ease((s - bridge.entry) / 10) * ease((bridge.exit - s) / 10)
 }
 
 export function obstacleYaw(s: number) {
@@ -178,10 +212,17 @@ function sweep(a: number[], b: number[], width: number, depth: number) {
   return start <= end ? start : Infinity
 }
 
-function course(lap: number, seed: number) {
+function course(lap: number, seed: number, start = 0, story = false) {
   const objects: Thing[] = []
+  const terrain = story ? 'ridge' : landscape(lap)
+  const descent = terrain === 'chute' || terrain === 'steps'
+  // The pair sits 299 m into the lap. Budget the quickest approach before introducing it.
+  const approach = start + 8
+  const late = ease((approach - guardWindow) / 30)
+  const pair = approach >= 90
   function place(kind: Kind, s: number, x: number, half: number, lift = 0) {
-    objects.push({ kind, s, x, half, lift, used: false, sliding: kind === 'rock' && lap >= 2 })
+    // The opening wall is visible from the previous lap; its motion must not change on the seam.
+    objects.push({ kind, s, x, half, lift, used: false, sliding: kind === 'rock' && lap >= 5 })
   }
   // Keep the opening readable. Later encounters vary within spaced, solvable slots.
   const pattern = Math.imul((lap + 1) ^ Math.imul(seed + 1, 2654435761), 1597334677) >>> 0
@@ -189,15 +230,17 @@ function course(lap: number, seed: number) {
   const fastSide = pattern & 0x200000 ? 1 : -1
   const turn = lap && (pattern & 0x8000000) ? -1 : 1
   const wall = lap ? firstWall + (pattern % 7) - 3 : firstWall
-  const first = lap ? 207 + (pattern >>> 5) % 7 : 205
+  const first = !lap ? 205 : (story ? 207 : 212) + (pattern >>> 5) % 7
   const second = lap ? 268 + (pattern >>> 9) % 8 : 276
-  const third = lap ? 301 + (pattern >>> 13) % 7 : 311
+  const third = !lap ? 311 : pair ? 299 : (story ? 301 : 309) + (pattern >>> 13) % 7
   const jumpFirst = lap > 0 && !!(pattern & 0x20000000)
-  const firstJump = lap === 1 || (lap > 1 && !jumpFirst)
+  const opening = lap === 1 || lap === 3 || lap === 5 || lap >= 12
+  const firstJump = lap === 1 || (opening && !jumpFirst)
   function obstacle(s: number, jump: boolean) {
     place(jump ? 'low' : 'arch', s, 0, 5.9)
   }
-  if (lap) obstacle(10 + (pattern >>> 16) % 7, firstJump)
+  if (opening) obstacle(10 + (pattern >>> 16) % 7, firstJump)
+  else if (lap) place('gate', 10 + (pattern >>> 16) % 7, 0, 2.87)
   else place('gate', openingGate, 0, 2.87)
   place('pots', openingPots, -1.1 * sign, 0.95)
   place('cane', 34, -3.1 * sign, 1.18)
@@ -211,7 +254,7 @@ function course(lap: number, seed: number) {
   place('pots', 74, 4.14 * sign, 0.82)
   place('pots', 95, 4.05 * sign, 0.82)
   if (lap) {
-    place('fork', bridge.entry, fastSide * bridge.lane, bridge.split)
+    place('fork', bridge.entry, fastSide * bridge.lane, !story && lap === 1 ? 0 : bridge.split)
     place('gap', bridge.gap, fastSide * bridge.lane, 2.3)
     place('gate', 157, fastSide * bridge.lane, 1.45)
     place('cane', 180, fastSide * bridge.lane, 1.2)
@@ -221,23 +264,68 @@ function course(lap: number, seed: number) {
     place('cane', rushScreen, 0, 1.2)
     place('gate', 173, 3, 1.55)
   }
-  obstacle(first, jumpFirst)
-  if (lap >= 2) obstacle(first + (jumpFirst ? 35 : 29), !jumpFirst)
-  else place('gate', 231, 0, 2.87)
-  place('cane', 235, -2.9 * turn, 1.2)
-  place('pots', 230, -1.2 * turn, 0.9)
-  place('pots', 259, 3.5 * turn, 0.92)
-  place('rock', second, -2.32 * turn, 2.26)
-  place('pots', 288, 3.15 * turn, 0.95)
-  place('cane', 293, 1.2 * turn, 0.98)
-  if (lap >= 4) {
-    place('pots', 285, -2.3 * turn, 1.1)
-    place('cane', 294, -2.9 * turn, 1.2)
+  if (terrain === 'ridge') {
+    obstacle(first, jumpFirst)
+    place('gate', 231, 0, 2.87)
+    place('cane', 235, -2.9 * turn, 1.2)
+    place('pots', 230, -1.2 * turn, 0.9)
+    place('pots', 259, 3.5 * turn, 0.92)
+    place('rock', second, -2.32 * turn, 2.26)
+    place('pots', 288, 3.15 * turn, 0.95)
+    place('cane', 293, 1.2 * turn, 0.98)
+  } else {
+    place('jars', 135, -fastSide * 2.9, 1.25)
+    place('cane', 163, -fastSide * bridge.lane, 1.15)
+    if (terrain === 'steps') {
+      for (const [i, s] of terraces.entries()) {
+        place('pots', s + 16, i === 1 ? -turn * 2 : turn * 2, 1.15)
+        line(s + 1, s + 15, i === 0 ? 0 : (i === 1 ? 2 : -2) * turn, (i === 1 ? -2 : 2) * turn, 5, true)
+      }
+      for (const x of [-3.9, -1, 1.6, 4]) place('jars', pool + Math.abs(x), x, 1)
+      place('tower', 267, 3 * turn, 1.6)
+    } else if (terrain === 'chute') {
+      place('wagon', chute.wagon, 0, 2.6)
+      for (const s of chute.fences) {
+        for (const x of [-3, 0, 3]) place('cane', s, x, 1.2)
+      }
+      for (const x of [-3.1, 0, 3.1]) place('stack', chute.stack, x, 1.5)
+      line(193, chute.wagon, 0, 0, 3)
+      line(208, 234, 0, 1.8 * turn, 6)
+      line(chute.lip, chute.stack, 1.8 * turn, 0, 5, true)
+    } else if (terrain === 'market') {
+      for (const [i, s] of [195, 219, 243, 267].entries()) {
+        const side = i % 2 ? -turn : turn
+        place('stall', s, side * 2.75, 1.85)
+        place(i % 2 ? 'tower' : 'jars', s + 5, -side * 2.7, 1.55)
+        place('gate', s + 14, 0, 2.87)
+        line(s, s + 14, 2.75 * side, 0, 4)
+      }
+    } else {
+      // No uphill jumps into the steep back of the hill. Keep the second cue
+      // on the climb a duck, with clear track between it and the sliding wall.
+      const jump = late > 0.5 || jumpFirst
+      place('barrow', 184, -fastSide * bridge.lane, 1.6)
+      place('stall', 194, fastSide * 2.8, 1.85)
+      obstacle(first, jump)
+      if (late > 0.5) obstacle(first + 36, false)
+      else place('gate', 246, 0, 2.87)
+      place('tower', 238, -3 * turn, 1.4)
+      place('rock', second, -2.32 * turn, 2.26)
+      line(first - 6, first + 6, 0, 1.2 * turn, 4, jump)
+      line(second - 17, second + 1, 0, 3.5 * turn, 5)
+    }
+    if (descent) place('gate', 279, 0, 2.87)
+    if (terrain === 'hills' && !pair) place('gate', 292, 0, 2.87)
+    place('pots', 286, 2.8 * turn, 1.12)
+    place('cane', 288, -2.8 * turn, 1.18)
   }
-  obstacle(third, !jumpFirst)
-  if (lap >= 3) obstacle(third + (jumpFirst ? 29 : 35), jumpFirst)
+  // The first pair is duck then jump, 54 m apart even at full speed.
+  const jump = pair && late < 0.5 ? false : !jumpFirst
+  obstacle(third, jump)
+  if (pair) obstacle(third + Math.round(54 - late * (jump ? 19 : 25)), !jump)
   else place('gate', 335, 0, 2.87)
-  place('gate', 354, -3 * sign, 1.55)
+  if (!pair || late > 0.8) place('gate', 354, -3 * sign, 1.55)
+  if (!story && lap && !pair) place('stall', 346, 2.8 * sign, 1.8)
   for (const s of lap ? [fordAltar] : altars) place('blessing', s, 0, edge)
   place('moon', ford, -3.72, 0.76)
   place('crown', 225, 3.4, 0.94)
@@ -266,13 +354,15 @@ function course(lap: number, seed: number) {
     line(138, 151, 1.8, 0, 4)
     line(159, 171, 0.3, 3.18, 4)
   }
-  if (jumpFirst) line(first - 6, first + 6, -1, 0.3, 5, true)
-  else line(first - 15, first - 9, 1.8, 1, 2)
-  line(214, 227, 0.4, 1.54 * sign, 4)
-  line(234, 247, 0, 2.75 * turn, 4, lap >= 2 && !jumpFirst)
-  line(second - 16, second + 2, 0.4, 3.45 * turn, 5)
+  if (terrain === 'ridge') {
+    if (jumpFirst) line(first - 6, first + 6, -1, 0.3, 5, true)
+    else line(first - 15, first - 9, 1.8, 1, 2)
+    line(214, 227, 0.4, 1.54 * sign, 4)
+    line(234, 247, 0, 2.75 * turn, 4)
+    line(second - 16, second + 2, 0.4, 3.45 * turn, 5)
+  }
   line(283, 295, 3.32 * turn, 0.1, 3)
-  line(third - 6, third + 6, 0, 0, 5, !jumpFirst)
+  line(third - 6, third + 6, 0, 0, 5, jump)
   line(324, 332, 0, -0.5 * sign, 3)
   line(339, 351, 0.1, -3 * sign, 4)
   for (let i = 0; i < 33; i++) {
@@ -287,7 +377,7 @@ function course(lap: number, seed: number) {
 
 function midnightCourse(lap: number) {
   const start = lap * length
-  const things = course(lap, 0).filter(o => {
+  const things = course(lap, 0, 0, true).filter(o => {
     if (o.kind === 'blessing' || o.kind === 'moon' || o.kind === 'crown') return false
     if (o.kind !== 'guava' && o.kind !== 'mango') return true
     return !grapes.some(([s]) => Math.abs(start + o.s - s) < 10)
@@ -318,6 +408,8 @@ export class Run {
   guarded = 0
   private lastSave = 0
   private guardReady = 0
+  private refill = false
+  private lapStart = 0
   lead = maxLead
   private caughtTicks = 0
   branch = 0
@@ -347,6 +439,8 @@ export class Run {
   landing?: { x: number; s: number }
   lastLanding?: { x: number; s: number }
   wheel?: { x: number; s: number; drift: number; hits: number; onLine: boolean }
+  log?: { x: number; s: number; side: number; hits: number }
+  private bound = 0
   reward = 0
   rewardX = 0
   private airSpeed = 0
@@ -391,13 +485,14 @@ export class Run {
     this.things = things
     this.fork = things.find(o => o.kind === 'fork')
     this.cart = things.find(o => o.kind === 'cart')!
-    this.next = this.newYear ? (this.lap ? [] : midnightCourse(1)) : course(this.lap + 1, this.routeSeed)
+    this.next = this.newYear ? (this.lap ? [] : midnightCourse(1)) : course(this.lap + 1, this.routeSeed, this.lapStart)
     this.marker = this.newYear ? 0 : checkpointAt(this.lap)
   }
 
   private snapshot() {
     return {
       distance: this.lap * length + this.marker, seed: this.routeSeed, ticks: this.ticks,
+      lapStart: this.lapStart, refill: this.refill,
       fruit: this.fruit, size: this.size, ranks: { ...this.ranks }, guardReady: this.guardReady,
       crowned: this.crowned, moonlight: this.moonlight, roared: this.roarAge !== Infinity,
       lights: this.lights, lit: this.lit, rushStart: this.rushStart, rushEnd: this.rushEnd, boostEnd: this.boostEnd,
@@ -411,15 +506,22 @@ export class Run {
   static resume(save: Checkpoint): Run {
     const run = new Run(save.seed)
     run.distance = run.continuedFrom = save.distance
-    run.enterLap(course(run.lap, save.seed))
-    run.things.forEach((o, i) => { o.used = o.s <= run.at || save.taken.includes(i) })
     run.ticks = save.ticks
+    run.lapStart = save.lapStart ?? Math.max(0, run.time - run.at / 25)
+    run.enterLap(course(run.lap, save.seed, run.lapStart))
+    // Old saves share the same object indices through the ford. At the 318 m
+    // gate only the first fruit of the 324 m line can already be in reach.
+    run.things.forEach((o, i) => {
+      const taken = save.lapStart == null && run.at === 318 ? o.s === 324 && save.taken.length > 0 : save.taken.includes(i)
+      o.used = o.s <= run.at || taken
+    })
     run.size = save.size
     run.fruit = save.fruit
     run.ranks.lotus = save.ranks.lotus
     run.ranks.wind = save.ranks.wind
     run.ranks.guard = save.ranks.guard
     run.guardReady = save.guardReady
+    run.refill = save.refill ?? !!save.guardReady
     run.crowned = save.crowned
     run.moonlight = save.moonlight
     if (save.roared) run.roarAge = 3
@@ -446,6 +548,19 @@ export class Run {
   get apex() { return this.titan || this.fruit >= apex }
   get at() { return this.distance % length }
   get lap() { return Math.floor(this.distance / length) }
+  get terrain() { return this.newYear ? 'ridge' : landscape(this.lap) }
+  ground(s: number, x: number) { return ground(s, x) + relief(s, x, this.terrain) }
+  get inPool() { return this.terrain === 'steps' && Math.abs(this.at - pool) < 10 }
+  get finisher() { return this.bound === terraces[2] || this.bound === chute.lip }
+  get landingTarget() { return this.finisher ? (this.terrain === 'steps' ? pool : chute.stack) : axle }
+  get rampage() { return !this.newYear && this.titan && this.time < titanTime + 4 }
+  get guardSmash() {
+    return !this.newYear && !this.ranks.guard && this.time < guardWindow && this.refill && this.time >= this.guardReady
+  }
+  offersGuard(o: Thing) {
+    return !this.newYear && ((!this.lap && o.kind === 'gate' && o.s === openingGate) ||
+      (this.guardSmash && (o.kind === 'gate' || breakable(o.kind))))
+  }
   get lantern() { return this.distance < this.rushEnd }
   get chasing() { return !this.newYear && this.time >= chaseStart }
   get nearCollapse() { return this.chasing && this.lead < approachLead }
@@ -482,12 +597,19 @@ export class Run {
       // A late jump/duck combo can require ducking as soon as the stomp lands.
       if (!this.things.some(o => o.kind === 'arch' && !o.used && o.s > this.at && o.s - this.at < this.speed)) return
     }
-    this.duckUntil = this.time + 0.94
+    this.duckUntil = this.time + (this.newYear ? 0.94 : 1.09)
   }
 
   get reach() { return this.months & 2 ? 9 : this.titan ? 7.2 : this.apex ? 6.1 : this.hunter ? 4.9 : 3.8 }
+  private get aligned() {
+    return this.terrain === 'steps' ? Math.abs(this.x) < 3.6
+      : !!this.log && this.log.hits === chute.fences.length && Math.abs(this.log.x - this.x) < 2.4
+  }
   get onTarget() {
-    return !this.cart.used && Math.abs(this.landingGap) <= this.reach - 0.45 &&
+    if (this.finisher) {
+      return this.aligned && Math.abs(this.landingGap) < 6
+    }
+    return !this.bound && !this.cart.used && Math.abs(this.landingGap) <= this.reach - 0.45 &&
       Math.abs(this.x - this.cart.x) <= this.cart.half + 0.36
   }
   get timeScale() {
@@ -497,18 +619,20 @@ export class Run {
     if (this.continuedFrom && this.distance < this.continuedFrom + 36) {
       return 0.32 + 0.68 * ease((this.distance - this.continuedFrom) / 36)
     }
+    if (this.finisher && !this.diving && this.onTarget) return 0.65
     if (this.lap || !this.launched || this.diving || this.at >= axle || !this.onTarget) return 1
     // Keep roughly 600 ms of real aiming time as the approach gets faster.
     return clamp(18 / this.speed, 0.56, 0.8)
   }
   get landingGap() {
     // Refine the time of impact on the slope, not a flat plane at the axle.
-    let s = axle
+    const aim = this.landingTarget
+    let s = aim
     for (let i = 0; i < 2; i++) {
-      const fall = Math.max(0, this.altitude - ground(s, this.x))
+      const fall = Math.max(0, this.altitude - this.ground(s, this.x))
       s = this.at + this.speed * (Math.sqrt(22 * 22 + 40 * fall) - 22) / 20
     }
-    return axle - s
+    return aim - s
   }
 
   private ring(o: Thing, caught: boolean) {
@@ -563,16 +687,30 @@ export class Run {
     }
   }
 
+  private collectGuard(o: Thing) {
+    if (!this.offersGuard(o)) return
+    this.starter = this.refill = false
+    this.guardReady = 0
+    this.ranks.guard = 1
+    this.events.push({ cue: 'shield', item: o, power: 'guard' })
+  }
+
   private crush(o: Thing, direct = false) {
     o.used = true
     this.crushed++
     const side = Math.sign(o.x - this.x) || 1
     this.events.push({ cue: 'break', item: o, side })
+    this.collectGuard(o)
+    if (o.kind === 'wagon') {
+      const path = this.x + this.vx * 0.12
+      this.log = { x: 0, s: chute.wagon + 2, side: Math.abs(path) > 0.6 ? Math.sign(path) : 0, hits: 0 }
+      this.events.push({ cue: 'timber' })
+    }
     if (o.kind !== 'cart') return
     const endX = this.things.find(item => item.kind === 'cane' && item.s === screens[1])!.x
     // A late stomp can be several metres beyond the axle. Eject ahead of the feet,
     // on the same line, so the fastest Rex cannot take the first screen from the wheel.
-    const drift = direct ? (endX - o.x) / (screens[1] - axle) : side * 0.52
+    const drift = direct ? (endX - o.x) / (screens[1] - axle) : (this.newYear ? side : -side) * 0.52
     const s = direct ? Math.max(axle, this.at + 1.5) : axle
     this.wheel = { x: o.x + drift * (s - axle), s, drift, hits: 0, onLine: direct }
     if (direct) {
@@ -583,6 +721,25 @@ export class Run {
   }
 
   private roll() {
+    const log = this.log
+    if (log) {
+      // The log outruns the Rex through the fences, then lodges in the pile.
+      const from = log.s
+      log.s = Math.min(chute.stack, log.s + step * 43)
+      log.x = log.side * 2.8 * ease((log.s - chute.wagon) / 33)
+      for (const s of chute.fences) {
+        if (s <= from || s > log.s) continue
+        const before = this.crushed
+        for (const o of this.things) {
+          if (o.s === s && !o.used && o.kind === 'cane' && Math.abs(o.x - log.x) < 2.5) this.crush(o)
+        }
+        if (this.crushed > before) {
+          log.hits++
+          this.events.push({ cue: 'tumble' })
+        }
+      }
+      if (this.at > chute.stack + 7) this.log = undefined
+    }
     if (this.splinterS) {
       this.splinterS += step * 46
       if (this.splinterS >= rushScreen) {
@@ -609,7 +766,7 @@ export class Run {
     w.x += (w.s - start) * w.drift
     if (w.onLine) {
       for (const o of this.things) {
-        if (o.kind !== 'cane' || o.used || o.s <= start || o.s > w.s) continue
+        if (o.kind !== 'cane' || o.used || o.s <= start || o.s > w.s || o.s > screens[1]) continue
         const impactX = w.x - (w.s - o.s) * w.drift
         if (Math.abs(impactX - o.x) > o.half) continue
         this.crush(o)
@@ -628,21 +785,41 @@ export class Run {
     if (Math.abs(w.x) > 8 || w.s > screens[1] + 16) this.wheel = undefined
   }
 
+  private landBound() {
+    if (!this.finisher) return
+    const aim = this.landingTarget
+    if (this.inPool) this.events.push({ cue: 'splash' })
+    if (!this.diving || !this.aligned || Math.abs(this.at - aim) >= 6.7) return
+    for (const o of this.things) {
+      if (!o.used && Math.abs(o.s - aim) <= 12 && breakable(o.kind)) this.crush(o)
+    }
+    this.log = undefined
+    this.energy = 1
+    this.rush = 1.4
+    this.events.push({ cue: 'shatter' })
+  }
+
   private flight(last: number, oldX: number, down: boolean) {
     const launch = last < lip && this.at >= lip && Math.abs(this.x) <= rampWidth
+    const ledge = this.terrain === 'steps' ? terraces.find(s => last < s && this.at >= s)
+      : this.terrain === 'chute' && last < chute.lip && this.at >= chute.lip ? chute.lip : undefined
     const pressed = this.diveQueued || (down && !this.wasDown)
     this.diveQueued = false
-    const duck = down && !this.y && !launch
+    const duck = down && !this.y && !launch && !ledge
     if (duck && !this.wasDown) this.events.push({ cue: 'duck' })
     this.wasDown = down
     this.crouch += ((duck ? 1 : 0) - this.crouch) * 0.31
-    if (!this.y && (launch || (this.buffer > 0 && !duck))) {
-      this.launched = launch
-      this.altitude = ground(last, oldX)
-      const slope = (ground(last + 1, oldX) - ground(last - 1, oldX)) * 0.5
-      this.airSpeed = launch ? 12.1 : 9.9 + clamp(slope * this.speed, -2, 3)
+    if (!this.y && (launch || ledge || (this.buffer > 0 && !duck))) {
+      this.bound = ledge ?? 0
+      this.launched = launch || !!ledge
+      this.altitude = this.ground(last, oldX)
+      const slope = (this.ground(last + 1, oldX) - this.ground(last - 1, oldX)) * 0.5
+      if (ledge) {
+        this.momentum = Math.min(7, this.momentum + 2.4)
+        this.airSpeed = this.finisher ? clamp(205 / this.speed - 1.35, 4.4, 7.2) : 3.5
+      } else this.airSpeed = launch ? 12.1 : 9.9 + clamp(slope * this.speed, -2, 3)
       this.buffer = 0
-      this.events.push({ cue: launch ? 'launch' : 'jump' })
+      this.events.push({ cue: ledge ? 'bound' : launch ? 'launch' : 'jump' })
     } else if (this.y && pressed && !this.diving) {
       this.diving = true
       this.airSpeed = -22
@@ -650,15 +827,18 @@ export class Run {
     }
     this.buffer -= step
     if (this.y || this.airSpeed) {
-      this.altitude += (this.airSpeed - 10 * step) * step
-      this.airSpeed -= 20 * step
-      this.y = Math.max(0, this.altitude - ground(this.at, this.x))
+      // Stronger gravity on the short steps keeps each landing on its own terrace at full sprint.
+      const gravity = this.bound && !this.finisher && !this.diving ? 42 : 20
+      this.altitude += (this.airSpeed - gravity * 0.5 * step) * step
+      this.airSpeed -= gravity * step
+      this.y = Math.max(0, this.altitude - this.ground(this.at, this.x))
       if (!this.y) {
-        if (this.launched) this.landing = { x: this.x, s: this.at }
+        if (this.bound) this.landBound()
+        else if (this.launched) this.landing = { x: this.x, s: this.at }
         if (this.diving) {
-          this.events.push({ cue: 'stomp' })
+          if (!this.events.some(e => e.cue === 'shatter')) this.events.push({ cue: 'stomp' })
           for (const o of this.things) {
-            if (o.used || (o.kind !== 'cart' && o.kind !== 'pots' && o.kind !== 'cane')) continue
+            if (o.used || !breakable(o.kind)) continue
             const lateral = Math.max(0, Math.abs(o.x - this.x) - o.half)
             // Touchdown is between ticks. Include the distance swept during this step.
             const gap = Math.max(0, o.s - this.at, last - o.s)
@@ -666,11 +846,12 @@ export class Run {
               if (gap <= this.reach && lateral <= 0.36) this.crush(o, true)
             } else if (Math.hypot(lateral, gap) <= this.reach) this.crush(o)
           }
-        } else if (this.launched) {
+        } else if (this.launched && !this.bound) {
           this.momentum = Math.max(this.momentum, 4.4)
           this.events.push({ cue: 'glide' })
         } else this.events.push({ cue: 'land' })
         this.airSpeed = 0
+        this.bound = 0
         this.diving = this.launched = false
       }
     }
@@ -690,15 +871,21 @@ export class Run {
   }
 
   private loseGround(o: Thing) {
+    if (!this.newYear && o.kind !== 'collapse' && (this.guarded > 0 || this.rampage)) {
+      o.used = o.deflected = true
+      return
+    }
     if (o.kind !== 'collapse' && (this.starter || this.ranks.guard)) {
-      if (this.starter) this.starter = false
-      else {
-        this.ranks.guard = 0
-        this.guardReady = this.time + 24
+      const starter = this.starter
+      this.starter = false
+      this.ranks.guard = 0
+      this.refill = !this.newYear && this.time < guardWindow
+      if (!starter || !this.newYear) {
+        this.guardReady = this.time + (this.refill ? 20 + 4 * clamp((this.time - titanTime) / 60, 0, 1) : 24)
       }
       this.lastSave = this.time
       this.chain = 0
-      this.guarded = 0.7
+      this.guarded = this.newYear ? 0.7 : 1
       if (this.chasing) this.lead = Math.min(this.lead, warningLead - 1)
       o.used = o.deflected = true
       this.events.push({ cue: 'blocked', item: o })
@@ -716,7 +903,7 @@ export class Run {
         if (this.hit) return
         this.x = -o.x
       }
-      this.branch = Math.sign(this.x)
+      this.branch = !o.half && Math.abs(this.x) < bridge.split ? -Math.sign(o.x) : Math.sign(this.x)
       if (this.branch * o.x < 0) this.things.find(item => item.kind === 'gap')!.used = true
       o.used = true
     } else if (this.at >= o.s - 3) {
@@ -751,11 +938,12 @@ export class Run {
     this.energy = this.lantern ? 1 : clamp(this.energy + step * (active ? -1 / (3 + 0.65 * this.ranks.wind) : 0.15), 0, 1)
     if (this.energy === 0) this.exhausted = true
     const last = this.at
-    const slope = (ground(last - 2, this.x) - ground(last + 2, this.x)) / 4
+    const slope = (this.ground(last - 2, this.x) - this.ground(last + 2, this.x)) / 4
     if (!this.y) this.momentum += (clamp(slope * 22, -1, 7) - this.momentum) * 0.038
     const sprintBoost = this.lantern && this.distance < this.boostEnd ? 9
       : sprint && active ? 8 - 5 * ease((this.sprintTime - 0.7) / 1.8) : 0
-    const pressure = clamp((this.time - chaseStart) / 55, 0, 1)
+    const pressure = this.newYear ? clamp((this.time - chaseStart) / 55, 0, 1)
+      : 0.45 * clamp((this.time - chaseStart) / 105, 0, 1) + 0.55 * ease((this.time - guardWindow) / 30)
     const target = 17.5 + Math.min(4.5, this.distance / 16) + 2.6 * Math.min(1, this.rush * 2) + sprintBoost + this.momentum
     const pace = Math.min(31, target) + pressure * 5 + 4 * Math.min(1, this.shortcut * 2)
     this.speed += (pace - this.speed) * (this.y ? 0.014 : 0.085)
@@ -766,9 +954,12 @@ export class Run {
     this.x = clamp(this.x + this.vx * step, -edge, edge)
     if (Math.abs(this.x) === edge) this.vx = 0
     if (this.at >= bridge.exit || this.at < last) this.branch = 0
-    if (this.branch && this.x * this.branch < bridgeEdge(this.at)) {
-      this.x = this.branch * bridgeEdge(this.at)
-      this.vx = 0
+    if (this.branch) {
+      const inner = bridgeEdge(this.at, this.lap === 1 && !this.newYear && this.branch * this.fork!.x < 0)
+      if (this.x * this.branch < inner) {
+        this.x = this.branch * inner
+        this.vx = 0
+      }
     }
     const stride = this.stride
     this.stride += dx / (5.46 * this.size)
@@ -783,10 +974,16 @@ export class Run {
     }
     if (!this.y && Math.floor(this.stride * 2) !== Math.floor(stride * 2)) {
       this.events.push({ cue: 'step' })
-      if (this.titan && this.sprinting && this.at > bridge.exit) {
+      if (this.titan && (!this.newYear || (this.sprinting && this.at > bridge.exit))) {
         for (const item of this.things) {
-          if (!item.used && (item.kind === 'cane' || item.kind === 'pots') &&
-            Math.hypot(item.s - this.at, item.x - this.x) < this.reach) this.crush(item)
+          if (item.s > this.at + this.reach) break
+          if (item.used || item.s < this.at - this.reach) continue
+          const light = item.kind === 'pots' || item.kind === 'jars' || (item.kind === 'cane' && item.s > bridge.exit)
+          const market = this.terrain === 'market' && item.s > bridge.exit && breakable(item.kind)
+          if (!light && !market) continue
+          if (item.s >= bridge.entry && item.s < bridge.exit && !this.canPull(item)) continue
+          if (this.terrain === 'chute' && chute.fences.includes(item.s)) continue
+          if (Math.hypot(item.s - this.at, item.x - this.x) < this.reach) this.crush(item)
         }
       }
     }
@@ -795,7 +992,8 @@ export class Run {
       this.reverseFalls = false
       this.lastLanding = this.landing ?? this.lastLanding
       this.landing = undefined
-      this.enterLap(this.next)
+      this.lapStart = this.time
+      this.enterLap(this.newYear ? this.next : course(this.lap, this.routeSeed, this.lapStart))
     }
     if (last < axle + 4 && this.at >= axle + 4) this.events.push({ cue: 'surge' })
     if (!this.newYear && this.apex && this.roarAge === Infinity && last < 228 && this.at >= 228) {
@@ -865,8 +1063,8 @@ export class Run {
       }
       if (gap < -1.6) continue
       const food = o.kind === 'mango' || o.kind === 'guava'
-      if (o.kind === 'cart' || o.kind === 'cane' || o.kind === 'pots') {
-        if (this.y > (o.kind === 'pots' ? 0.65 : 1.4) || (this.diving && o.kind === 'cart')) continue
+      if (breakable(o.kind)) {
+        if (this.y > (o.kind === 'pots' ? 0.65 : 1.4) || (this.diving && (o.kind === 'cart' || o.kind === 'stack'))) continue
         if (gap <= 0.6 + 0.93 * this.size && Math.abs(this.x - o.x) <= o.half + 0.38 * this.size) this.crush(o)
         continue
       }
@@ -892,6 +1090,7 @@ export class Run {
         o.used = true
         const power = this.choice(o.s, this.x < 0)
         this.ranks[power] = Math.min(power === 'guard' ? 1 : 3, this.ranks[power] + 1)
+        if (power === 'guard') this.refill = false
         this.energy = Math.min(1, this.energy + 0.22)
         this.events.push({ cue: 'blessing', power })
       } else if (o.kind === 'moon' || o.kind === 'crown') {
@@ -910,6 +1109,7 @@ export class Run {
         this.events.push({ cue: 'rustle', item: o })
       } else if (move === 'smash') {
         o.used = true
+        this.collectGuard(o)
         if (o.s === openingGate) this.rackFall = 0.28
         if (o.s === rushGate && this.apex && this.sprinting && Math.abs(this.x) < 1.5) {
           this.splinterS = o.s

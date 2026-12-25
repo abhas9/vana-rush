@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { bellShape } from './encounters'
-import { random } from './ground'
+import { fitSurface, random } from './ground'
 import type { Kit } from './materials'
 import { bend, checkpointAt, diyas, echoes, ford, ground, heading, lampX, length, screens, surface, torches, type Run } from './run'
 
@@ -97,12 +97,12 @@ function landmark(map: T.Texture, h: number, flip: boolean, tower = false) {
 
 export function sacredGrove(scene: T.Scene, maps: Record<string, T.Texture>, kit: Kit, halo: T.Texture) {
   const flag = standards(maps.silk, kit.Brass)
-  const objects: { mesh: T.Object3D; s: number; arch: boolean }[] = []
+  const objects: { mesh: T.Object3D; s: number; x: number; y: number; arch: boolean }[] = []
   function add(mesh: T.Object3D, s: number, x: number, y = 0, rotation = 0, arch = false) {
     mesh.position.set(bend(s) + x, ground(s, T.MathUtils.clamp(x, -5, 5)) + y, -s)
     mesh.rotation.y = rotation
     scene.add(mesh)
-    objects.push({ mesh, s, arch })
+    objects.push({ mesh, s, x: T.MathUtils.clamp(x, -5, 5), y, arch })
   }
 
   const gateways = [2, 3, 4].map(n => torana(kit, maps, n))
@@ -217,10 +217,17 @@ export function sacredGrove(scene: T.Scene, maps: Record<string, T.Texture>, kit
   const petals = fallenPetals(scene, maps.petals)
   return (run: Run, t: number, moon: number, tint: T.Color, pulse: number, reduced: boolean) => {
     const nextMarker = run.newYear ? 0 : checkpointAt(run.lap + 1)
-    for (const { mesh, s, arch } of objects) {
+    for (const { mesh, s, x, y, arch } of objects) {
       const ahead = (s - run.at + length + 18) % length - 18
       mesh.position.z = -run.at - ahead
       mesh.visible = ahead < 86 && ahead > (arch ? -7 : -9)
+      if (mesh.visible && s > 128 && s < 306) {
+        mesh.position.y = run.ground(s, x) + y
+        if (mesh instanceof T.Mesh && mesh.material === rangoli) {
+          const slope = (at: number) => run.ground(at, x) - ground(at, x)
+          mesh.rotation.x = Math.atan((slope(s + 1) - slope(s - 1)) / 2)
+        }
+      }
       if (arch && mesh.visible) {
         const marker = run.at + ahead >= length ? nextMarker : run.marker
         if (marker && Math.abs(marker - s) < 25) mesh.visible = false
@@ -248,8 +255,8 @@ export function sacredGrove(scene: T.Scene, maps: Record<string, T.Texture>, kit
     lamps(run, t, moon, tint, pulse, reduced)
     fire(run, t, reduced)
     lanterns(run, t, reduced)
-    petals(run.at)
-    sparks.position.set(bend(run.at), ground(run.at, run.x) + Math.sin(t * 0.9) * 0.34, -run.at)
+    petals(run)
+    sparks.position.set(bend(run.at), run.ground(run.at, run.x) + Math.sin(t * 0.9) * 0.34, -run.at)
     sparks.material.color.setHex(moon > 0.4 ? 0x7feeff : 0xffc755).lerp(tint, pulse)
     sparks.material.size = 0.18 + moon * 0.19 + pulse * 0.11
     for (let i = 2; i < motes.length; i += 3) motes[i] = -((i * 13.119 - run.distance % 78 + 78) % 78)
@@ -275,7 +282,7 @@ function flock(scene: T.Scene) {
       const side = i % 2 ? 1 : -1
       const s = 257 + (i * 17 % 23) + age * 9
       dummy.position.set(bend(s) + side * (6.2 - age * (5 + Math.sin(i) * 4)),
-        3.2 + (i % 5) * 0.65 + age * (3.6 + Math.sin(i * 6.7) * 1.65), -s)
+        3.2 + run.ground(s, 0) - ground(s, 0) + (i % 5) * 0.65 + age * (3.6 + Math.sin(i * 6.7) * 1.65), -s)
       const size = (0.47 + (i % 4) * 0.09) * T.MathUtils.smoothstep(age, 0, 0.14) *
         (1 - T.MathUtils.smoothstep(run.roarAge, 1.6, 2.48))
       for (const sign of [-1, 1]) {
@@ -329,7 +336,7 @@ function lanternFlight(scene: T.Scene, silk: T.Texture, brass: T.Material, halo:
       const lift = reduced ? 0 : T.MathUtils.smoothstep(19 - ahead, 0, 30) * (2.6 + Math.sin(i))
       const x = side * (4.7 + 0.85 * Math.sin(i * 2.66) + lift * 0.36)
       const size = T.MathUtils.smoothstep(ahead, -9, -2) * (1 - T.MathUtils.smoothstep(ahead, 30, 46))
-      dummy.position.set(bend(s) + x, ground(s, x) + 2.86 + Math.cos(i * 6.61) + lift, -run.at - ahead)
+      dummy.position.set(bend(s) + x, run.ground(s % length, x) + 2.86 + Math.cos(i * 6.61) + lift, -run.at - ahead)
       dummy.rotation.set(0, reduced ? 0 : 0.25 * Math.cos(t + i), 0.12 * Math.cos(i))
       dummy.scale.setScalar(size * (0.9 + 0.23 * Math.cos(i * 4.35)))
       dummy.updateMatrix()
@@ -360,7 +367,14 @@ function fallenPetals(scene: T.Scene, map: T.Texture) {
   mesh.renderOrder = 2
   const adjacent = mesh.clone()
   scene.add(mesh, adjacent)
-  return (s: number) => {
+  const fit = fitSurface(mesh.geometry)
+  let previous: Run['terrain'] = 'ridge'
+  return (run: Run) => {
+    if (previous !== run.terrain) {
+      fit(run.terrain)
+      previous = run.terrain
+    }
+    const s = run.at
     adjacent.visible = s < 13 || s > length - 49
     adjacent.position.z = s < 13 ? length : -length
   }
@@ -430,7 +444,7 @@ function mashaals(scene: T.Scene, maps: Record<string, T.Texture>, halo: T.Textu
       const fire = run.lantern || (lit && s <= run.at) ? 1 : run.sprinting && ahead < 9 ? 0.68 : 0
       for (const sign of [-1, 1]) {
         const x = 5.62 * sign
-        transform.position.set(bend(s) + x, ground(s, x), -run.at - ahead)
+        transform.position.set(bend(s) + x, run.ground(s, x), -run.at - ahead)
         transform.updateMatrix()
         for (const mesh of fixed) mesh.setMatrixAt(n, transform.matrix)
         transform.position.y += 3.47
@@ -498,7 +512,7 @@ function oilLamps(scene: T.Scene, maps: Record<string, T.Texture>, halo: T.Textu
       for (const side of [-1, 1]) {
         const x = side * (cross ? lampX : 5.52 + 0.12 * Math.sin(s * 0.36))
         const z = -run.at - ahead
-        const y = cross ? surface + 0.22 : ground(s, x) + 0.38
+        const y = cross ? surface + 0.22 : run.ground(s, x) + 0.38
         const flicker = reduced ? 1 : 1 + 0.11 * Math.sin(time * 12 + s * side) + 0.096 * Math.sin(time * 7 + s)
         const power = flicker * fade * (0.79 + 0.63 * wave + 0.36 * blessing)
         transform.position.set(bend(s) + x, y - 0.345, z)

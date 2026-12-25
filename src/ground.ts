@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { approachLead, bend, bridge, clamp, ford, ground, length, recoveryTime, wet, type Run } from './run'
+import { approachLead, bend, bridge, clamp, ford, ground, length, pool, recoveryTime, relief, terraces, wet, type Run, type Terrain } from './run'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 export function random(seed: number) {
@@ -73,6 +73,21 @@ function terrain(start: number, dirt: T.MeshStandardMaterial) {
   const surface = new T.Mesh(geometry, dirt)
   surface.receiveShadow = true
   return surface
+}
+
+// Only the middle of the lap changes. Refit each section as it comes into view,
+// from its original heights (never from the preceding lap's rounded coordinates).
+export function fitSurface(geometry: T.BufferGeometry) {
+  const p = geometry.getAttribute('position')
+  const base = Float32Array.from({ length: p.count }, (_, i) => p.getY(i))
+  return (profile: Terrain) => {
+    for (let i = 0; i < p.count; i++) {
+      const s = -p.getZ(i)
+      p.setY(i, base[i] + relief(s, p.getX(i) - bend(s), profile))
+    }
+    p.needsUpdate = true
+    geometry.computeBoundingSphere()
+  }
 }
 
 function leafFan() {
@@ -159,6 +174,7 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
   pebbles.wrapS = pebbles.wrapT = T.RepeatWrapping
   const collapse = { value: -100 }
   const crossing = { value: 0 }
+  const stream = { value: -1 }
   const cracks = { value: fissureMap() }
   const pressure = { value: new T.Vector4() }
   function warnOnTrail(shader: T.WebGLProgramParametersWithUniforms, coordinates: string) {
@@ -193,6 +209,7 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
     shader.uniforms.canopy = { value: sal }
     shader.uniforms.collapse = collapse
     shader.uniforms.crossing = crossing
+    shader.uniforms.stream = stream
     shader.vertexShader = 'varying vec3 track;\nattribute float trailOffset;\nuniform float collapse, crossing;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', `#include <begin_vertex>
       track = position;
@@ -204,7 +221,7 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
       float drop = max(crumble, chasm)*(1.-smoothstep(5.35,6.25,abs(trailOffset)));
       transformed.y -= drop*12.;
       track.y = drop;`)
-    shader.fragmentShader = 'varying vec3 track;\nuniform sampler2D riverBed, canopy;\n' + shader.fragmentShader.replace(
+    shader.fragmentShader = 'varying vec3 track;\nuniform sampler2D riverBed, canopy;\nuniform float stream;\n' + shader.fragmentShader.replace(
       '#include <map_fragment>', `#include <map_fragment>
       float bed = 1.0 - smoothstep(8.7, 12.4, abs(track.z + ${ford}.0) + sin(track.x*2.5)*.63);
       if (bed > 0.) diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(riverBed, track.xz * .19).rgb * vec3(1.3,1.49,1.75), bed);
@@ -214,7 +231,25 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
       diffuseColor.rgb *= mix(vec3(1.),vec3(.46,.55,.66),dapples*shade);
       diffuseColor.rgb *= 1. - .94 * track.y;
       diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.005,.039,.039),smoothstep(.14,.94,track.y));
-      `)
+      `).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      if (stream >= 0. && -track.z > ${terraces[0] - 2}. && -track.z < ${pool + 12}. && track.y < .1) {
+        vec2 flow = track.xz * vec2(.33, .58);
+        float eddy = texture2D(riverBed,flow*.19+vec2(stream*.22, .0)).g;
+        float wave = sin(6.*flow.x + 3.*sin(flow.y + stream*2.) + eddy*7. - stream*3.);
+        float shore = abs(track.z + ${pool}.) + .37*wave;
+        float bank = abs(road.x) + .21*wave;
+        float channel = smoothstep(3.3,4.45,bank) * smoothstep(${terraces[0] - 2}.,${terraces[0]}.,-track.z);
+        float water = max(1. - smoothstep(8.,11.,shore),channel) * (1. - smoothstep(5.1,6.25,bank))
+          * (1. - smoothstep(${pool + 8}.,${pool + 12}.,-track.z));
+        float waterfall = mod(-track.z - ${terraces[0]}.,${terraces[1] - terraces[0]}.);
+        float foam = smoothstep(.7,1.,wave)*.34 + smoothstep(6.,10.,shore)*.38;
+        foam += channel * (1. - smoothstep(0.,2.,abs(waterfall-7.+wave)));
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.014,.24,.28) + eddy*.13,water*.91);
+        totalEmissiveRadiance += vec3(.4,.88,.96) * water * (.08+foam);
+        float lip = 1. - smoothstep(.08,.31,abs(waterfall-.45));
+        if (-track.z < ${pool - 10}.) totalEmissiveRadiance += vec3(1.,.54,.09)*lip*(1.-smoothstep(3.5,4.1,bank));
+        roughnessFactor = mix(roughnessFactor,.23,water);
+      }`)
     warnOnTrail(shader, 'vec3(trailOffset, -(modelMatrix * vec4(position, 1.)).z, 1. - drop)')
   }
   const rockMat = new T.MeshStandardMaterial({ map: rock, roughness: 0.91 })
@@ -230,6 +265,7 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
     [stone, rockMat], [fronds, fern], [trunk, wood], [plane, sheet(tuft)], [gravel, rockMat],
   ] as const
   const sections: T.Group[] = []
+  const refit: ((profile: Terrain) => void)[] = []
   const rand = random(192753)
   const dummy = new T.Object3D()
   for (let start = 0; start < length; start += 36) {
@@ -247,7 +283,8 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
       dummy.updateMatrix()
       batches[id].push(dummy.matrix.clone())
     }
-    group.add(terrain(start, groundMat))
+    const road = terrain(start, groundMat)
+    group.add(road)
     if (start === 0 || start === length - 36) {
       const base = start === 0 ? 0 : length
       const sign = start === 0 ? 1 : -1
@@ -321,6 +358,23 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
       instances.receiveShadow = id >= 4
       group.add(instances)
     })
+    const fit = fitSurface(road.geometry)
+    let previous: Terrain = 'ridge'
+    refit.push(profile => {
+      if (start < 108 || start > 288 || profile === previous) return
+      previous = profile
+      fit(profile)
+      road.geometry.computeVertexNormals()
+      batches.forEach((matrices, id) => {
+        const mesh = group.children[id + 1] as T.InstancedMesh
+        matrices.forEach(({ elements }, i) => {
+          const s = -elements[14]
+          mesh.instanceMatrix.array[i * 16 + 13] = elements[13] + relief(s, elements[12] - bend(s), profile)
+        })
+        mesh.instanceMatrix.needsUpdate = true
+        mesh.computeBoundingSphere()
+      })
+    })
     sections.push(group)
   }
   function move(run: Run) {
@@ -329,12 +383,14 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
     pressure.value.set(at, run.nearCollapse ? 1 - run.lead / approachLead : 0, run.inDanger ? 1 : 0,
       run.lead === 0 ? 1 - 0.5 * run.recoveryLeft / recoveryTime : 0)
     crossing.value = run.lap ? 1 : 0
+    stream.value = run.terrain === 'steps' ? run.time : -1
     groundMat.roughness = 0.83 - wet(at) * 0.53
     sections.forEach((group, i) => {
       const dz = i * 36 - at
       const shift = dz < -70 ? length : dz > length - 70 ? -length : 0
       group.position.z = -shift
       group.visible = dz + shift < (low ? 87 : 113) && dz + shift > -54
+      if (group.visible) refit[i](run.terrain)
     })
   }
   return { sections, move, rockMat, stone, fronds, fern, warnOnTrail }

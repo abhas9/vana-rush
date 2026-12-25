@@ -115,7 +115,7 @@ export class Sound {
   }
 
   cue(run: Run, { cue, power, item, bell = 0 }: Event) {
-    const water = wet(run.at)
+    const water = run.inPool ? 1 : wet(run.at)
     const heavy = run.size
     if (cue === 'wish' || cue === 'miss') {
       const pitch = [294, 330, 370, 440, 494, 587, 659, 740, 880, 988, 1175, 1318][item!.month!]
@@ -124,6 +124,20 @@ export class Sound {
         for (const ratio of [1, 2.01, 2.47, 4.1]) this.hit(pitch * ratio, pitch * ratio * 0.998, 0.25 / ratio, 1.45)
         if (item!.month === 0 || item!.month === 10) this.roar(true)
       }
+    } else if (cue === 'shield') {
+      for (const [i, pitch] of [392, 587, 784].entries()) this.hit(pitch, pitch, .14, .84, false, i * .055)
+    } else if (cue === 'tumble' || cue === 'timber') {
+      this.hit(cue === 'timber' ? 143 : 212, 58, .47, .36)
+      this.hit(530, 90, .31, .42, true)
+    } else if (cue === 'bound') {
+      this.hit(165, 440, .15, .25, true)
+    } else if (cue === 'splash') {
+      this.hit(3200, 442, .75, .86, true)
+      this.hit(560, 2240, .48, .54, true, .08)
+    } else if (cue === 'shatter') {
+      this.hit(152, 31, 1.65, .82)
+      this.hit(863, 109, .82, .46, true)
+      this.hit(92, 39, .74, .58, false, .13)
     } else if (cue === 'warning') {
       this.hit(392, 196, 0.38, 0.24)
       this.hit(294, 147, 0.38, 0.32, false, 0.16)
@@ -153,7 +167,7 @@ export class Sound {
       this.hit(98, 34, 0.9, 0.53, false, 0.072)
       this.hit(3030, 180, 0.54, 0.29, true, 0.032)
     } else if (cue === 'break') {
-      if (item?.kind === 'pots') {
+      if (item?.kind === 'pots' || item?.kind === 'jars') {
         for (const [i, t] of [0, 0.043, 0.115].entries()) {
           this.hit(876 + i * 217, 645 + i * 211, 0.2, 0.105, false, t)
           this.hit(3250, 1100, 0.55, 0.09, true, t)
@@ -179,6 +193,7 @@ export class Sound {
       this.hit(195, 2180, 0.42, 0.67, true)
       this.hit(53, 102, 0.37, 0.43)
     } else if (cue === 'blessing' || cue === 'moon' || cue === 'crown' || cue === 'blocked') {
+      if (cue === 'blocked' && !run.newYear) this.hit(132, 83, .55, .86)
       const base = cue === 'moon' ? 392 : cue === 'crown' ? 294 : cue === 'blocked' ? 196 : 440
       const duration = cue === 'blessing' ? 0.89 : 1.7
       for (const [i, ratio] of [1, 1.5, 2, 2.51].entries()) {

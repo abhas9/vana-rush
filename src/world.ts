@@ -351,7 +351,14 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
         pulse = 1
         boost = 1
         break
+      case 'shield': blessing.set(0x80ffbe); pulse = 1; break
       case 'blocked': tremor = 0.11; break
+      case 'bound': boost = 0.35; break
+      case 'shatter':
+        landing = 1.8
+        blessing.set(run.terrain === 'steps' ? 0x85edff : 0xffc365)
+        pulse = 1
+        break
       case 'moon': case 'crown': boost = 1; break
       case 'bite': bite = 1; break
       case 'grow': boost = 1; tremor = 0.106; break
@@ -401,10 +408,13 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
         frameCount = elapsed = 0
       }
     }
-    const s = run.at, x = run.x + bend(s), y = ground(s, run.x)
-    const tilt = Math.atan((ground(s + 4, run.x) - ground(s - 4, run.x)) / 8)
+    const s = run.at, x = run.x + bend(s), y = run.ground(s, run.x)
+    const tilt = Math.atan((run.ground(s + 4, run.x) - run.ground(s - 4, run.x)) / 8)
     const valley = smoothstep(s, lip - 23, lip + 5) * (1 - smoothstep(s, axle, axle + 25))
-    const pitch = Math.atan((ground(s + 10, run.x) - ground(s - 7, run.x)) / 17)
+    const descent = run.terrain === 'chute' || run.terrain === 'steps'
+    const overlook = descent ? smoothstep(s, 150, 188) * (1 - smoothstep(s, 259, 302)) : 0
+    const pitch = descent ? Math.atan((run.ground(s + 17, 0) - run.ground(s - 14, 0)) / 31)
+      : Math.atan((run.ground(s + 10, run.x) - run.ground(s - 7, run.x)) / 17)
     lift = damp(lift, run.y, reduced.matches ? 8 : 12, sceneDt)
     const yaw = heading(s)
     const narrow = 1 - smoothstep(camera.aspect, 0.48, 1.34)
@@ -419,18 +429,20 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     framing = reduced.matches ? run.size : damp(framing, run.size, 4, sceneDt)
     // Let growth fill the frame. Gain more height than distance to keep the trail visible.
     const growth = framing - 1
-    const distance = 6.99 + growth * 1.94 + narrow * 3.38 + valley * 1.85 + portrait * 0.8
-    const height = 3.15 + growth * 2.21 + narrow * 1.56 + valley * (3.15 + growth) + portrait * 1.8
+    const distance = 6.99 + growth * 1.94 + narrow * 3.38 + valley * 1.85 + portrait * 0.8 + overlook * 1.45
+    const height = 3.15 + growth * 2.21 + narrow * 1.56 + valley * (3.15 + growth) + portrait * 1.8 + overlook * 3.35
     const shoulder = centered ? 0 : 2.56 - narrow * 1.57 + growth * (1.1 - narrow * 0.61)
     const angle = lerp(1.29 - narrow * 0.79 + 0.034 * Math.sin(clock * 0.72), Math.atan2(shoulder, distance), mix)
     const arm = lerp(6.52 + 1.95 * narrow, Math.hypot(shoulder, distance), mix)
     const camZ = -s + Math.cos(angle + yaw) * arm
     const center = bend(-camZ)
     const camX = bend(s) + follow * 0.84 + Math.sin(angle + yaw) * arm
+    // Ride the broad slope instead of pitching the phone camera over each stair.
+    const anchor = overlook ? lerp(y, (run.ground(s - 9, 0) + 2 * run.ground(s, 0) + run.ground(s + 9, 0)) / 4, overlook) : y
     camera.position.set(lerp(camX, clamp(camX, center - 4.5, center + 4.42), mix),
-      y + lerp(1.19 + narrow * 0.97, height + lift * (0.28 + 0.55 * valley) - Math.sin(pitch) * distance * 0.52, mix) + shake, camZ)
+      anchor + lerp(1.19 + narrow * 0.97, height + lift * (0.28 + 0.55 * valley) - Math.sin(pitch) * distance * 0.52, mix) + shake, camZ)
     target.set(bend(s + 6) * mix + bend(s) * (1 - mix) + run.x * 0.68 + shoulder * mix * 0.2,
-      y + lerp(1.11 + narrow * 0.58, 0.75 + 0.44 * lift + 1.02 * growth + pitch * 3.8, mix),
+      anchor + lerp(1.11 + narrow * 0.58, 0.75 + 0.44 * lift + 1.02 * growth + pitch * 3.8, mix),
       -s + lerp(1.14 * (1 - narrow), -5.5, mix) - portrait * 2.6)
     camera.fov = lerp(42 + narrow * 19, 55 + narrow * 10 + rush * 6 + (reduced.matches ? 0 : valley * 6), mix) + portrait * 4
     if (reunion) {

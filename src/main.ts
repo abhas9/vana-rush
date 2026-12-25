@@ -44,9 +44,9 @@ let holdNoticeUntil = 0
 let ending = 0
 let lastBell = -1
 const months = grapes.map(() => el('months').appendChild(document.createElement('i')))
-let featured = true
+let featured = location.hash !== '#endless'
 try {
-  featured = location.hash === '#grapes' || localStorage.getItem('vana.path') !== 'endless'
+  if (location.hash !== '#grapes' && location.hash !== '#endless') featured = localStorage.getItem('vana.path') !== 'endless'
   muted = localStorage.getItem('rush2.mute') === '1'
   best = Number(localStorage.getItem('rush2.best')) || 0
   firstRun = !best && !localStorage.getItem('vana.started')
@@ -118,7 +118,7 @@ function choosePath(newYear: boolean) {
     : innerWidth <= 960 ? `Endless  /  Best ${best} m` : 'Diwali  /  Forest of Shivalik')
   text('topLine', newYear ? 'One more' : 'Vana')
   text('bottomLine', newYear ? 'Roar' : 'Rush')
-  text('tagline', newYear ? 'For 66 million years, only his echo answered.' : 'Ride the drop. Stomp the gold cart.')
+  text('tagline', newYear ? 'For 66 million years, only his echo answered.' : 'Ride the hills. Smash gold to earn Guard.')
   text('result', newYear ? 'Catch 12 purple grapes. His only wish? A roar back.' : '')
   text('action', newYear ? 'Make a wish' : 'Start run')
   text('title', '')
@@ -136,7 +136,7 @@ for (const id of ['midnight', 'endless']) {
   el(id).onclick = () => {
     if (preparing) return
     try { localStorage.setItem('vana.path', id) } catch { /* Session only. */ }
-    if (id === 'endless' && location.hash === '#grapes') {
+    if ((id === 'endless' && location.hash === '#grapes') || (id === 'midnight' && location.hash === '#endless')) {
       history.replaceState(history.state, '', location.href.split('#')[0])
     }
     choosePath(id === 'midnight')
@@ -430,10 +430,14 @@ function hud() {
     }
   }
   const move = next && action(next)
-  const proximity = next ? (next.s - run.at + (next.s < run.at - 2 ? length : 0)) / run.speed : Infinity
+  const gap = next ? next.s - run.at + (next.s < run.at - 2 ? length : 0) : Infinity
+  // Cue ducking before the head reaches the lintel, rather than timing it to the feet.
+  const proximity = gap / run.speed
+  const duckNow = !run.newYear && move === 'duck'
+    ? (gap - 2.49 * run.size - 0.83) / run.speed <= 0.65 : proximity <= 0.8
   let label = next ? message(next) : ''
   if (move === 'duck') {
-    if (proximity > 0.8) label = 'Low arch ahead'
+    if (!duckNow) label = 'Low arch ahead'
     else if (mobile?.gestures) label = run.autoDuck ? '' : 'Duck now'
   }
   if (move === 'jump' || move === 'leap') {
@@ -450,7 +454,8 @@ function hud() {
       const name = fast ? 'Shortcut \u00b7 Jump' : 'Safe bridge'
       if (node.textContent !== name) node.textContent = name
       node.classList.toggle('fast', fast)
-      node.classList.toggle('active', (i ? run.x : -run.x) >= bridge.split)
+      const onSide = (i ? run.x : -run.x) >= bridge.split
+      node.classList.toggle('active', onSide || (!split.half && !fast && Math.abs(run.x) < bridge.split))
     }
     label = ''
   }
@@ -469,7 +474,13 @@ function hud() {
     type = 'grape'
     label = arrow ? `${target[2]} grape` : run.bells === 0 ? 'Catch the purple grapes' : ''
   }
-  if (run.at >= torches[0] && run.at < lip && !run.y) {
+  if (run.finisher && !run.diving) {
+    const dx = (run.log?.x ?? 0) - run.x
+    label = run.onTarget ? (mobile?.gestures ? 'Swipe down!' : touch.matches ? 'Tap Stomp!' : 'Stomp now!  S / Down')
+      : (run.log || run.terrain === 'steps') && Math.abs(dx) >= (run.log ? 2.4 : 3.6) ? (dx > 0 ? 'Aim right' : 'Aim left') : ''
+    type = run.onTarget ? 'smash' : ''
+    arrow = undefined
+  } else if (run.at >= torches[0] && run.at < lip && !run.y) {
     label = Math.abs(run.x) > rampWidth ? 'Steer onto the gold ramp'
       : mobile?.gestures ? 'Ramp / Aim for the cart' : touch.matches ? 'Ramp / Tap Stomp in air' : 'Ramp / S to stomp in air'
   } else if (run.launched && !run.diving && !run.cart.used && run.at < axle) {
@@ -478,7 +489,7 @@ function hud() {
       : run.onTarget ? (mobile?.gestures ? 'Stomp now!' : touch.matches ? 'Tap Stomp!' : 'Stomp now!  S / Down') : 'Aim for the gold cart'
     type = run.onTarget ? 'smash' : ''
   }
-  const cue = mobile?.gestures ? mobile.lesson(run, move, proximity) : undefined
+  const cue = mobile?.gestures ? mobile.lesson(run, move, proximity, duckNow) : undefined
   run.teachingTurn = !!cue?.endsWith('-left')
   lesson.hidden = !cue
   if (cue) {
@@ -557,7 +568,14 @@ function frame(now: number) {
           flash(run.chain > 1 ? `${run.chain} smashed!` : 'Smashed!')
         }
         if (event.cue === 'blessing' && event.power) flash(`${powers[event.power].name} ${run.ranks[event.power]}`)
-        if (event.cue === 'blocked' && !run.chasing) flash('Guard saved you')
+        if (event.cue === 'shield') announce('Guard ready')
+        if (event.cue === 'blocked' && !run.chasing) {
+          if (run.newYear) flash('Guard saved you')
+          else announce('Guard saved you')
+        }
+        if (event.cue === 'bound' && run.terrain === 'steps' && run.at < 200) flash('Monsoon Steps', true)
+        if (event.cue === 'timber') flash('Timber Chute!', true)
+        if (event.cue === 'shatter') flash(run.terrain === 'steps' ? 'Tidal stomp!' : 'Log jam!', true)
         if (event.cue === 'rumble') flash('Dodge to stay ahead!', true)
         if (event.cue === 'shortcut') flash('Shortcut!', true)
         if (event.cue === 'torch' && run.at > lip) flash(`Torch ${run.lights}/3`)
@@ -567,7 +585,7 @@ function frame(now: number) {
         if (event.cue === 'stomp' && !run.events.some(e => e.cue === 'axle')) flash('Stomp!')
         if (event.cue === 'lantern') flash('Lantern Rush!', true)
         if (event.cue === 'finish') flash(run.chain ? `${run.chain} gate chain!` : 'Rush complete!')
-        if (event.cue === 'minute') flash(`${titanTime}s \u00b7 Titan ${titanSize}\u00d7`, 'titan')
+        if (event.cue === 'minute') flash('Titan rampage!', 'titan')
         if (event.cue === 'sprint' && run.monsoon) flash('Monsoon!')
         if (event.cue === 'moon' || event.cue === 'crown') {
           flash(event.cue === 'moon' ? 'Lotus shimmer' : 'Sun crown')

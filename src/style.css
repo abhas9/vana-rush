@@ -340,6 +340,11 @@ kbd { font: 700 .91em var(--face); background: #0c151bb3; border: 1px solid #fff
   body:not([data-controls="buttons"]) #powers span { font-size: 11px; }
 }
 @media (pointer: coarse) and (orientation: portrait) {
+  body:not(.midnight) #trialUpdate {
+    position: fixed; top: calc(var(--top) + 87px); right: var(--side);
+    max-width: 36vw; text-align: right; font-size: clamp(11px,3.25vw,16px);
+  }
+  body[data-controls="buttons"]:not(.midnight) #trialUpdate { top: calc(var(--top) + 112px); }
   #actions { bottom: max(12%,calc(var(--base) + 68px)); }
   #actions:has(#continue:not([hidden])) { bottom: max(12%,calc(var(--base) + 68px)); }
   #panel #secrets { bottom: max(21%,calc(var(--base) + 145px)); }

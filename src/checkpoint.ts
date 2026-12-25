@@ -1,6 +1,6 @@
 import { checkpointAt, edge, length, titanSize, type Checkpoint } from './run'
 
-// Bump when the course layout or the meaning of saved fields changes.
+// Older saves predate lapStart and smash refills. Run.resume maps their pickup indices.
 const key = 'vana.checkpoint.1'
 
 function between(n: number, min: number, max: number) {
@@ -19,6 +19,8 @@ export function loadCheckpoint(): Checkpoint | undefined {
     const marker = checkpointAt(lap)
     if (!marker || s.distance !== lap * length + marker || !count(s.ticks, s.distance * 6) ||
       s.ticks < s.distance || !between(s.size, 1, titanSize)) return
+    if ((s.lapStart !== undefined && !between(s.lapStart, 0, s.ticks / 60)) ||
+      (s.refill !== undefined && typeof s.refill !== 'boolean')) return
     if (!count(s.ranks?.lotus, 3) || !count(s.ranks?.wind, 3) || !count(s.ranks?.guard, 1) ||
       !between(s.guardReady, 0, s.ticks / 60 + 24) || !between(s.moonlight, 0, 9) ||
       typeof s.crowned !== 'boolean' || typeof s.roared !== 'boolean') return

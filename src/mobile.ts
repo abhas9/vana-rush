@@ -120,7 +120,7 @@ export class MobileControls {
     try { localStorage.setItem(lessons, [...this.learned].join(',')) } catch { /* Session only. */ }
   }
 
-  lesson(run: Run, move: string | undefined, proximity: number) {
+  lesson(run: Run, move: string | undefined, proximity: number, duckNow: boolean) {
     const start = `${this.scheme}-start`, wall = `${this.scheme}-wall`, fork = `${this.scheme}-fork`
     const steer = this.scheme === 'tilt' ? 'tilt' : 'drag'
     if (run.distance < openingGate) {
@@ -136,7 +136,7 @@ export class MobileControls {
       if (run.diving) this.learn('stomp')
       else if (run.onTarget) return 'stomp'
     }
-    if (move === 'duck' && proximity <= 0.8 && !this.learned.has('duck')) {
+    if (move === 'duck' && duckNow && !this.learned.has('duck')) {
       if (run.autoDuck) this.learn('duck')
       else return 'duck'
     }

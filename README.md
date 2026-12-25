@@ -2,7 +2,7 @@
 
 For 66 million years, only his echo answered. This New Year's Eve, the last dinosaur has one wish: **someone to roar back.**
 
-Vana Rush is a 3D browser game set in the lost forest of Shivalik. Choose **12 Grapes** for the New Year story or **Endless** for the original Diwali runner. Both play locally with WebGL 2.
+Vana Rush is a 3D browser game set in the lost forest of Shivalik. Choose **12 Grapes** for the New Year story or [**Endless**](https://abhas9.github.io/vana-rush/#endless) for downhill runs through the Diwali forest. Both play locally with WebGL 2.
 
 [Play Vana Rush](https://abhas9.github.io/vana-rush/) · [Watch the 18-second One More Roar teaser](media/one-more-roar.mp4) · [Watch the Endless demo](media/vana-rush.mp4)
 
@@ -14,7 +14,7 @@ Steer through the **purple grapes in gold rings** on a fixed 700 m trail. Each o
 
 Catch all twelve in one run to see the ending and unlock **Celestial Rex** in Forest Trials. Even a partial run earns a playful 2027 fortune based on your catches. Share the illustrated card on a supported phone or save it as a PNG. Add `#grapes` to the game's URL to invite someone straight to the challenge.
 
-**Endless** keeps its own records, checkpoints, secrets and trials. A story attempt never consumes your first Endless shield or overwrites a checkpoint.
+**Endless** keeps its own records, checkpoints, secrets and trials. A story attempt never consumes your first Endless shield or overwrites a checkpoint. Use `#endless` to link directly to the runner.
 
 ## Play
 
@@ -49,8 +49,16 @@ Follow the gold chevrons down the first ridge. The ramp launches you automatical
 
 - Land early to shatter clay pots. The river parts for every runner, but hit the axle to reverse the waterfall and send the wheel through two bamboo screens for a **wheel combo**, a bonus mango and sprint energy.
 - Skip the stomp to follow the high fruit arc and carry speed out of the landing. A chalk footprint marks your previous landing on the next attempt.
-- Grow from Young to Hunter at 3 fruit and **Apex (2.5x)** at 9. The meter then counts down to **Titan (3.2x)** at 60 seconds in a single run. Pausing stops the clock. Titan lasts until the run ends.
-- Larger stomps reach more breakables. As Apex, sprint through the center of the first gate past the ford to splinter the next bamboo screen. Titan's sprinting footsteps also break nearby pots and cane on the climb. Red hazards never become smashable.
+- Grow from Young to Hunter at 3 fruit and **Apex (2.5x)** at 9. In Endless the meter then counts down to **Titan (3.2x)** at 60 seconds. Pausing stops the clock. Titan lasts until the run ends.
+- Larger stomps reach more breakables. As Apex, sprint through the center of the first gate past the ford to splinter the next bamboo screen.
+
+## Endless terrain
+
+After the opening ford, successive laps take you over rolling hills and through three new stretches. Keep steering with the same controls. The downhill leaps happen automatically; a missed landing bonus never costs a life.
+
+- **Monsoon Steps:** Bound down three terraces. On the last leap, stomp into the gold ring in the stream to send a wave through the pottery.
+- **Timber Chute:** Hit the log wagon, follow the rolling timber through two bamboo fences and stomp the pile at the bottom. Hit one side of the wagon to send the log that way.
+- **Market:** Titan gets four seconds of protection from ordinary obstacles when he grows. His footsteps keep breaking nearby clay and can flatten the market's stalls and towers without sprinting.
 
 ## Staying ahead in Endless
 
@@ -60,9 +68,13 @@ Spending a shield or staying crouched too long lets the collapse catch up. Glowi
 
 Sprint in bursts for extra speed: holding sprint continuously tapers the boost. Release to recover and re-arm after running out. Sprint past three pairs of tall **mashaals** (torches) to trigger **Lantern Rush** immediately. It refills energy and accelerates on clear stretches, but you still need to steer, jump and duck.
 
-Smash gold timber to refill sprint energy. Consecutive gates build a chain; missing one or spending a shield resets the chain. A free shield protects the first turn of your first run. Steer left or right to select Lotus (pull fruit), Wind (longer sprints) or Guard (absorb one hit). Guard does not stack and leaves the pool for at least 24 seconds after a save. Wind and Lotus together unlock Monsoon while sprinting.
+Smash the first gold gate on each fresh run for **Guard**. On your first run only, the first turn is protected even if you miss the gate. Guard absorbs one hit and covers the next second so a linked obstacle can't immediately end your run. Shields never stack.
 
-After the first lap, steer onto a bridge before the path splits. The jade crossing is intact. The gold shortcut has more fruit and a break in the planks: jump the red marker to get a speed burst, energy and four meters of extra lead. Later laps mix sliding barricades and tighter jump/duck combinations. The side of the shortcut and the hazard patterns vary between runs.
+In the first minute, break something 20 seconds after a save to rebuild Guard. In the second minute the cooldown increases toward 24 seconds. Watch for the jade shield over a breakable. Missing it leaves the next smash eligible. After two minutes, keep any shield you have and collect replacements at blessing choices. Continuing a checkpoint doesn't restart the clock.
+
+Gold gates also refill sprint energy. Consecutive gates build a chain; missing one or spending a shield resets it. Steer left or right at altars for Lotus (pull fruit), Wind (longer sprints) or Guard. Wind and Lotus together unlock Monsoon while sprinting.
+
+The first bridge has a wide jade entrance that catches you in the middle. At later splits, commit to a side. The gold shortcut has more fruit and a break in the planks: jump the red marker to get a speed burst, energy and four meters of extra lead. The shortcut side and hazard patterns vary between runs. Sliding walls arrive after Titan, followed by spaced duck/jump pairs around the 90-second mark. Speed and combinations tighten further between two and two and a half minutes.
 
 ## Checkpoints
 
