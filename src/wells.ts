@@ -114,7 +114,10 @@ export function createWells(scene: T.Scene, kit: Kit, maps: Record<string, T.Tex
     new T.MeshBasicMaterial({ color: 0xb9f7ff, transparent: true, opacity: .87 }), 88)
   spray.frustumCulled = false
   const bead = new T.Object3D()
-  group.add(bucket, rope, tether, planks, goal, spray)
+  const flower = new T.Mesh(new T.PlaneGeometry(.44, .44), new T.MeshBasicMaterial({
+    map: maps.bloom, alphaTest: .4, side: T.DoubleSide,
+  }))
+  group.add(bucket, rope, tether, planks, goal, spray, flower)
   const head = rex.root.getObjectByName('skull')!
   const chest = rex.root.getObjectByName('chest')!
   const peerHead = friend.root.getObjectByName('skull')!
@@ -169,6 +172,7 @@ export function createWells(scene: T.Scene, kit: Kit, maps: Record<string, T.Tex
     actor.size = k.fate === 'clear' && k.rescue ? .84 : 1.08
     actor.roarAge = Infinity
     spray.visible = false
+    flower.visible = false
     rings.forEach((rim, i) => {
       const ahead = w.s - run.at
       rim.visible = i === k.index && (k.fate ? k.fate !== 'clear' || k.rescue : ahead > -12 && ahead < 85)
@@ -218,6 +222,17 @@ export function createWells(scene: T.Scene, kit: Kit, maps: Record<string, T.Tex
       bucket.position.copy(anchor)
       bucket.position.y += run.size * .2 + (reduced ? 0 : (1 - p) * 2.6)
       bucket.rotation.set(0, 0, (Math.PI + .04) * (reduced ? 1 : smoothstep(p, .3, 1)))
+      if (run.bucketTime && !reduced) {
+        const f = 1 - run.bucketTime / .72
+        flower.visible = true
+        flower.position.copy(bucket.position)
+        flower.position.x += f * 1.8
+        flower.position.z += f * run.size * 4
+        const bounce = .65 * Math.abs(Math.sin(8 * f)) * (1 - f)
+        flower.position.y = lerp(bucket.position.y, run.ground(run.at, 0) + .24, smoothstep(f, 0, .59)) + bounce
+        flower.rotation.set(0, 0, f * 6)
+        flower.scale.setScalar(run.size * (1 - smoothstep(f, .72, 1)))
+      }
       if (run.swing && !reduced) {
         chest.localToWorld(anchor.set(.09, -.081, -.056))
         connect(anchor, hook.copy(bucket.position))
@@ -272,9 +287,12 @@ export function createWells(scene: T.Scene, kit: Kit, maps: Record<string, T.Tex
     const y = finish ? ground(centre, 0) : pos.y
     const span = win && k.rescue ? 10.6 : edge ? 9.5 : 6.9
     const frameX = x + (win && k.rescue ? .73 : 0)
-    camera.position.set(frameX, y + (edge ? 4.6 : 3.6), -centre + Math.max(win ? 10.3 : 8.4, span / camera.aspect))
+    const distance = Math.max(win ? 10.3 : 8.4, span / camera.aspect)
+    // Widen the portrait lens instead of backing through the hillside on the market bend.
+    const arm = run.endless && k.index === 2 ? Math.min(distance, 12) : distance
+    camera.position.set(frameX, y + (edge ? 4.6 : 3.6), -centre + arm)
     camera.lookAt(frameX, y + (edge ? -.84 : 1.25), -centre)
-    camera.fov = 44
+    camera.fov = arm === distance ? 44 : T.MathUtils.radToDeg(2 * Math.atan(.404 * distance / arm))
     camera.updateProjectionMatrix()
     if (finish) {
       actor.roarAge = k.missed ? Infinity : t

@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { bellShape } from './encounters'
 import { fitSurface, random } from './ground'
 import type { Kit } from './materials'
+import type { Atmosphere } from './atmosphere'
 import { bend, checkpointAt, diyas, echoes, ford, ground, heading, lampX, length, screens, surface, torches, type Run } from './run'
 
 function torana(kit: Kit, maps: Record<string, T.Texture>, count: number) {
@@ -67,11 +68,11 @@ function standards(map: T.Texture, brass: T.Material) {
   flag.position.y = 4.58
   group.add(flag)
   const { position, uv } = geometry.attributes
-  function wave(t: number) {
+  function wave(t: number, wind: number) {
     for (let i = 0; i < position.count; i++) {
       const u = uv.getX(i), v = uv.getY(i)
-      position.setXYZ(i, 2 * u, (v - 0.5) * (1.33 - 1.1 * u) + u * (0.15 * Math.sin(7 * u - t * 3.8) - 0.24),
-        u * (0.29 * Math.sin(u * 9 - t * 5.3 + v) + 0.09 * Math.sin(u * 18 - t * 6.1)))
+      position.setXYZ(i, 2 * u, (v - 0.5) * (1.33 - 1.1 * u) + u * (0.15 * Math.sin(7 * u - t * 3.8) - 0.24 + wind),
+        u * ((0.29 + .25 * wind) * Math.sin(u * 9 - t * 5.3 + v) + 0.09 * Math.sin(u * 18 - t * 6.1)))
     }
     geometry.computeVertexNormals()
     position.needsUpdate = true
@@ -82,6 +83,7 @@ function standards(map: T.Texture, brass: T.Material) {
 function landmark(map: T.Texture, h: number, flip: boolean, tower = false) {
   const material = new T.MeshBasicMaterial({ map, alphaTest: 0.48, side: T.DoubleSide })
   if (tower) {
+    material.userData.spire = true
     material.onBeforeCompile = shader => {
       shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', `
         #include <alphatest_fragment>
@@ -95,8 +97,42 @@ function landmark(map: T.Texture, h: number, flip: boolean, tower = false) {
   return mesh
 }
 
-export function sacredGrove(scene: T.Scene, maps: Record<string, T.Texture>, kit: Kit, halo: T.Texture) {
+function marketPennants(scene: T.Scene) {
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', new T.Float32BufferAttribute([
+    -.54, 0, 0, .54, 0, 0, .18, -1.25, .14,
+    -.61, .03, 0, .61, .03, 0, .61, -.03, 0,
+    -.61, .03, 0, .61, -.03, 0, -.61, -.03, 0,
+  ], 3))
+  geometry.computeVertexNormals()
+  const canopy = new T.InstancedMesh(geometry, new T.MeshLambertMaterial({
+    side: T.DoubleSide, emissive: 0x241408, fog: false,
+  }), 33)
+  const frame = new T.Object3D()
+  const shades = [0xffab20, 0xff5a47, 0xffde8e, 0xc13973, 0x25ae98]
+  const tint = new T.Color()
+  for (let i = 0; i < canopy.count; i++) canopy.setColorAt(i, tint.setHex(shades[i % shades.length]))
+  canopy.frustumCulled = false
+  scene.add(canopy)
+  return (run: Run, lift: number) => {
+    canopy.visible = lift > 0
+    if (!canopy.visible) return
+    for (let i = 0; i < canopy.count; i++) {
+      const row = Math.floor(i / 11), s = 321 + row * 4, x = (i % 11 - 5) * 1.12
+      const ripple = Math.sin(run.distance * .33 + x * .84 + row)
+      frame.position.set(bend(s) + x, run.ground(s, 0) + 8.6 + .045 * x * x + 1.65 * lift, -s)
+      frame.rotation.set(-lift * (.64 + ripple * .4), 0, .09 * x, 'ZXY')
+      frame.scale.set(1, lift, lift)
+      frame.updateMatrix()
+      canopy.setMatrixAt(i, frame.matrix)
+    }
+    canopy.instanceMatrix.needsUpdate = true
+  }
+}
+
+export function sacredGrove(scene: T.Scene, maps: Record<string, T.Texture>, kit: Kit, halo: T.Texture, air: Atmosphere) {
   const flag = standards(maps.silk, kit.Brass)
+  const pennants = marketPennants(scene)
   const objects: { mesh: T.Object3D; s: number; x: number; y: number; arch: boolean }[] = []
   function add(mesh: T.Object3D, s: number, x: number, y = 0, rotation = 0, arch = false) {
     mesh.position.set(bend(s) + x, ground(s, T.MathUtils.clamp(x, -5, 5)) + y, -s)
@@ -147,10 +183,17 @@ export function sacredGrove(scene: T.Scene, maps: Record<string, T.Texture>, kit
     checkpoint.add(banner)
   }
   scene.add(checkpoint)
+  const ribbon = new T.Sprite(new T.SpriteMaterial({
+    map: halo, color: 0x90ffe3, blending: T.AdditiveBlending, depthWrite: false,
+  }))
+  ribbon.scale.set(4.4, 1.8, 1)
+  checkpoint.add(ribbon)
+  const guardians: { carving: ReturnType<typeof landmark>; s: number }[] = []
   for (const [s, side] of [[4, -1], [30, 1], [116, 1], [149, 1], [215, 1], [320, -1]]) {
     const h = s === 4 ? 5.8 : 7.4
     const pedestal = new T.Group()
     const carving = landmark(maps.elephant, h, side === 1)
+    guardians.push({ carving, s })
     const platform = new T.Mesh(new T.BoxGeometry(h * 0.58, 5.3, 2.5), kit.Stone)
     platform.position.y = -2.63
     platform.receiveShadow = true
@@ -211,9 +254,9 @@ export function sacredGrove(scene: T.Scene, maps: Record<string, T.Texture>, kit
     color: 0xffcd55, map: halo, size: 0.18, transparent: true, blending: T.AdditiveBlending, depthWrite: false,
   }))
   scene.add(sparks)
-  const lamps = oilLamps(scene, maps, halo, kit)
-  const fire = mashaals(scene, maps, halo, kit)
-  const lanterns = lanternFlight(scene, maps.silk, kit.Brass, halo)
+  const lamps = oilLamps(scene, maps, halo, kit, air)
+  const fire = mashaals(scene, maps, halo, kit, air)
+  const lanterns = lanternFlight(scene, maps.silk, kit.Brass, halo, air)
   const petals = fallenPetals(scene, maps.petals)
   return (run: Run, t: number, moon: number, tint: T.Color, pulse: number, reduced: boolean) => {
     const nextMarker = run.endless ? checkpointAt(run.lap + 1) : 0
@@ -234,6 +277,14 @@ export function sacredGrove(scene: T.Scene, maps: Record<string, T.Texture>, kit
       }
     }
     const marker = run.marker && run.marker >= run.at - 7 ? run.marker : nextMarker && length + nextMarker
+    const gleam = marker && !air.quiet && marker + run.lap * length > run.continuedFrom
+      ? T.MathUtils.smoothstep(run.at - marker, -32, -5) : 0
+    ribbon.visible = gleam > 0 && gleam < 1
+    ribbon.position.set(12.8 * gleam - 6.4, 7.42, 1.8)
+    for (const { carving, s } of guardians) {
+      const light = Math.sin(gleam * Math.PI) * (1 - T.MathUtils.smoothstep(Math.abs(s - marker), 7, 43))
+      carving.material.color.setRGB(1 + light, 1 + light * .91, 1 + light * .49)
+    }
     checkpoint.visible = !!marker && marker - run.at < 86
     if (checkpoint.visible) {
       const s = marker % length
@@ -242,7 +293,8 @@ export function sacredGrove(scene: T.Scene, maps: Record<string, T.Texture>, kit
       glow.opacity = marker <= run.at ? 0.45 : 0.19
       silk.emissiveIntensity = marker <= run.at ? 1.8 : 0.65
     }
-    flag.wave(reduced ? 0 : t)
+    flag.wave(reduced ? 0 : t, air.wind)
+    pennants(run, air.market)
     bells.forEach(({ bell, shine }, i) => {
       const age = run.roarAge - echoes[i]
       const strength = age >= 0 ? 1 - T.MathUtils.smoothstep(age, 0, 0.94) : 0
@@ -257,7 +309,7 @@ export function sacredGrove(scene: T.Scene, maps: Record<string, T.Texture>, kit
     lanterns(run, t, reduced)
     petals(run)
     sparks.position.set(bend(run.at), run.ground(run.at, run.x) + Math.sin(t * 0.9) * 0.34, -run.at)
-    sparks.material.color.setHex(moon > 0.4 ? 0x7feeff : 0xffc755).lerp(tint, pulse)
+    sparks.material.color.setHex(moon > 0.4 || air.fireflies > .5 ? 0x7feeff : 0xffc755).lerp(tint, pulse)
     sparks.material.size = 0.18 + moon * 0.19 + pulse * 0.11
     for (let i = 2; i < motes.length; i += 3) motes[i] = -((i * 13.119 - run.distance % 78 + 78) % 78)
     geo.attributes.position.needsUpdate = true
@@ -296,7 +348,7 @@ function flock(scene: T.Scene) {
   }
 }
 
-function lanternFlight(scene: T.Scene, silk: T.Texture, brass: T.Material, halo: T.Texture) {
+function lanternFlight(scene: T.Scene, silk: T.Texture, brass: T.Material, halo: T.Texture, air: Atmosphere) {
   const group = new T.Group()
   const profile = [[0.25, -0.51], [0.54, -0.22], [0.54, 0.22], [0.25, 0.51]]
   const paper = new T.LatheGeometry(profile.map(([x, y]) => new T.Vector2(x, y)), 8)
@@ -323,12 +375,14 @@ function lanternFlight(scene: T.Scene, silk: T.Texture, brass: T.Material, halo:
   const dummy = new T.Object3D()
   return (run: Run, t: number, reduced: boolean) => {
     const combo = run.wheel?.hits === screens.length || run.reward > 0
-    group.visible = run.distance < run.rushEnd + 8 || combo
+    const procession = air.festival > 0 && !air.quiet
+    group.visible = run.distance < run.rushEnd + 8 || combo || procession
     if (!group.visible) return
-    const span = combo ? 36 : run.rushEnd - run.rushStart
+    const span = combo ? 36 : run.distance < run.rushEnd + 8 ? run.rushEnd - run.rushStart : 0
     const start = combo ? run.lap * length + screens[0] : run.rushStart
     const count = Math.min(40, 2 * Math.ceil(span / 3.6))
-    for (const batch of batches) batch.count = count
+    const flying = procession ? 40 - count : 0
+    for (const batch of batches) batch.count = count + flying
     for (let i = 0; i < count; i++) {
       const side = i % 2 ? 1 : -1
       const s = start + 2 + Math.floor(i / 2) * 3.6
@@ -336,11 +390,22 @@ function lanternFlight(scene: T.Scene, silk: T.Texture, brass: T.Material, halo:
       const lift = reduced ? 0 : T.MathUtils.smoothstep(19 - ahead, 0, 30) * (2.6 + Math.sin(i))
       const x = side * (4.7 + 0.85 * Math.sin(i * 2.66) + lift * 0.36)
       const size = T.MathUtils.smoothstep(ahead, -9, -2) * (1 - T.MathUtils.smoothstep(ahead, 30, 46))
-      dummy.position.set(bend(s) + x, run.ground(s % length, x) + 2.86 + Math.cos(i * 6.61) + lift, -run.at - ahead)
+      dummy.position.set(bend(s) + x + air.wind * lift, run.ground(s % length, x) + 2.86 + Math.cos(i * 6.61) + lift, -run.at - ahead)
       dummy.rotation.set(0, reduced ? 0 : 0.25 * Math.cos(t + i), 0.12 * Math.cos(i))
       dummy.scale.setScalar(size * (0.9 + 0.23 * Math.cos(i * 4.35)))
       dummy.updateMatrix()
       for (const batch of batches) batch.setMatrixAt(i, dummy.matrix)
+    }
+    for (let j = 0; j < flying; j++) {
+      const phase = (j * .618 + t * .085 + air.seed) % 1
+      const ahead = 23 + (j * 13.77 % 32)
+      const x = (j % 2 ? 1 : -1) * (4 + j * 7.37 % 18) + 1.4 * Math.sin(j + t)
+      const size = Math.sin(Math.PI * phase) * air.scenery.y * (.58 + .24 * Math.cos(j)) * (1 - air.focus * .74)
+      dummy.position.set(bend(run.at + ahead) + x, run.ground(run.at, 0) + 8 + phase * 11, -run.at - ahead)
+      dummy.rotation.set(0, t * .22 + j, .17 * Math.cos(j))
+      dummy.scale.setScalar(size)
+      dummy.updateMatrix()
+      for (const batch of batches) batch.setMatrixAt(j + count, dummy.matrix)
     }
     for (const batch of batches) batch.instanceMatrix.needsUpdate = true
   }
@@ -383,7 +448,7 @@ function fallenPetals(scene: T.Scene, map: T.Texture) {
   }
 }
 
-function mashaals(scene: T.Scene, maps: Record<string, T.Texture>, halo: T.Texture, kit: Kit) {
+function mashaals(scene: T.Scene, maps: Record<string, T.Texture>, halo: T.Texture, kit: Kit, air: Atmosphere) {
   const shaft = new T.CylinderGeometry(0.091, 0.144, 2.64, 9).translate(0, 1.09, 0)
   const wood = new T.MeshStandardMaterial({ map: maps.bark, roughness: 0.86 })
   const socket = new T.LatheGeometry([[0.11, 1.91], [0.16, 1.98], [0.17, 2.19], [0.32, 2.29],
@@ -398,6 +463,7 @@ function mashaals(scene: T.Scene, maps: Record<string, T.Texture>, halo: T.Textu
   }
   const wraps = Array.from({ length: 12 }, (_, i) => new T.TorusGeometry(0.139, 0.032, 5, 10)
     .rotateX(Math.PI / 2 + 0.13).translate(0, 1.29 + i * 0.055, 0))
+  const bowls = [38, 80, 134, 181, 212, 236, 259, 284, 313, 334]
   const count = torches.length * 2
   const fixed = [new T.InstancedMesh(shaft, wood, count), new T.InstancedMesh(socket, kit.Iron, count),
     new T.InstancedMesh(mergeGeometries(cage), kit.Brass, count),
@@ -410,7 +476,7 @@ function mashaals(scene: T.Scene, maps: Record<string, T.Texture>, halo: T.Textu
       void main(){
         p=uv; state=instanceColor;
         vec4 center=modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
-        center.xy+=position.xy;
+        center.xy+=position.xy*length(instanceMatrix[0].xyz);
         gl_Position=projectionMatrix*center;
       }`,
     fragmentShader: `varying vec2 p; varying vec3 state;
@@ -430,6 +496,61 @@ function mashaals(scene: T.Scene, maps: Record<string, T.Texture>, halo: T.Textu
         #include <colorspace_fragment>
       }`,
   }), count)
+  const stone = new T.InstancedMesh(new T.LatheGeometry([
+    [1.27, -6], [1, -.81], [1.16, -.67], [.9, -.46], [.9, -.26], [1.22, -.11], [1.22, 0], [0, 0],
+  ].map(([x, y]) => new T.Vector2(x, y)), 12), kit.Stone, 12)
+  const bronze = kit.Brass.clone()
+  bronze.emissive.setHex(0x762302)
+  const basin = new T.InstancedMesh(new T.LatheGeometry([
+    [0, 0], [1.04, 0], [1.08, .09], [.67, .22], [.46, .26], [.49, .38], [.82, .42],
+    [1.19, .68], [1.34, .74], [1.2, .83], [1.38, 1], [1.35, 1.09], [1.19, 1.09], [1.1, .97], [0, .97],
+  ].map(([x, y]) => new T.Vector2(x, y)), 24), bronze, 12)
+  // A single billboard per brazier keeps the orange envelope and the yellow core
+  // distinct. Overlapping additive torch sprites clipped both to solid white.
+  const bonfire = new T.InstancedMesh(new T.PlaneGeometry(6, 6.6).translate(0, 1.86, 0), new T.ShaderMaterial({
+    uniforms: { clock, halo: { value: halo } },
+    transparent: true, depthWrite: false,
+    vertexShader: `varying vec2 p; varying float seed;
+      void main(){
+        p = uv;
+        seed = dot(instanceMatrix[3].xz,vec2(1.7,.55));
+        vec4 eye = modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
+        eye.xy += position.xy*vec2(instanceMatrix[0].x,instanceMatrix[1].y);
+        gl_Position = projectionMatrix*eye;
+      }`,
+    fragmentShader: `uniform float clock; uniform sampler2D halo;
+      varying vec2 p; varying float seed;
+      void main(){
+        float t = 4.9*clock+seed;
+        float h = max(0.,p.y-.215);
+        float x = p.x-.5;
+        float wind = .11*sin(t-10.*h)+.084*sin(17.*h-t*1.62)+.032*cos(t*2.5-h*42.);
+        float u = x + h*wind;
+        float twist = sin(u*43.+t-h*16.) + .54*sin(76.*u+h*27.-2.7*t);
+        float tongue = h*(1.65+.43*twist) + abs(u)*3.5;
+        tongue += .072*sin(113.*u-h*27.+t*2.4);
+        tongue += smoothstep(.61,.78,h);
+        float fuel = (1.-smoothstep(.66,.98,tongue))*smoothstep(.19,.25,p.y);
+        float heat = clamp(1.33-tongue*1.45,0.,1.);
+        vec3 colour = mix(vec3(1.,.058,.002),vec3(1.5,.54,.016),heat);
+        colour += vec3(.1,.52,.33)*smoothstep(.6,1.,heat);
+        float glow = texture2D(halo,p+vec2(0.,.15)).a;
+        vec2 cell = vec2(p.x*14.,p.y*5.-clock*2.4);
+        float hash = fract(sin(dot(floor(cell),vec2(78.2,31.27))+seed)*9123.);
+        vec2 ember = fract(cell)-vec2(.5+.29*sin(t+hash*41.),hash);
+        float spark = step(.68,hash)*(1.-smoothstep(.012,.15,length(ember)))
+          *smoothstep(.2,.42,p.y)*(1.-smoothstep(.52,.78,h));
+        float alpha = max(.57*glow,fuel)+spark;
+        gl_FragColor = vec4(colour+vec3(.24,.74,.12)*spark, min(1.,alpha));
+        #include <colorspace_fragment>
+      }`,
+  }), 12)
+  const pool = new T.InstancedMesh(new T.PlaneGeometry(8, 7).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({
+    color: 0xff640d, map: halo, opacity: .41, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+  }), 12)
+  const braziers = [stone, basin, bonfire, pool]
+  for (const mesh of braziers) mesh.frustumCulled = false
+  scene.add(...braziers)
   const batches = [...fixed, flame]
   const transform = new T.Object3D()
   const state = new T.Color()
@@ -460,11 +581,41 @@ function mashaals(scene: T.Scene, maps: Record<string, T.Texture>, halo: T.Textu
       mesh.count = n
       mesh.instanceMatrix.needsUpdate = true
     }
+    let fires = 0
+    if (air.fire > .02) for (const s of bowls) {
+      const ahead = s - run.at
+      if (ahead < -7 || ahead > 64) continue
+      const fade = T.MathUtils.smoothstep(ahead, -7, 2) * (1 - T.MathUtils.smoothstep(ahead, 47, 64))
+      const size = T.MathUtils.smoothstep(air.fire, .02, .58) * fade
+      for (const side of [-1, 1]) {
+        const offset = 7.18 * side
+        const ground = run.ground(s, offset)
+        transform.position.set(bend(s) + offset, ground + 1.28, -s)
+        transform.scale.setScalar(size)
+        transform.updateMatrix()
+        stone.setMatrixAt(fires, transform.matrix)
+        basin.setMatrixAt(fires, transform.matrix)
+        transform.position.y += size
+        transform.scale.y *= (1 - .34 * air.focus) * (1.1 + .13 * Math.sin(s + side + clock.value * 3.1))
+        transform.updateMatrix()
+        bonfire.setMatrixAt(fires, transform.matrix)
+        transform.position.y = ground + .15
+        transform.scale.setScalar(size)
+        transform.updateMatrix()
+        pool.setMatrixAt(fires++, transform.matrix)
+      }
+    }
+    transform.scale.setScalar(1)
+    for (const mesh of braziers) {
+      mesh.visible = fires > 0
+      mesh.count = fires
+      if (fires) mesh.instanceMatrix.needsUpdate = true
+    }
     if (flame.instanceColor) flame.instanceColor.needsUpdate = true
   }
 }
 
-function oilLamps(scene: T.Scene, maps: Record<string, T.Texture>, halo: T.Texture, kit: Kit) {
+function oilLamps(scene: T.Scene, maps: Record<string, T.Texture>, halo: T.Texture, kit: Kit, air: Atmosphere) {
   const count = diyas.length * 2
   const bowl = new T.LatheGeometry([[0, 0], [.18, 0], [.29, .132], [.31, .19], [.265, .19], [.16, .064], [0, .064]]
     .map(([x, y]) => new T.Vector2(x, y)), 14)
@@ -508,16 +659,17 @@ function oilLamps(scene: T.Scene, maps: Record<string, T.Texture>, halo: T.Textu
     for (const s of diyas) {
       const ahead = (s - run.at + length + 18) % length - 18
       if (ahead < -9 || ahead > 54) continue
-        const cross = Math.abs(s - ford) <= 11
+      const cross = Math.abs(s - ford) <= 11
       const wave = !reduced && run.sprinting ? Math.exp(-0.047 * (ahead - 6) ** 2) : 0
       const fade = 1 - T.MathUtils.smoothstep(ahead, 36, 54)
       const blessing = pulse * Math.exp(-0.039 * (ahead - (1 - pulse) * 19) ** 2)
+      const crest = air.wave < 0 ? 0 : Math.exp(-.016 * (ahead - air.wave * 78) ** 2)
       for (const side of [-1, 1]) {
         const x = side * (cross ? lampX : 5.52 + 0.12 * Math.sin(s * 0.36))
         const z = -run.at - ahead
         const y = cross ? surface + 0.22 : run.ground(s, x) + 0.38
         const flicker = reduced ? 1 : 1 + 0.11 * Math.sin(time * 12 + s * side) + 0.096 * Math.sin(time * 7 + s)
-        const power = flicker * fade * (0.79 + 0.63 * wave + 0.36 * blessing)
+        const power = flicker * fade * (0.79 + 0.63 * wave + 0.36 * blessing + .48 * air.night + 1.45 * crest)
         transform.position.set(bend(s) + x, y - 0.345, z)
         transform.rotation.set(0, heading(s), 0)
         transform.scale.setScalar(1)

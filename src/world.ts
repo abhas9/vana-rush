@@ -10,16 +10,19 @@ import { axle, bend, ford, ground, heading, lampX, lip, powers, riverLamps, surf
 import { sacredGrove } from './forest'
 import { horizon, prepareKit } from './materials'
 import { createWells } from './wells'
+import { Atmosphere, valleyShader } from './atmosphere'
+import { scenery } from './scenery'
 
 const { lerp, damp, smoothstep, clamp } = T.MathUtils
 
-function mountain(map: T.Texture) {
+function mountain(map: T.Texture, air: Atmosphere) {
   const sky = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
-    uniforms: { peaks: { value: map }, view: { value: new T.Vector3() }, moon: { value: 0 }, dusk: { value: 0 } },
-    depthTest: false, depthWrite: false,
+    uniforms: { ...air.uniforms, peaks: { value: map }, view: { value: new T.Vector3() }, moon: { value: 0 }, dusk: { value: 0 } },
+    depthWrite: false,
     vertexShader: `varying vec2 coord;
       void main() { coord = uv; gl_Position = vec4(position.xy, 1., 1.); }`,
-    fragmentShader: `uniform sampler2D peaks;
+    fragmentShader: `${valleyShader}
+      uniform sampler2D peaks;
       uniform vec3 view;
       uniform float moon, dusk;
       varying vec2 coord;
@@ -27,6 +30,7 @@ function mountain(map: T.Texture) {
         vec2 uv=vec2(.5+view.x,.53+view.y)+(coord-.5)*vec2(view.z,.91);
         vec3 valley = texture2D(peaks,uv).rgb;
         valley = mix(valley,vec3(.15,.38,.67),smoothstep(.92,1.15,uv.y));
+        valley = paintValley(valley,uv,coord);
         valley *= mix(vec3(1.), vec3(.77,1.03,1.17), moon);
         valley *= mix(vec3(1.),vec3(.18,.2,.55),dusk);
         if (dusk > 0.) {
@@ -40,12 +44,13 @@ function mountain(map: T.Texture) {
       }`,
   }))
   sky.frustumCulled = false
-  sky.renderOrder = -500
+  // Shade only uncovered pixels after the opaque forest has filled the depth buffer.
+  sky.renderOrder = 500
   return sky
 }
 
-function stream(detail: T.Texture, sky: T.Texture, reflect: boolean) {
-  const geometry = new T.PlaneGeometry(30, 22, 152, 80)
+function stream(detail: T.Texture, sky: T.Texture, reflect: boolean, air: Atmosphere) {
+  const geometry = new T.PlaneGeometry(24, 22, reflect ? 128 : 88, reflect ? 80 : 54)
   const shader = {
     uniforms: {
       clock: { value: 0 }, moon: { value: 0 }, tDiffuse: { value: null },
@@ -78,7 +83,8 @@ function stream(detail: T.Texture, sky: T.Texture, reflect: boolean) {
         world=(modelMatrix*vec4(p,1.)).xyz;
         gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
       }`,
-    fragmentShader: `uniform sampler2D detail, sky, tDiffuse;
+    fragmentShader: `${valleyShader}
+      uniform sampler2D detail, sky, tDiffuse;
       uniform float clock, moon;
       uniform vec2 runner;
       uniform vec4 rings[6];
@@ -96,6 +102,7 @@ function stream(detail: T.Texture, sky: T.Texture, reflect: boolean) {
           vec2 delta=p-rings[i].xy;
           float age=rings[i].z;
           float strength=rings[i].w*(1.-smoothstep(.05,1.,age));
+          if (strength <= 0.) continue;
           float d=length(delta)-age*3.4;
           float wave=exp(-abs(d)*5.)*strength;
           n+=delta/(length(delta)+.01)*sin(14.*d)*wave*.24;
@@ -106,8 +113,9 @@ function stream(detail: T.Texture, sky: T.Texture, reflect: boolean) {
         normal=normalize(mix(normal,face+n.xyy,min(1.,wake.x*2.)));
         vec3 eye=normalize(cameraPosition-world);
         float fresnel=pow(1.-max(0.,dot(eye,normal)),3.);
+        vec2 skyUV=vec2(.5,.61)+reflect(-eye,normal).xy*.32+n*.12;
         vec3 reflected=${reflect ? 'texture2D(tDiffuse,clamp(mirrored.xy/mirrored.w+n*.18,.002,.998)).rgb'
-          : 'texture2D(sky,vec2(.5,.61)+reflect(-eye,normal).xy*.32+n*.12).rgb'};
+          : 'paintValley(texture2D(sky,skyUV).rgb,skyUV,skyUV)'};
         float highlight=pow(max(0.,dot(reflect(-eye,normal),normalize(vec3(.41,.68,-.61)))),95.);
         float shore=abs(p.y+108.)+.7*sin(p.x*1.27+n.y*4.)+n.x*3.;
         float foam=smoothstep(7.2,9.8,shore)*smoothstep(.09,.18,length(n));
@@ -132,6 +140,10 @@ function stream(detail: T.Texture, sky: T.Texture, reflect: boolean) {
         color+=vec3(.025,.37,.59)*exp(-petal*1.6)*(.7+sin(petal*17.-clock*3.)*.26);
         color=mix(color,vec3(.85,1.,1.),clamp(foam+crest,0.,1.));
         color+=moon*vec3(.045,.32,.44)*(.48+crest+.32*sin(p.y*3.+clock*2.+a.y*6.));
+        color *= mix(vec3(1.),vec3(.44,.59,.86),weather.z);
+        color += scenery.z*vec3(.016,.55,.72)*(.22+crest+wake.x*froth);
+        color += weather.y*vec3(.56,.12,.035)*(.18+fresnel) + weather.w*vec3(.42,.19,.1)*(.25+crest);
+        color += scenery.y*glow*vec3(1.,.34,.045);
         float bank = 1.-smoothstep(5.55,7.15,abs(p.x-bankX)+n.x*.32);
         float dry=wake.y*(1.-smoothstep(-1.4,-.43,wake.z));
         float alpha=clamp(.44+.49*fresnel+crest*.5+glow+wake.x,.0,.98);
@@ -139,9 +151,10 @@ function stream(detail: T.Texture, sky: T.Texture, reflect: boolean) {
         #include <colorspace_fragment>
       }`,
   }
-  const water = reflect ? new Reflector(geometry, { shader, textureWidth: 640, textureHeight: 360, multisample: 0 })
+  const water = reflect ? new Reflector(geometry, { shader, textureWidth: 512, textureHeight: 288, multisample: 0 })
     : new T.Mesh(geometry, new T.ShaderMaterial(shader))
   const mat = water.material as T.ShaderMaterial
+  Object.assign(mat.uniforms, air.uniforms)
   mat.transparent = true
   mat.depthWrite = false
   mat.uniforms.detail.value = detail
@@ -167,15 +180,17 @@ function stream(detail: T.Texture, sky: T.Texture, reflect: boolean) {
   return { water, splash, update, reset() { for (const ring of rings) ring.z = 2 } }
 }
 
-function waterfall(stone: T.BufferGeometry, rock: T.MeshStandardMaterial, glow: T.Texture, creeper: T.Texture) {
+function waterfall(stone: T.BufferGeometry, rock: T.MeshStandardMaterial, glow: T.Texture, creeper: T.Texture, air: Atmosphere) {
   const group = new T.Group()
   const face = new T.Mesh(new T.PlaneGeometry(9.5, 17), new T.ShaderMaterial({
-    uniforms: { clock: { value: 0 }, reverse: { value: 0 }, noiseMap: { value: rock.map } },
+    uniforms: { clock: { value: 0 }, reverse: { value: 0 }, noiseMap: { value: rock.map },
+      weather: air.uniforms.weather, scenery: air.uniforms.scenery, rainbow: { value: 0 } },
     transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true,
     vertexShader: `varying vec2 coord;
       void main(){coord=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `uniform sampler2D noiseMap;
-      uniform float clock, reverse;
+      uniform float clock, reverse, rainbow;
+      uniform vec4 weather, scenery;
       varying vec2 coord;
       void main(){
         float y=coord.y;
@@ -187,6 +202,11 @@ function waterfall(stone: T.BufferGeometry, rock: T.MeshStandardMaterial, glow: 
         vec3 base=mix(vec3(.23,.5,.59),vec3(.95,1.,1.),clamp(ripple+spray+.47*(1.-y),0.,1.));
         float flash=pow(max(0.,sin(y*24.+clock*5.+spray*10.+cos(coord.x*17.)*3.)),6.);
         base+=reverse*(vec3(.03,.28,.38)+flash*vec3(.51,.49,.32));
+        base *= mix(vec3(1.),vec3(.06,.36,.76),weather.z);
+        base += vec3(.018,.74,.53)*scenery.z*(.13+ripple+spray);
+        float band = length(vec2(coord.x*.68-.07,y-.05))-.48;
+        vec3 spectrum = .5+.5*cos(52.*band+vec3(0.,2.09,4.18));
+        base = mix(base, mix(spectrum,vec3(.06,1.,1.5),weather.z),rainbow * exp(-band*band*345.));
         float gaps=smoothstep(.04,.42,texture2D(noiseMap,vec2(p.x*.78,y*.03)).g+.23*ripple+.08);
         gl_FragColor=vec4(base,column*(.63+.44*ripple+.47*spray)*smoothstep(0.,.15,y)*(.48+.52*gaps));
         #include <colorspace_fragment>
@@ -242,6 +262,7 @@ function waterfall(stone: T.BufferGeometry, rock: T.MeshStandardMaterial, glow: 
     flow += dt * (1 - (reduced ? 2 : 3.4) * reverse)
     face.material.uniforms.clock.value = flow
     face.material.uniforms.reverse.value = reverse
+    face.material.uniforms.rainbow.value = air.active ? reverse * .82 : 0
     clouds.forEach((c, i) => c.position.set(Math.cos(i * 7) * 3, 0.9 + Math.sin(t * 2 + i) * 0.56, 0.84 + i * 0.41))
   }
   return { group, update }
@@ -258,11 +279,23 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   const fog = new T.FogExp2(0xb5aa92, 0.0084)
   scene.fog = fog
   const camera = new T.PerspectiveCamera(55, 1, 0.16, 145)
-  const { model, carvings, maps, upgrade } = await starter(low, progress)
-  const yieldFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+  // Measure the browser's own cadence during loading, without GPU work. A
+  // power-saving 30 Hz cap isn't a reason to continually downscale the game.
+  const yieldFrame = () => new Promise<number>(resolve => requestAnimationFrame(resolve))
+  async function cappedClock() {
+    let last = await yieldFrame()
+    for (let i = 0; i < 3; i++) {
+      const now = await yieldFrame()
+      if (Math.abs(now - last - 1000 / 30) > 1) return false
+      last = now
+    }
+    return true
+  }
+  const [{ model, carvings, maps, upgrade }, capped] = await Promise.all([starter(low, progress), cappedClock()])
   await yieldFrame()
   const buildStart = performance.now()
-  const sky = mountain(maps.peaks)
+  const air = new Atmosphere()
+  const sky = mountain(maps.peaks, air)
   const glow = halo()
   const ambient = new T.HemisphereLight(0xe6f7ff, 0xffd19a, 1.53)
   const sun = new T.DirectionalLight(0xffeed1, 3.55)
@@ -287,30 +320,41 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   clearing.rushEnd = 54
   little.size = 0.48
   const rex = createRex(model, maps.hide, maps.scales, maps.roughness, maps.markings)
-  const trail = buildTrail(maps, low)
+  const trail = buildTrail(maps, low, air)
   const constrained = low || performance.now() - buildStart > 85
   await yieldFrame()
-  const river = stream(maps.detail, maps.peaks, !constrained && renderer.extensions.has('EXT_color_buffer_float'))
-  const falls = waterfall(trail.stone, trail.rockMat, glow, maps.creeper)
+  const river = stream(maps.detail, maps.peaks, !constrained && renderer.extensions.has('EXT_color_buffer_float'), air)
+  const falls = waterfall(trail.stone, trail.rockMat, glow, maps.creeper, air)
   const kit = prepareKit(carvings, maps)
   await yieldFrame()
-  const forest = sacredGrove(scene, maps, kit, glow)
+  const forest = sacredGrove(scene, maps, kit, glow, air)
   const props = createEncounters(trail, glow, kit, maps)
   const wells = createWells(scene, kit, maps, rex, hatchling)
-  const effects = createEffects(scene, glow, kit.Wood)
+  const landscape = scenery(scene, air, maps.powder, glow)
+  const effects = createEffects(scene, glow, kit.Wood, air, maps.powder)
   const shadow = new T.Mesh(new T.PlaneGeometry(2.6, 4.5), new T.MeshBasicMaterial({
     map: glow, color: 0x351501, depthWrite: false, transparent: true,
   }))
   const littleShadow = shadow.clone()
   scene.add(rex.root, hatchling.root, ...trail.sections, props.models, props.library, shadow, littleShadow, falls.group, river.water)
+  if (river.water instanceof Reflector) {
+    // The rippled ford only needs the sky, falls and Rex. Reflecting the entire
+    // forest compiled new render-target shader variants mid-run.
+    river.water.camera.layers.set(1)
+    for (const obj of [sky, rex.root, falls.group, sun, ambient, rim]) {
+      obj.traverse(child => child.layers.enable(1))
+    }
+  }
   props.library.visible = false
-  horizon(scene, sky.material)
+  horizon(scene, sky.material, air)
   let quality = constrained ? 0.84 : 0.94
+  let steadyWindows = 0
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight
+    if (!w || !h) return
     camera.aspect = w / h
-    renderer.setPixelRatio(Math.min(devicePixelRatio, Math.sqrt((low ? 970000 : 2350000) / (w * h))) * quality)
-    renderer.setSize(w, h, false)
+    const ratio = Math.min(devicePixelRatio, Math.sqrt((low ? 970000 : 2350000) / (w * h))) * quality
+    renderer.setDrawingBufferSize(w, h, ratio)
     camera.updateProjectionMatrix()
   }
   resize()
@@ -337,6 +381,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     replacement = undefined
   }
   function cue(run: Run, event: Event) {
+    air.cue(run, event)
     if (event.power) {
       blessing.set(powers[event.power].color)
       pulse = 1
@@ -378,11 +423,13 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     }
   }
   function reset(skipIntro: boolean, size = 1) {
+    air.reset()
     effects.clear()
     river.reset()
     useReplacement()
     pulse = 0
     framing = size
+    steadyWindows = frameCount = elapsed = 0
     chase = skipIntro || reduced.matches ? 1 : 0
     landing = bite = boost = tremor = crash = follow = intensity = moon = lift = 0
   }
@@ -393,21 +440,29 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
       run.roarAge = ending
     }
     const dusk = run.newYear ? 1 - smoothstep(ending, 1.45, 3.9) : 0
+    air.update(run, camera.aspect, reduced.matches, warm)
     sky.material.uniforms.dusk.value = dusk
     const sceneDt = dt * run.timeScale
     clock += sceneDt
     if (!warm && !run.hit && dt > 0) {
-      stable = idle || dt < 0.028 ? stable + 1 : 0
+      stable = idle || dt < (capped ? .036 : .028) ? stable + 1 : 0
       if (stable >= (idle ? 5 : 18) && (idle || stable % 5 === 0)) {
         upgrade(renderer, asset => { replacement = asset }, idle || run.distance > 51)
         if (idle || (run.at > 105 && run.at < 113)) useReplacement()
       }
     }
-    if (!idle && !run.hit && dt > 0) {
+    if (!warm && !idle && !run.hit && dt > 0) {
       elapsed += dt
       if (++frameCount >= 45) {
-        const q = clamp(quality + (elapsed > 1.21 ? -0.11 : elapsed < 0.81 ? 0.06 : 0), 0.64, 1)
-        if (quality !== q) { quality = q; resize() }
+        // A dropped frame or a brief quiet stretch shouldn't keep reallocating the canvas.
+        steadyWindows = elapsed < .81 ? steadyWindows + 1 : 0
+        const slow = elapsed > (capped ? 1.62 : 1.21)
+        const q = clamp(quality + (slow ? -.15 : steadyWindows >= 3 ? .08 : 0), .64, 1)
+        if (quality !== q) {
+          steadyWindows = 0
+          quality = q
+          resize()
+        }
         effects.setBudget(quality < 0.8 || low)
         renderer.shadowMap.autoUpdate = quality >= 0.78
         frameCount = elapsed = 0
@@ -481,6 +536,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     sun.color.setHex(0xffeed1).lerp(night, dusk)
     ambient.color.setRGB(0.81 - moon * 0.14 - dusk * 0.42, 0.95 - dusk * 0.62, 1 - dusk * 0.24)
     fog.color.setRGB(0.42 - moon * 0.09 - dusk * 0.26, 0.38 + moon * 0.08 - dusk * 0.38, 0.31 + moon * 0.16 - dusk * 0.22)
+    air.light(sun, rim, ambient, fog)
     const falling = run.hit?.kind === 'fork' || run.hit?.kind === 'gap' || run.hit?.kind === 'collapse'
     const retreat = falling ? 0 : crash * run.size * (reduced.matches ? 0.09 : 0.5)
     const drop = falling && !reduced.matches ? crash * crash * 7 : 0
@@ -516,6 +572,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     shadow.visible = !tableau
     props.models.visible = !tableau
     wells(run, camera, clock, ending, reduced.matches, idle, shadow)
+    landscape(run, camera, canvas.height, low || quality < .8)
     effects.update(sceneDt, run, reduced.matches)
     tremor *= Math.exp(-dt * 13)
     bite = Math.max(0, bite - dt * 5.4)

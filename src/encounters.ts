@@ -213,6 +213,7 @@ function causeway(models: T.Group, kit: Kit, maps: Record<string, T.Texture>, tr
   models.add(group)
   const dummy = new T.Object3D()
   const amber = new T.Color(0xffba2d), green = new T.Color(0x62e5c0), red = new T.Color(0xfb321f)
+  rims.setColorAt(0, green)
   return (run: Run) => {
     const fork = run.fork
     group.visible = !!fork && run.at > bridge.entry - 84 && run.at < bridge.exit + 12

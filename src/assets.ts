@@ -10,12 +10,16 @@ const files = {
   rangoli: 'rangoli', tuft: 'tuft', bloom: 'bloom', leaf: 'leaf', relief: 'relief', beamNormal: 'lotusbeam-n',
   stoneNormal: 'basalt-n', grain: 'plank-n', dhalNormal: 'dhal-n',
   roughness: 'rex-rough', freckles: 'freckles', rosette: 'rosette', petals: 'petals',
-  vermilion: 'vermilion', arrows: 'arrows', goldleaf: 'goldleaf', markings: 'rex-markings',
+  vermilion: 'vermilion', arrows: 'arrows', goldleaf: 'goldleaf', markings: 'rex-markings', powder: 'gulal',
 }
-const full = new Set(['roughness', 'freckles', 'rosette', 'petals', 'vermilion', 'arrows', 'goldleaf', 'markings'])
+const full = new Set(['roughness', 'freckles', 'rosette', 'petals', 'vermilion', 'arrows', 'goldleaf', 'markings', 'powder'])
 
 function url(file: string) {
   return new URL(file, document.baseURI).href
+}
+
+export function loadValleyLights() {
+  return new T.TextureLoader().load(url('valley-lights.webp'))
 }
 
 async function mesh(file: string) {
@@ -46,7 +50,7 @@ export async function starter(low: boolean, progress: (ratio: number) => void) {
     mesh('rex-phone.glb').finally(done), mesh('carvings.glb').finally(done),
     ...entries.map(async ([name, file]) => {
       const tex = await loader.loadAsync(url(`${full.has(name) ? '' : 'start/'}${file}.webp`))
-      if (!['detail', 'scales', 'roughness', 'relief', 'grain', 'markings'].includes(name) && !name.endsWith('Normal')) {
+      if (!['detail', 'scales', 'roughness', 'relief', 'grain', 'markings', 'powder'].includes(name) && !name.endsWith('Normal')) {
         tex.colorSpace = T.SRGBColorSpace
       }
       tex.anisotropy = low ? 2 : 4

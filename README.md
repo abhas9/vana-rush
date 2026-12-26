@@ -76,6 +76,10 @@ Follow the gold chevrons down the first ridge. The ramp launches you automatical
 
 ## Endless terrain
 
+**The valley wakes up as you run.** Palash blossoms and kites give way to clouds of gulal at the first bell, rain around 720 m and a firelit sunset around 1,080 m. Titan's first footfall lights the valley. Watch the market skyline for fireworks, the ford for fireflies and the terraces for sunrise. Keep going for the full moon over the market ridge around 4,557 m. Later runs through the same terrain pair it with different skies.
+
+The weather follows distance, not your device clock. It never changes grip, jumps, speed or obstacles. Continue restores the scenery for that stretch. The phone's reduced-motion preference keeps the colour and lighting changes but cuts airborne effects. Friend links, practice, Aaj Ka Raasta and 12 Grapes keep their own settings.
+
 After the opening ford, successive laps take you over rolling hills and through three new stretches. Keep steering with the same controls. The downhill leaps happen automatically; a missed landing bonus never costs a life.
 
 - **Monsoon Steps:** Bound down three terraces. On the last leap, stomp into the gold ring in the stream to send a wave through the pottery.

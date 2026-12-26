@@ -2,13 +2,14 @@ import * as T from 'three'
 import { approachLead, bend, bridge, clamp, ford, ground, length, pool, recoveryTime, relief, terraces, wet, type Run, type Terrain } from './run'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { safeWidth } from './kuan'
+import type { Atmosphere } from './atmosphere'
 
 export function random(seed: number) {
   return () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296
 }
 
-function boulder() {
-  const geo = new T.DodecahedronGeometry(1, 1)
+function boulder(low: boolean) {
+  const geo = low ? new T.IcosahedronGeometry(1, 1) : new T.DodecahedronGeometry(1, 1)
   const { position } = geo.attributes
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i), y = position.getY(i), z = position.getZ(i)
@@ -114,8 +115,20 @@ function leafFan() {
   return mergeGeometries(blades)
 }
 
-function sheet(map: T.Texture) {
-  return new T.MeshBasicMaterial({ map, alphaTest: 0.52, side: T.DoubleSide })
+function sheet(map: T.Texture, air: Atmosphere) {
+  const material = new T.MeshBasicMaterial({ map, alphaTest: 0.52, side: T.DoubleSide })
+  material.onBeforeCompile = shader => {
+    shader.uniforms.wind = { get value() { return air.wind } }
+    shader.vertexShader = 'uniform float wind;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      transformed.x += wind * uv.y * uv.y * (.13+.05*sin(uv.y*10.));`)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+      #include <map_fragment>
+      float bloom = smoothstep(.014,.18,diffuseColor.g-diffuseColor.b) * smoothstep(.3,.74,vMapUv.y);
+      vec3 flowers = vec3(1.64,.26,.024) * (diffuseColor.g+.5*diffuseColor.r);
+      diffuseColor.rgb = mix(diffuseColor.rgb, flowers, bloom*scenery.x);`)
+  }
+  return material
 }
 
 // A 12 x 24 m tile in trail coordinates. Its ends meet even at the lap seam.
@@ -169,7 +182,7 @@ function fissureMap() {
   return map
 }
 
-export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
+export function buildTrail(textures: Record<string, T.Texture>, low: boolean, air: Atmosphere) {
   const { mud, detail, rock, sal, palm, bloom, leaves, bark, leaf, tuft, pebbles } = textures
   for (const map of [mud, detail, rock, bark]) map.wrapS = map.wrapT = T.RepeatWrapping
   const groundMat = new T.MeshStandardMaterial({
@@ -216,6 +229,7 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
     shader.uniforms.collapse = collapse
     shader.uniforms.crossing = crossing
     shader.uniforms.stream = stream
+    shader.uniforms.splashAge = { get value() { return air.splash } }
     shader.uniforms.kuan = kuan
     shader.uniforms.mouth = mouth
     shader.vertexShader = 'varying vec3 track;\nvarying float margin;\nattribute float trailOffset, shelf;\nuniform float collapse, crossing;\nuniform vec3 mouth;\n' + shader.vertexShader.replace(
@@ -246,7 +260,7 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
       varying float margin;
       uniform vec3 mouth;
       uniform sampler2D riverBed, canopy;
-      uniform float stream, kuan;\n` + shader.fragmentShader.replace(
+      uniform float stream, kuan, splashAge;\n` + shader.fragmentShader.replace(
       '#include <map_fragment>', `#include <map_fragment>
       if (kuan > 0.) {
         if (distance(track.xz, mouth.xy) < mouth.z + .09) discard;
@@ -260,6 +274,15 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
       float dapples = texture2D(canopy, leafUV, 2.6).a;
       float shade = smoothstep(-.37,.82,cos(track.z*.15708+track.x*.29)) * (1.-bed);
       diffuseColor.rgb *= mix(vec3(1.),vec3(.46,.55,.66),dapples*shade);
+      if (weather.x > 0.) {
+        float puddle = smoothstep(.13,.52,dapples+.64*diffuseColor.r);
+        float sheen = (1.-smoothstep(.14,.65,abs(normalize(vViewPosition).y))) * puddle;
+        diffuseColor.rgb *= 1.-weather.x*(.2+.26*puddle);
+        totalEmissiveRadiance += vec3(.093,.204,.26)*weather.x*sheen*(1.-track.y);
+      }
+      diffuseColor.rgb *= mix(vec3(1.),vec3(.41,.48,.85),weather.z);
+      diffuseColor.rgb *= mix(vec3(1.),vec3(.75,.83,.98),weather.y);
+      diffuseColor.rgb *= mix(vec3(1.),vec3(.82,.82,1.05),weather.w);
       diffuseColor.rgb *= 1. - .94 * track.y;
       diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.005,.039,.039),smoothstep(.14,.94,track.y));
       `).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -280,6 +303,11 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
         float lip = 1. - smoothstep(.08,.31,abs(waterfall-.45));
         if (-track.z < ${pool - 10}.) totalEmissiveRadiance += vec3(1.,.54,.09)*lip*(1.-smoothstep(3.5,4.1,bank));
         roughnessFactor = mix(roughnessFactor,.23,water);
+        if (splashAge < 1. && weather.x > 0.) {
+          float delta = length(vec2(road.x,track.z+${pool}.))-splashAge*14.;
+          totalEmissiveRadiance += vec3(.37,.83,.95)*exp(-delta*delta*5.)*(1.-splashAge)*weather.x*water;
+        }
+        totalEmissiveRadiance += vec3(.19,.067,.022)*weather.w*water;
       }`)
     warnOnTrail(shader, 'vec3(sign(trailOffset)*width, -(modelMatrix * vec4(position, 1.)).z, 1. - drop)')
   }
@@ -287,13 +315,13 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
   const wood = new T.MeshStandardMaterial({ map: bark, roughness: 0.9 })
   const fern = new T.MeshLambertMaterial({ map: leaf, color: 0xeaffb4, side: T.DoubleSide })
   const plane = new T.PlaneGeometry(1, 1).translate(0, 0.5, 0)
-  const stone = boulder()
+  const stone = boulder(low)
   const gravel = new T.IcosahedronGeometry(1)
   const fronds = leafFan()
   const trunk = new T.CylinderGeometry(0.19, 1, 1, 8).translate(0, 0.5, 0)
   const assets = [
-    [plane, sheet(sal)], [plane, sheet(palm)], [plane, sheet(leaves)], [plane, sheet(bloom)],
-    [stone, rockMat], [fronds, fern], [trunk, wood], [plane, sheet(tuft)], [gravel, rockMat],
+    [plane, sheet(sal, air)], [plane, sheet(palm, air)], [plane, sheet(leaves, air)], [plane, sheet(bloom, air)],
+    [stone, rockMat], [fronds, fern], [trunk, wood], [plane, sheet(tuft, air)], [gravel, rockMat],
   ] as const
   const sections: T.Group[] = []
   const pebblesOnRoad: T.InstancedMesh[] = []
@@ -424,13 +452,14 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
       run.lead === 0 ? 1 - 0.5 * run.recoveryLeft / recoveryTime : 0)
     crossing.value = run.fork ? 1 : 0
     stream.value = run.terrain === 'steps' ? run.time : -1
-    groundMat.roughness = 0.83 - wet(at) * 0.53
+    groundMat.roughness = 0.83 - Math.max(wet(at) * .53, air.rain * .48)
+    rockMat.roughness = .91 - air.rain * .46
     sections.forEach((group, i) => {
       const dz = i * 36 - at
       const shift = dz < -70 ? length : dz > length - 70 ? -length : 0
       group.position.z = -shift
       group.visible = dz + shift < (low ? 87 : 113) && dz + shift > -54
-      if (group.visible) pebblesOnRoad[i].visible = !w || Math.abs(i * 36 + 18 - w.s) > 40
+      if (group.visible) pebblesOnRoad[i].visible = dz + shift < 48 && (!w || Math.abs(i * 36 + 18 - w.s) > 40)
       if (group.visible) refit[i](run.terrain)
     })
   }

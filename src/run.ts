@@ -419,7 +419,7 @@ function midnightCourse(lap: number) {
 }
 
 export class Run {
-  private readonly routeSeed: number
+  readonly routeSeed: number
   continuedFrom = 0
   marker = 0
   kuan?: Kuan = new Kuan()

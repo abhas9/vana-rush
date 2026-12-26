@@ -8,6 +8,9 @@ https://www.tripo3d.ai/terms (sections 3.2 and 5.2.2)
 Landscape, carvings, guardian, tower, plant studies, basalt, plank, silk,
 marigolds, roundel, shield face and feather: FLUX.2 Pro via Microsoft Foundry.
 Original Blender props, rangoli, paint masks, material maps and game effects.
+Moon surface in valley-lights.webp: NASA's Scientific Visualization Studio,
+Ernie Wright, Moon Phase and Libration, 2024 (frame 0594, cropped and graded).
+https://svs.gsfc.nasa.gov/5187/
 Surfaces from Poly Haven, CC0: https://polyhaven.com/license
 https://polyhaven.com/a/brown_mud_dry
 https://polyhaven.com/a/rock_face_03
