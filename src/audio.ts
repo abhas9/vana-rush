@@ -127,7 +127,14 @@ export class Sound {
   cue(run: Run, { cue, power, item, bell = 0 }: Event) {
     const water = run.inPool ? 1 : wet(run.at)
     const heavy = run.size
-    if (cue === 'milestone') {
+    if (cue === 'swing') {
+      this.rope()
+    } else if (cue === 'pail') {
+      this.bucket()
+    } else if (cue === 'jugaad') {
+      this.hit(510, 765, .24, .38)
+      this.hit(1020, 1020, .15, .54, false, .12)
+    } else if (cue === 'milestone' || cue === 'market') {
       this.checkpoint()
     } else if (cue === 'pass' || cue === 'span') {
       const root = cue === 'span' ? 294 : 392

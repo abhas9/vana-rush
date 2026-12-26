@@ -14,7 +14,15 @@ The **348 m bell** refills your sprint energy and gives you a temporary crown. K
 
 Fall into a well and tap **Dost ko bulao** to send a friend straight to that well. They can pull you out, fall in with you or lose the trail. **Bhej wapas** sends their ending back as a playable reply. A fall into the khai or a successful rescue sends a same-well dare instead. Friend links are short, single-well attempts. Select **Kuan · Endless** to return to the main run.
 
-Sharing opens the device share sheet or copies the invitation and link. **Save card** downloads the picture separately. These are asynchronous challenges, not live multiplayer. The URL fragment carries the course version, well number, outcome and hide number, plus the same result fields for a reply. No account, contacts or server required. Neither friend challenges nor 12 Grapes change Endless records, trials, checkpoints or first-run protection.
+Sharing opens the device share sheet or copies the invitation and link. On a well result, open **More** (or **Practice +**) for **Save card**. These are asynchronous challenges, not live multiplayer. The URL fragment carries the course version, well number, outcome and hide number, plus the same result fields for a reply. No account, contacts or server required.
+
+After an ordinary crash, **Beat my move** challenges a friend to repeat the last well you cleared by steering, jumping or crossing the logs. A Jugaad save doesn't count as a clean crossing. After two misses at the same well in a session, choose **Practice + → Practise well** to replay its approach more slowly. Repeat endings offer an early **Retry** without waiting for the whole scene.
+
+## Aaj Ka Raasta
+
+Choose **Aaj Ka Raasta** on the Endless menu, or open `#raasta`. Seven short challenges rotate at midnight in India. Each uses the same layout, starting size, pace and goal for everyone. Read the objective: simply surviving may not be enough. Retry as often as you like for one local stamp per day. **Share route** sends a dated link that remains playable after the day ends, but old routes don't award today's stamp.
+
+Practice, friend challenges, daily runs and 12 Grapes don't use Endless checkpoints, consume Jugaad or change distance records, Trials or mastery stamps.
 
 ## One More Roar · New Year 2027
 
@@ -53,6 +61,8 @@ Tilt needs a compatible browser and a secure context such as HTTPS on GitHub Pag
 
 Choose **Buttons** on the menu or while paused for the original left-thumb steering, Jump, Duck/Stomp and Rush controls. Short illustrations teach steering, the first wall, the cart, ducking, jumping and the bridge during play. Your control preference and learned gestures stay in this browser.
 
+Pause and open **Guide** to review powers, replay lessons or adjust tilt sensitivity. **Gentle** needs more lean for a turn and **Quick** needs less. Resume to recenter.
+
 ## Valley Stomp
 
 [![A run through the Shivalik foothills](media/vana-rush.gif)](media/vana-rush.mp4)
@@ -70,7 +80,7 @@ After the opening ford, successive laps take you over rolling hills and through 
 
 - **Monsoon Steps:** Bound down three terraces. On the last leap, stomp into the gold ring in the stream to send a wave through the pottery.
 - **Timber Chute:** Hit the log wagon, follow the rolling timber through two bamboo fences and stomp the pile at the bottom. Hit one side of the wagon to send the log that way.
-- **Market:** Titan gets four seconds of protection from ordinary obstacles when he grows. His footsteps keep breaking nearby clay and can flatten the market's stalls and towers without sprinting.
+- **Market:** Titan gets four seconds of protection from ordinary obstacles when he grows. His footsteps keep breaking nearby clay and can flatten the market's stalls and towers without sprinting. Take the timber bridge to smash a row of pots in a chain reaction.
 
 ## Staying ahead in Endless
 
@@ -81,6 +91,8 @@ Spending a shield or staying crouched too long lets the collapse catch up. Glowi
 Sprint in bursts for extra speed: holding sprint continuously tapers the boost. Release to recover and re-arm after running out. Sprint past three pairs of tall **mashaals** (torches) to trigger **Lantern Rush** immediately. It refills energy and accelerates on clear stretches, but you still need to steer, jump and duck.
 
 Smash the first gold gate just past the first well for **Guard**. On your first run only, you get Guard there even if you miss the gate. Guard absorbs one obstacle hit and covers the next second so a linked obstacle can't immediately end your run. Shields never stack and cannot save you from a well or the crumbling edge.
+
+**Jugaad** is the brass bucket. After your first solo well loss, your next fresh run starts with one free save. On later runs, earn it by stomping the cart axle or crossing on the timber bridge. If you fall into a well, the Rex catches the rope and swings back onto the trail automatically. You keep Guard. You can earn and spend Jugaad only once per run; it cannot stop the khai or a chasing collapse. Checkpoints remember whether it is still available.
 
 In the first minute, break something 20 seconds after a save to rebuild Guard. In the second minute the cooldown increases toward 24 seconds. Watch for the jade shield over a breakable. Missing it leaves the next smash eligible. After two minutes, keep any shield you have and collect replacements at blessing choices. Continuing a checkpoint doesn't restart the clock.
 
@@ -98,9 +110,11 @@ After a crash or on the title screen, choose **Continue** to return to your furt
 
 ## Forest Trials
 
-Open **Forest Trials** before a run, from pause or after a crash. The journal shows up to three unfinished goals. All five count from the start: smash 15 objects in a run, go 30 seconds without a shield save, land three perfect cart stomps across runs, reach 1,000 m and survive to Titan.
+Open **Forest Trials** before a run, **Guide** from pause, or **More** after a crash. The journal shows up to three unfinished goals. All five count from the start: smash 15 objects in a run, go 30 seconds without a Guard or Jugaad save, land three perfect cart stomps across runs, reach 1,000 m and survive to Titan.
 
 Finishing 1, 2, 3 and 5 trials unlocks Obsidian Rex, Monsoon Rex, Golden Maharaja and Firestorm Rex respectively. Equip any unlocked hide without changing the stats. Trial progress, your selection, best distance, two forest secrets and sound preference stay in your browser.
+
+The **Hides** page lets you preview the actual Rex, including locked looks. **Shivalik Passport** adds nine permanent skill stamps to fresh Endless runs. Each set automatically unlocks a cosmetic: a brass frame for well cards (**Bach ke**), marigold impact petals (**Tod phod**) or a ceremonial bucket (**Ustaad**). The passport also shows your daily stamp count; missing a day never resets it.
 
 ## Run locally
 

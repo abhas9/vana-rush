@@ -1,10 +1,18 @@
-import { question, type Kuan } from './kuan'
+import { moves, question, type Kuan, type Move } from './kuan'
 
-export async function shareWell(k: Kuan, hide: number) {
+export function shareMove({ number, move }: { number: number; move: Move }) {
+  return send(`#move/1/${number}/${move}`, `Beat my move / Well ${number}`, `${moves[move]}. Karke dikha!`)
+}
+
+export function shareWell(k: Kuan, hide: number) {
+  const title = k.route ? `Aaj Ka Raasta / ${k.invite!.day}` : `Vana Rush / Well ${k.number} / ${k.outcome}`
+  return send(k.link(hide), title, k.instruction ? `${title}: ${k.instruction}` : question)
+}
+
+async function send(hash: string, title: string, text: string) {
   const base = location.protocol === 'file:' ? 'https://abhas9.github.io/vana-rush/' : location.origin + location.pathname
-  const url = base + k.link(hide)
-  const title = `Vana Rush / Well ${k.number} / ${k.outcome}`
-  const payload = { title, text: question, url }
+  const url = base + hash
+  const payload = { title, text, url }
   if (navigator.share && (!navigator.canShare || navigator.canShare(payload))) {
     try {
       await navigator.share(payload)
@@ -13,7 +21,7 @@ export async function shareWell(k: Kuan, hide: number) {
       if (error instanceof Error && error.name === 'AbortError') return
     }
   }
-  const invitation = `${question}\n${url}`
+  const invitation = `${text}\n${url}`
   try {
     await navigator.clipboard.writeText(invitation)
     return 'Link copied!'
@@ -22,7 +30,7 @@ export async function shareWell(k: Kuan, hide: number) {
   }
 }
 
-export function saveWellCard(k: Kuan, game: HTMLCanvasElement) {
+export function saveWellCard(k: Kuan, game: HTMLCanvasElement, framed: boolean) {
   const card = document.createElement('canvas')
   card.width = 1080
   card.height = 1350
@@ -40,7 +48,7 @@ export function saveWellCard(k: Kuan, game: HTMLCanvasElement) {
   ctx.textAlign = 'center'
   ctx.fillStyle = '#ffe096'
   ctx.font = '700 48px "Barlow Condensed", sans-serif'
-  ctx.fillText('VANA RUSH    /    AAGE KUAN, PEECHE KHAI', 540, 88)
+  ctx.fillText(k.route ? `AAJ KA RAASTA    /    ${k.invite!.day}` : 'VANA RUSH    /    AAGE KUAN, PEECHE KHAI', 540, 88)
   ctx.fillStyle = '#8fe4c1'
   ctx.fillText(`WELL ${String(k.number).padStart(2, '0')}    /    ${k.outcome.toUpperCase()}`, 540, 868)
   const split = k.caption.indexOf(' ', Math.floor(k.caption.length / 2) - 3)
@@ -50,7 +58,19 @@ export function saveWellCard(k: Kuan, game: HTMLCanvasElement) {
   lines.forEach((line, i) => ctx.fillText(line.toUpperCase(), 540, (lines.length === 1 ? 1090 : 1034) + 110 * i, 964))
   ctx.fillStyle = '#ffbd43'
   ctx.font = '600 43px Barlow, sans-serif'
-  ctx.fillText(question, 540, 1284, 960)
+  ctx.fillText(k.instruction ?? question, 540, 1284, 960)
+  if (framed) {
+    ctx.strokeStyle = '#ffca6b'
+    ctx.lineWidth = 9
+    ctx.strokeRect(14, 14, 1052, 1322)
+    ctx.lineWidth = 3
+    ctx.strokeRect(28, 28, 1024, 1294)
+    for (const x of [28, 1052]) for (const y of [28, 1322]) {
+      ctx.beginPath()
+      ctx.arc(x, y, 29, 0, 2 * Math.PI)
+      ctx.fill()
+    }
+  }
   card.toBlob(blob => {
     if (!blob) return
     const a = document.createElement('a')

@@ -15,6 +15,7 @@ export function loadCheckpoint(): Checkpoint | undefined {
   try {
     const s: Checkpoint = JSON.parse(localStorage.getItem(key) ?? 'null')
     if (!s || !count(s.distance, Number.MAX_SAFE_INTEGER) || !count(s.seed, 0xffffff)) return
+    if (s.jugaad !== undefined && !['empty', 'ready', 'spent'].includes(s.jugaad)) return
     const lap = Math.floor(s.distance / length)
     const marker = checkpointAt(lap)
     if (!marker || s.distance !== lap * length + marker || !count(s.ticks, s.distance * 6) ||

@@ -17,6 +17,7 @@ function roll(beta: number, gamma: number) {
 export class MobileControls {
   readonly canTilt = window.isSecureContext && typeof DeviceOrientationEvent !== 'undefined'
   scheme: Scheme = this.canTilt ? 'tilt' : 'touch'
+  sensitivity = 'Normal'
   private granted = false
   private center?: number
   private tilt = 0
@@ -28,12 +29,29 @@ export class MobileControls {
     try {
       const saved = localStorage.getItem(preference)
       if (saved === 'buttons' || saved === 'touch') this.scheme = saved
+      const tilt = localStorage.getItem('vana.sensitivity')
+      if (tilt === 'Gentle' || tilt === 'Quick') this.sensitivity = tilt
       this.learned = new Set(localStorage.getItem(lessons)?.split(','))
     } catch { /* Keep controls and lessons in memory. */ }
   }
 
   get gestures() { return this.scheme !== 'buttons' }
   get steering() { return this.scheme === 'tilt' ? 'Tilt' : 'Drag' }
+
+  setSensitivity(value: string) {
+    this.sensitivity = value
+    try { localStorage.setItem('vana.sensitivity', value) } catch { /* Session only. */ }
+  }
+
+  replay() {
+    this.learned.clear()
+    try { localStorage.removeItem(lessons) } catch { /* Session only. */ }
+  }
+
+  releaseDrag() {
+    this.target = undefined
+    this.fingers.clear()
+  }
 
   select(scheme: Scheme) {
     this.scheme = scheme
@@ -46,7 +64,8 @@ export class MobileControls {
     const angle = roll(beta, gamma)
     this.center ??= angle
     const delta = angle - this.center
-    this.tilt = Math.sign(delta) * clamp((Math.abs(delta) - 2.5) / 12, 0, 1)
+    const range = this.sensitivity === 'Quick' ? 8 : this.sensitivity === 'Gentle' ? 18 : 12
+    this.tilt = Math.sign(delta) * clamp((Math.abs(delta) - 2.5) / range, 0, 1)
   }
 
   async enableTilt() {

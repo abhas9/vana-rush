@@ -350,7 +350,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
         break
       case 'sprint': case 'torch': tremor = 0.055; break
       case 'graze': tremor = .13; landing = 1; break
-      case 'span': case 'pass': case 'milestone':
+      case 'span': case 'pass': case 'milestone': case 'market': case 'jugaad': case 'pail':
       case 'lantern': case 'finish': case 'minute': case 'cascade': case 'shortcut':
         blessing.set(0xffb23c)
         pulse = 1
@@ -451,6 +451,11 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
       anchor + lerp(1.11 + narrow * 0.58, 0.75 + 0.44 * lift + 1.02 * growth + pitch * 3.8, mix),
       -s + lerp(1.14 * (1 - narrow), -5.5, mix) - portrait * 2.6)
     camera.fov = lerp(42 + narrow * 19, 55 + narrow * 10 + rush * 6 + (reduced.matches ? 0 : valley * 6), mix) + portrait * 4
+    if (run.swing && !reduced.matches) {
+      const swing = Math.sin(run.swingProgress * Math.PI)
+      target.y += swing * (1.5 + growth * .5)
+      camera.fov += swing * narrow * growth * 3.5
+    }
     if (reunion) {
       camera.position.set(-0.6, y + 2.15, Math.max(7, 5.9 / camera.aspect))
       target.set(-0.6, y + 1.17, 0)
@@ -519,6 +524,24 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     if (!renderer.shadowMap.autoUpdate && (idle || !(frameCount % 2))) renderer.shadowMap.needsUpdate = true
     renderer.render(scene, camera)
   }
+  // Frame the real mesh against the current forest without creating a second WebGL context.
+  function portrait(target: HTMLCanvasElement, hide: number, restore: number) {
+    const aspect = target.width / target.height
+    const width = Math.min(canvas.width, canvas.height * aspect), height = width / aspect
+    const origin = sun.target.position
+    const lens = new T.PerspectiveCamera(2 * Math.atan(.23 * canvas.height / height) * 180 / Math.PI, camera.aspect, .16, 145)
+    lens.position.set(origin.x, origin.y + 5.65, origin.z + 15.9)
+    lens.lookAt(origin.x, origin.y + 5.25, origin.z + 10)
+    rex.root.visible = true
+    rex.root.position.set(origin.x, origin.y + 4.25, origin.z + 10)
+    rex.root.rotation.set(0, -.33, 0)
+    rex.equip(hide)
+    rex.pose(initial, 0, true, 0, 0, 0, 0)
+    renderer.render(scene, lens)
+    target.getContext('2d')!.drawImage(canvas, (canvas.width - width) / 2, (canvas.height - height) / 2,
+      width, height, 0, 0, target.width, target.height)
+    rex.equip(restore)
+  }
   // Compile once, then actually draw the chase, dust and reflection variants behind the loader.
   // compileAsync alone does not allocate a reflector's render target.
   await yieldFrame()
@@ -542,7 +565,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   draw(warm, false, 0, true)
   await yieldFrame()
   return {
-    draw, reset, cue, equip: rex.equip,
+    draw, reset, cue, equip: rex.equip, portrait,
     changeCamera() { centered = !centered; return centered },
   }
 }

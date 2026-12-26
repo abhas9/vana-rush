@@ -76,8 +76,11 @@ function brassBucket(kit: Kit) {
   const hoops = new T.Mesh(mergeGeometries([-.26, .25].map(y =>
     new T.TorusGeometry(.414 + y * .2, .031, 6, 24).rotateX(Math.PI / 2).translate(0, y, 0))), kit.Iron)
   const handle = new T.Mesh(new T.TorusGeometry(.46, .026, 6, 22, Math.PI).translate(0, .25, 0), kit.Brass)
-  group.add(pail, base, hoops, handle)
-  return group
+  const trim = new T.Mesh(mergeGeometries(Array.from({ length: 14 }, (_, i) =>
+    new T.OctahedronGeometry(.08).scale(1, 1.65, .65).translate(0, .01, .41).rotateY(tau * i / 14))),
+    new T.MeshStandardMaterial({ color: 0x43f1d0, emissive: 0x094a3e, metalness: .27 }))
+  group.add(pail, base, hoops, handle, trim)
+  return { bucket: group, trim }
 }
 
 export function createWells(scene: T.Scene, kit: Kit, maps: Record<string, T.Texture>, rex: Rex, friend: Rex) {
@@ -90,8 +93,9 @@ export function createWells(scene: T.Scene, kit: Kit, maps: Record<string, T.Tex
     group.add(rim)
     return rim
   })
-  const bucket = brassBucket(kit)
+  const { bucket, trim } = brassBucket(kit)
   const rope = new T.Mesh(new T.CylinderGeometry(.042, .042, 1, 7), kit.Rope)
+  const tether = rope.clone()
   const planks = new T.Group()
   const deck = Array.from({ length: 6 }, (_, i) =>
     new T.CylinderGeometry(.26, .26, 7.15, 10).rotateX(Math.PI / 2).translate((i - 2.5) * bridgeHalf / 3, 0, 0))
@@ -110,17 +114,18 @@ export function createWells(scene: T.Scene, kit: Kit, maps: Record<string, T.Tex
     new T.MeshBasicMaterial({ color: 0xb9f7ff, transparent: true, opacity: .87 }), 88)
   spray.frustumCulled = false
   const bead = new T.Object3D()
-  group.add(bucket, rope, planks, goal, spray)
+  group.add(bucket, rope, tether, planks, goal, spray)
   const head = rex.root.getObjectByName('skull')!
+  const chest = rex.root.getObjectByName('chest')!
   const peerHead = friend.root.getObjectByName('skull')!
   const tail = rex.root.getObjectByName('tailC')!
   const actor = new Run(0)
   const anchor = new T.Vector3(), hook = new T.Vector3(), up = new T.Vector3(0, 1, 0)
-  function connect(a: T.Vector3, b: T.Vector3) {
-    rope.visible = true
-    rope.position.lerpVectors(a, b, .5)
-    rope.scale.y = Math.max(.01, a.distanceTo(b))
-    rope.quaternion.setFromUnitVectors(up, b.sub(a).normalize())
+  function connect(a: T.Vector3, b: T.Vector3, line = rope) {
+    line.visible = true
+    line.position.lerpVectors(a, b, .5)
+    line.scale.y = Math.max(.01, a.distanceTo(b))
+    line.quaternion.setFromUnitVectors(up, b.sub(a).normalize())
   }
   function splash(pos: T.Vector3, t: number) {
     spray.visible = t > 0 && t < 1.55
@@ -156,6 +161,7 @@ export function createWells(scene: T.Scene, kit: Kit, maps: Record<string, T.Tex
       return
     }
     group.visible = true
+    trim.visible = run.ceremonial
     if (run.endless && run.distance >= milestoneBell && run.distance < milestoneBell + 60) rex.crown.visible = true
     const w = k.well
     const pos = rings[k.index].position
@@ -181,7 +187,7 @@ export function createWells(scene: T.Scene, kit: Kit, maps: Record<string, T.Tex
         -lerp(wagon.s, w.s, f))
       planks.rotation.set((1 - f) * tau + rings[k.index].rotation.x, (1 - f) * Math.PI / 2, 0)
     }
-    rope.visible = bucket.visible = false
+    tether.visible = rope.visible = bucket.visible = false
     friend.root.visible = k.rescue
     if (k.invite) friend.equip(k.friendHide)
     bucket.scale.setScalar(1)
@@ -195,6 +201,31 @@ export function createWells(scene: T.Scene, kit: Kit, maps: Record<string, T.Tex
       rex.root.position.set(pos.x + 1.3, pos.y, pos.z - w.radius - .58)
       rex.root.rotation.set(0, Math.PI + .65, .13)
     } else rex.root.visible = true
+    if (run.swing || run.bucketTime) {
+      const p = run.swing ? run.swingProgress : 1
+      const arc = Math.sin(Math.PI * p)
+      shadow.visible = !run.swing
+      rex.root.position.y += arc * (reduced ? .7 : 2.45)
+      if (!reduced) {
+        const turn = Math.min(.92, camera.aspect * 3.45 / run.size)
+        rex.root.rotation.y += arc * turn
+        rex.root.rotation.z += arc * .22
+      }
+      rex.crown.visible = false
+      bucket.visible = true
+      bucket.scale.setScalar(.64 * run.size)
+      rex.crown.localToWorld(anchor.set(.021, .003, 0))
+      bucket.position.copy(anchor)
+      bucket.position.y += run.size * .2 + (reduced ? 0 : (1 - p) * 2.6)
+      bucket.rotation.set(0, 0, (Math.PI + .04) * (reduced ? 1 : smoothstep(p, .3, 1)))
+      if (run.swing && !reduced) {
+        chest.localToWorld(anchor.set(.09, -.081, -.056))
+        connect(anchor, hook.copy(bucket.position))
+        connect(anchor, hook.set(pos.x + .5, pos.y - .25, pos.z), tether)
+        splash(pos, p * 1.5)
+      }
+      return
+    }
     if (!rings[k.index].visible && !k.fate) return
     if (!k.fate || k.falling(t)) {
       if (k.rescue) {
@@ -246,10 +277,10 @@ export function createWells(scene: T.Scene, kit: Kit, maps: Record<string, T.Tex
     camera.fov = 44
     camera.updateProjectionMatrix()
     if (finish) {
-      actor.roarAge = t
+      actor.roarAge = k.missed ? Infinity : t
       rex.root.position.set(x, y + .04, -centre)
       rex.root.rotation.set(0, -.48, 0)
-      rex.pose(actor, clock, true, 0, 0, 0, 0)
+      rex.pose(actor, clock, true, 0, 0, 0, 0, k.missed ? .8 : 0)
       return
     }
     if (k.rescue) {

@@ -11,7 +11,35 @@ export const milestoneBell = 348
 export const firstGate = 61
 export const bridgeHalf = 1.55
 export type Fate = 'well' | 'khai' | 'clear'
-type Move = 'jump' | 'tilt' | 'jugaad'
+export type Move = 'jump' | 'tilt' | 'bridge'
+export const moves = {
+  jump: 'Jump over the well',
+  tilt: 'Steer past without jumping',
+  bridge: 'Cross on the timber bridge',
+}
+const routes = [
+  { index: 0, goal: 'tilt', title: 'Bina jump ke', instruction: moves.tilt },
+  { index: 1, goal: 'fruit', title: 'Aam ka raasta', instruction: 'Get 6 mangoes without grazing the rim' },
+  { index: 2, goal: 'bridge', title: 'Lakdi ka pul', instruction: 'Break the wagon. Cross on the logs without jumping.' },
+  { index: 0, goal: 'combo', title: 'Chakka jam', instruction: 'Clear the well. Stomp the axle to break both screens.' },
+  { index: 2, goal: 'right', title: 'Daayein se', instruction: 'Steer around the right side without jumping' },
+  { index: 1, goal: 'jump', title: 'Lambi chhalaang', instruction: moves.jump },
+  { index: 0, goal: 'feast', title: 'Aam hi aam', instruction: 'Collect 8 mangoes and clear the well' },
+] as const
+
+// IST has a fixed UTC offset. The version pins both this rotation and the short-course rules.
+export function indiaDay(now = Date.now()) {
+  return new Date(now + 330 * 60000).toISOString().slice(0, 10)
+}
+
+export function routeFor(day: string) {
+  return routes[(Date.parse(day) / 86400000) % routes.length]
+}
+
+export function daily(day = indiaDay()): Invite {
+  return { day, index: routeFor(day).index, fate: 'clear', hide: 0 }
+}
+
 // Keep the ford, bridge, and landing zones clear. The chute trades its bridge
 // for the second well; the market ends with the timber trick.
 export function recurringWell(lap: number) {
@@ -24,17 +52,34 @@ export type Invite = {
   fate: Fate
   hide: number
   reply?: { fate: Fate; hide: number }
+  day?: string
+  move?: Move
+  practice?: boolean
+}
+
+export function wellAt(number: number) {
+  const lap = Math.max(0, number - wells.length)
+  return { index: lap ? recurringWell(lap) : number - 1, lap }
 }
 
 // Fixed, versioned challenges. No player text, identifiers or sensor samples in URLs.
 export function parseInvite(hash: string, hideCount: number): Invite | undefined {
+  const day = /^#raasta\/1\/(20\d\d-\d\d-\d\d)$/.exec(hash)?.[1]
+  if (day && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().startsWith(day) && day <= indiaDay()) {
+    return daily(day)
+  }
+  const move = /^#move\/1\/([1-9]\d{0,8})\/(jump|tilt|bridge)$/.exec(hash)
+  if (move) {
+    const well = wellAt(+move[1])
+    if (move[2] === 'bridge' && well.index !== 2) return
+    return { ...well, move: move[2] as Move, hide: 0, fate: 'clear' }
+  }
   const m = /^#kuan\/[12]\/([1-9]\d{0,8})\/(well|khai|clear)\/(\d)(?:\/(well|khai|clear)\/(\d))?$/.exec(hash)
   if (!m || +m[3] >= hideCount || (m[5] && +m[5] >= hideCount)) return
   const number = +m[1]
   if (hash.startsWith('#kuan/1/') && number > wells.length) return
-  const lap = Math.max(0, number - wells.length)
   const reply = m[4] ? { fate: m[4] as Fate, hide: +m[5] } : undefined
-  return { index: lap ? recurringWell(lap) : number - 1, lap, fate: m[2] as Fate, hide: +m[3], reply }
+  return { ...wellAt(number), fate: m[2] as Fate, hide: +m[3], reply }
 }
 
 // The shader samples this same boundary at each row of the road mesh.
@@ -56,7 +101,13 @@ export class Kuan {
   readonly finish: number
   index: number
   readonly lap: number
+  readonly route?: typeof routes[number]
   passed?: Move
+  rescued = false
+  jumped = false
+  flewWide = false
+  private side = 0
+  missed = false
   fate?: Fate
   built = false
   friendHide = 0
@@ -68,9 +119,13 @@ export class Kuan {
     this.lap = lap
     this.index = invite?.index ?? (lap ? recurringWell(lap) : 0)
     this.start = wells[this.index].s - 48
-    this.finish = invite ? wells[this.index].s + 14 : Infinity
+    if (invite?.day) this.route = routeFor(invite.day)
+    this.finish = this.route?.goal === 'combo' ? 129 : invite ? wells[this.index].s + 14 : Infinity
   }
 
+  get goal() { return this.route?.goal ?? this.invite?.move }
+  get instruction() { return this.route?.instruction ?? (this.invite?.move && moves[this.invite.move]) }
+  get drill() { return !!(this.goal || this.invite?.practice) }
   get rescue() { return this.invite?.fate === 'well' }
   get well() { return wells[this.index] }
   get number() { return this.lap ? wells.length + this.lap : this.index + 1 }
@@ -79,6 +134,9 @@ export class Kuan {
   get caption() {
     if (this.fate === 'khai') return 'Kuen se toh bach gaya tha.'
     if (this.fate === 'well') return this.rescue ? 'Mummy, link usne bheja tha.' : 'Koi hai upar?'
+    if (this.missed) return 'So close!'
+    if (this.route) return 'Raasta clear!'
+    if (this.invite?.practice) return 'Well cleared!'
     if (this.rescue) return 'Haath chhote the. Poonch kaam aa gayi.'
     return 'Bach gaya!'
   }
@@ -86,14 +144,31 @@ export class Kuan {
   get outcome() {
     if (this.fate === 'khai') return 'Lost to the khai'
     if (this.fate === 'well') return this.rescue ? 'Both in the well' : 'In the well'
+    if (this.missed) return 'Goal missed'
+    if (this.drill) return this.route ? 'Raasta clear' : 'Well cleared'
     if (this.rescue) return 'Tail rescue'
     return 'Dare cleared'
   }
 
   link(hide: number) {
+    if (this.invite?.day) return `#raasta/1/${this.invite.day}`
+    if (this.invite?.move) return `#move/1/${this.number}/${this.invite.move}`
     const path = `#kuan/${this.lap ? 2 : 1}/${this.number}`
     const sender = this.invite ? `/${this.invite.fate}/${this.invite.hide}` : ''
     return `${path}${sender}/${this.fate}/${hide}`
+  }
+
+  complete(fruit: number, combos: number) {
+    this.fate = 'clear'
+    switch (this.goal) {
+      case 'combo': this.missed = !combos; break
+      case 'fruit': this.missed = fruit < 6 || this.grazed; break
+      case 'feast': this.missed = fruit < 8; break
+      case 'right': this.missed = this.jumped || this.side <= 0; break
+      case 'tilt': this.missed = this.jumped || this.passed !== 'tilt'; break
+      case 'bridge': this.missed = this.passed !== 'bridge' || (!!this.route && this.jumped); break
+      case 'jump': this.missed = this.passed !== 'jump' || this.flewWide; break
+    }
   }
 
   // Test the support under the feet, never the snout or the tail. Coordinates
@@ -103,22 +178,27 @@ export class Kuan {
     const dz = s - well.s
     const grounded = y === 0
     if (Math.abs(dz) < 22 && grounded && Math.abs(x) > safeWidth(s, x)) this.fate = 'khai'
-    else if (Math.abs(dz) <= well.radius + 0.55) {
+    else if (!this.rescued && Math.abs(dz) <= well.radius + 0.55) {
       const distance = Math.hypot(lateral, dz)
       const supported = this.built && Math.abs(lateral) <= bridgeHalf
       if (grounded && distance < well.radius && !supported) this.fate = 'well'
       else if (grounded && !supported && distance < well.radius + 0.45) this.grazed = true
-      if (dz >= 0 && !this.crossed) this.crossed = !grounded ? 'jump' : supported ? 'jugaad' : 'tilt'
+      if (dz >= 0 && !this.crossed) {
+        this.side = lateral
+        this.flewWide = !grounded && Math.abs(lateral) >= well.radius
+        this.crossed = !grounded ? 'jump' : supported ? 'bridge' : 'tilt'
+      }
     }
     if (this.fate) return
-    if (dz >= 7 && this.crossed) this.passed = this.crossed
+    if (dz >= 7 && this.crossed && !this.rescued) this.passed = this.crossed
     if (dz >= 22 && !this.lap && !this.invite && this.index < wells.length - 1) {
       this.crossed = undefined
       this.passed = undefined
       this.index++
       this.grazed = false
+      this.rescued = false
+      this.flewWide = false
     }
-    if (s >= this.finish) this.fate = 'clear'
   }
 
   course() {

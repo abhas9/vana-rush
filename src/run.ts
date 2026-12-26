@@ -1,4 +1,4 @@
-import { firstGate, Kuan, milestoneBell, recurringWell, wagon, type Invite } from './kuan.ts'
+import { firstGate, Kuan, milestoneBell, recurringWell, wagon, type Invite, type Move } from './kuan.ts'
 
 export const step = 1 / 60
 export const length = 360
@@ -128,7 +128,7 @@ export function wet(s: number) {
 export const powers = {
   lotus: { name: 'Lotus', effect: 'Fruit pull', color: '#ff8ec8' },
   wind: { name: 'Wind', effect: 'Longer sprint', color: '#78f4ff' },
-  guard: { name: 'Guard', effect: 'Block one hit', color: '#b3fb80' },
+  guard: { name: 'Guard', effect: 'Obstacle shield', color: '#b3fb80' },
 }
 export type Power = keyof typeof powers
 export type Secret = 'moon' | 'crown'
@@ -153,7 +153,7 @@ export type Cue = 'bite' | 'smash' | 'jump' | 'duck' | 'land' | 'grow' | 'crash'
   | 'launch' | 'dive' | 'stomp' | 'break' | 'axle' | 'roll' | 'cascade' | 'glide'
   | 'roar' | 'chime' | 'surge' | 'splinters' | 'shortcut' | 'rumble' | 'warning'
   | 'shield' | 'bound' | 'splash' | 'timber' | 'tumble' | 'shatter'
-  | 'span' | 'pass' | 'graze' | 'milestone'
+  | 'span' | 'pass' | 'graze' | 'milestone' | 'jugaad' | 'swing' | 'pail' | 'market'
   | 'sprint' | 'blessing' | 'blocked' | 'torch' | 'lantern' | 'finish' | 'minute' | 'wish' | 'miss' | Secret
 export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; bell?: number }
 
@@ -396,6 +396,11 @@ function course(lap: number, seed: number, start = 0, story = false) {
   const startWell = slot === 1 ? 126 : 250
   const endWell = slot === 1 ? 188 : 320
   const segment = new Kuan().course().filter(o => o.s >= startWell && o.s <= endWell)
+  if (terrain === 'market') {
+    for (let i = 0; i < 5; i++) {
+      segment.push({ kind: 'pots', s: 303 + i * 3, x: i % 2 ? 2.7 : -2.7, half: 1.1, lift: 0, used: false })
+    }
+  }
   return sorted.filter(o => o.s < startWell || o.s > endWell).concat(segment).sort((a, b) => a.s - b.s)
 }
 
@@ -431,6 +436,12 @@ export class Run {
   moonlight = 0
   crowned = false
   guarded = 0
+  jugaad: 'empty' | 'ready' | 'spent' = 'empty'
+  swing?: { start: number; x: number; end: number }
+  bucketTime = 0
+  lastMove?: { number: number; move: Move }
+  petals = false
+  ceremonial = false
   private lastSave = 0
   private guardReady = 0
   private refill = false
@@ -533,7 +544,7 @@ export class Run {
   private snapshot() {
     return {
       distance: this.lap * length + this.marker, seed: this.routeSeed, ticks: this.ticks,
-      lapStart: this.lapStart, refill: this.refill,
+      lapStart: this.lapStart, refill: this.refill, jugaad: this.jugaad,
       fruit: this.fruit, size: this.size, ranks: { ...this.ranks }, guardReady: this.guardReady,
       crowned: this.crowned, moonlight: this.moonlight, roared: this.roarAge !== Infinity,
       lights: this.lights, lit: this.lit, rushStart: this.rushStart, rushEnd: this.rushEnd, boostEnd: this.boostEnd,
@@ -563,6 +574,7 @@ export class Run {
     run.ranks.guard = save.ranks.guard
     run.guardReady = save.guardReady
     run.refill = save.refill ?? !!save.guardReady
+    run.jugaad = save.jugaad ?? 'empty'
     run.crowned = save.crowned
     run.moonlight = save.moonlight
     if (save.roared) run.roarAge = 3
@@ -615,6 +627,9 @@ export class Run {
   get recoveryLeft() { return recoveryTime - this.caughtTicks * step }
   get dragging() { return this.heldDuck > 1.15 }
   get safeTime() { return this.time - this.lastSave }
+  get swingProgress() {
+    return this.swing ? (this.at - this.swing.start) / (this.swing.end - this.swing.start) : 0
+  }
   get monsoon() { return this.sprinting && this.ranks.lotus > 0 && this.ranks.wind > 0 }
   get pull() { return this.monsoon ? 11 : 1.28 + 1.22 * this.ranks.lotus }
 
@@ -632,12 +647,14 @@ export class Run {
   }
 
   jump() {
+    if (this.swing) return
     this.duckUntil = 0
     this.buffer = 0.13
   }
   stomp() { if (this.y > 0) this.diveQueued = true }
   get autoDuck() { return this.time < this.duckUntil }
   swipeDown() {
+    if (this.swing) return
     if (this.y) {
       this.stomp()
       // A late jump/duck combo can require ducking as soon as the stomp lands.
@@ -659,6 +676,9 @@ export class Run {
       Math.abs(this.x - this.cart.x) <= this.cart.half + 0.36
   }
   get timeScale() {
+    if (this.swing) return (this.swing.end - this.swing.start) / (this.speed * .84)
+    if (this.kuan?.invite?.practice) return .62
+    if (this.kuan?.goal) return 1
     if (this.kuan?.invite || (this.kuan && this.teachingTurn)) {
       return this.teachingTurn && this.distance - this.kuan.start < 30 ? 0.7 : 1
     }
@@ -744,6 +764,12 @@ export class Run {
     this.events.push({ cue: 'shield', item: o, power: 'guard' })
   }
 
+  private earnJugaad() {
+    if (!this.endless || this.jugaad !== 'empty') return
+    this.jugaad = 'ready'
+    this.events.push({ cue: 'jugaad' })
+  }
+
   private crush(o: Thing, direct = false) {
     o.used = true
     this.crushed++
@@ -773,10 +799,17 @@ export class Run {
       this.reverseFalls = true
       this.rush = 1.4
       this.events.push({ cue: 'axle', item: o })
+      this.earnJugaad()
     }
   }
 
   private roll() {
+    if (this.terrain === 'market' && this.kuan?.passed === 'bridge' && this.at < 317) {
+      const front = 303 + (this.at - 298) * 2.4
+      for (const o of this.things) {
+        if (o.kind === 'pots' && !o.used && o.s >= 303 && o.s <= front) this.crush(o)
+      }
+    }
     const log = this.log
     if (log) {
       // The log outruns the Rex through the fences, then lodges in the pile.
@@ -1009,6 +1042,16 @@ export class Run {
     const oldX = this.x, oldVx = this.vx
     this.vx += (steer * 9.7 - this.vx) * (steer ? 0.168 : 0.26)
     this.x = clamp(this.x + this.vx * step, -edge, edge)
+    this.bucketTime = Math.max(0, this.bucketTime - step)
+    if (this.swing) {
+      this.vx = 0
+      this.x = this.swing.x * (1 - ease(this.swingProgress))
+      if (this.at >= this.swing.end) {
+        this.swing = undefined
+        this.bucketTime = .72
+        this.events.push({ cue: 'pail' })
+      }
+    }
     if (Math.abs(this.x) === edge) this.vx = 0
     if (this.at >= bridge.exit || this.at < last) this.branch = 0
     if (this.branch) {
@@ -1021,12 +1064,22 @@ export class Run {
     const stride = this.stride
     this.stride += dx / (5.46 * this.size)
     this.roll()
-    const duck = this.flight(last, oldX, down || this.autoDuck)
+    const duck = !this.swing && this.flight(last, oldX, down || this.autoDuck)
     const challenge = this.kuan
     if (challenge && this.at >= last) {
       const { grazed, passed } = challenge
       const well = challenge.well
+      if (challenge.goal && this.events.some(e => e.cue === 'jump')) challenge.jumped = true
       challenge.check(this.at, this.x, this.y, bend(this.at) + this.x - bend(well.s) - well.x)
+      if (challenge.fate === 'well' && this.endless && this.jugaad === 'ready') {
+        challenge.fate = undefined
+        challenge.rescued = true
+        this.jugaad = 'spent'
+        this.lastSave = this.time
+        this.swing = { start: this.at, x: this.x, end: well.s + 6 }
+        this.buffer = this.duckUntil = this.crouch = this.vx = 0
+        this.events.push({ cue: 'swing' })
+      }
       if (challenge.fate) return
       if (!grazed && challenge.grazed) {
         this.lead = challenge.invite ? 1 : Math.max(0, this.lead - 2)
@@ -1034,7 +1087,14 @@ export class Run {
       }
       if (!passed && challenge.passed) {
         this.events.push({ cue: 'pass' })
-        if (!challenge.invite) this.lead = Math.min(maxLead, this.lead + 2)
+        if (!challenge.invite) {
+          this.lead = Math.min(maxLead, this.lead + 2)
+          if (!challenge.flewWide) this.lastMove = { number: challenge.number, move: challenge.passed }
+          if (challenge.passed === 'bridge') {
+            this.earnJugaad()
+            if (this.terrain === 'market') this.events.push({ cue: 'market' })
+          }
+        }
       }
       if (challenge.invite) this.lead = Math.min(5.5, this.lead + dx / 55)
       if (last < milestoneBell && this.distance >= milestoneBell && !this.lap) {
@@ -1049,7 +1109,7 @@ export class Run {
       // Clean travel opens the gap, even on the safe route with no sprint or pickups.
       this.lead = clamp(this.lead + (this.dragging ? -6 * step : dx / 30), 0, maxLead)
     }
-    if (!this.y && Math.floor(this.stride * 2) !== Math.floor(stride * 2)) {
+    if (!this.y && !this.swing && Math.floor(this.stride * 2) !== Math.floor(stride * 2)) {
       this.events.push({ cue: 'step' })
       if (this.titan && (!this.newYear || (this.sprinting && this.at > bridge.exit))) {
         for (const item of this.things) {
@@ -1057,6 +1117,7 @@ export class Run {
           if (item.used || item.s < this.at - this.reach) continue
           const light = item.kind === 'pots' || item.kind === 'jars' || (item.kind === 'cane' && item.s > bridge.exit)
           const market = this.terrain === 'market' && item.s > bridge.exit && item.kind !== 'wagon' && breakable(item.kind)
+          if (market && item.kind === 'pots' && item.s >= 303 && this.kuan?.built) continue
           if (!light && !market) continue
           if (item.s >= bridge.entry && item.s < bridge.exit && !this.canPull(item)) continue
           if (this.terrain === 'chute' && chute.fences.includes(item.s)) continue
@@ -1229,6 +1290,7 @@ export class Run {
       this.events.push({ cue: 'shield', power: 'guard' })
     }
     if (this.newYear && this.distance >= firstWall) this.starter = false
+    if (challenge?.invite && this.at >= challenge.finish) challenge.complete(this.fruit, this.cascades)
     if (!this.hit && last < this.marker && this.at >= this.marker) return this.snapshot()
   }
 }

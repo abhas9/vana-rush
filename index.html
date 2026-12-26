@@ -25,6 +25,9 @@
       <symbol id="pad" viewBox="0 0 24 24"><path d="M7 5h10q4 0 5 12c.3 3-3 4-5 1l-2-3H9l-2 3c-2 3-5.3 2-5-1Q3 5 7 5Z"/><path d="M5 10h5M7.5 7.5v5M15 11h.1M18 9h.1"/></symbol>
       <symbol id="grapes" viewBox="0 0 24 24"><path d="M12 7q0-6 7-5-1 5-7 5L9 2" stroke="#adf289"/><g stroke="#44245d" stroke-width="1" fill="#d496ff"><circle cx="5" cy="9" r="4"/><circle cx="19" cy="9" r="4"/><circle cx="12" cy="9" r="4"/><circle cx="8" cy="15" r="4"/><circle cx="16" cy="15" r="4"/><circle cx="12" cy="20" r="3.5"/></g></symbol>
       <symbol id="pauseIcon" viewBox="0 0 24 24"><path d="M8 6V18M16 6V18" stroke-width="4"/></symbol>
+      <symbol id="shieldIcon" viewBox="0 0 24 24"><path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6Z"/><path d="m8 12 3 3 5-6"/></symbol>
+      <symbol id="bucketIcon" viewBox="0 0 24 24"><path d="M3 9h18l-3 12H6Z M5 9a7 7 0 0 1 14 0M6 17h12"/></symbol>
+      <symbol id="sunIcon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></symbol>
       <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15"/></symbol>
       <symbol id="flame" viewBox="0 0 24 28"><path fill="currentColor" stroke="none" d="M12 27C3 27-1 17 5 9q0 5 3 5C7 7 15 6 12 0q9 6 6 15 3-1 3-5c5 9-1 17-9 17Z"/><path fill="#fff4ba" stroke="none" d="M12 26c-5 0-6-6 0-11q0 3 3 4c2 3 1 7-3 7Z"/></symbol>
     </svg>
@@ -53,6 +56,7 @@
       <p id="result"></p>
       <div id="rules"><span><i class="claws"></i>Smash gold</span><span><i class="danger"></i>Avoid red</span></div>
       <div id="actions">
+        <button id="today" hidden><svg><use href="#sunIcon"/></svg>Aaj Ka Raasta <span id="todayName"></span></button>
         <button id="go"><span id="action">Start run</span><svg viewBox="0 0 28 24"><path d="m5 4 8 8-8 8m10-16 8 8-8 8" stroke-width="4"/></svg></button>
         <button id="continue" aria-keyshortcuts="R" aria-describedby="checkpointNote" hidden>
           <svg viewBox="0 0 24 24"><path d="M5 21V4c5-5 9 4 15-1v11c-6 5-10-4-15 1"/></svg>
@@ -60,7 +64,6 @@
         </button>
         <button id="trials" aria-haspopup="dialog">Forest Trials</button>
         <button id="share" hidden>Share 2027</button>
-        <button id="saveCard" hidden>Save card</button>
         <span id="checkpointNote" hidden>Only fresh runs count for records and trials.</span>
       </div>
       <div id="earned"></div>
@@ -68,11 +71,48 @@
     </div>
     <dialog id="journal" aria-labelledby="trialTitle">
       <div id="journalTop"><h2 id="trialTitle">Forest Trials</h2><button id="closeJournal" aria-label="Close">&times;</button></div>
-      <p id="standing"></p>
-      <div id="goals"></div>
-      <h3>Rex hides</h3>
-      <div id="hides"></div>
-      <p class="journalNote">Cosmetic only &middot; Saved on this device</p>
+      <div id="pages" role="group" aria-label="Journal pages">
+        <button data-page="trialsPage">Trials</button>
+        <button data-page="passport">Passport</button>
+        <button data-page="skins">Hides</button>
+        <button data-page="guide">Guide</button>
+      </div>
+      <section id="trialsPage">
+        <div id="extras">
+          <button id="practice" hidden></button>
+          <button id="saveCard" hidden>Save card</button>
+        </div>
+        <p id="standing"></p>
+        <div id="goals"></div>
+        <p class="journalNote">Only fresh Endless runs count for Trials and stamps.</p>
+      </section>
+      <section id="passport" hidden>
+        <p id="dailyCount"></p>
+        <div id="sets"></div>
+        <p class="journalNote">Complete a set to equip its reward automatically.</p>
+      </section>
+      <section id="skins" hidden>
+        <canvas id="portrait" width="640" height="264" aria-label="Selected Rex preview"></canvas>
+        <div id="hides"></div>
+        <p class="journalNote">Tap to preview. Unlocked hides equip automatically.</p>
+      </section>
+      <section id="guide" hidden>
+        <div id="phoneSettings">
+          <h3>Tilt sensitivity</h3>
+          <div id="sensitivity" role="group" aria-label="Tilt sensitivity"><button>Gentle</button><button>Normal</button><button>Quick</button></div>
+          <button id="replay">Replay lessons</button>
+        </div>
+        <h3>Survival</h3>
+        <p><b><svg><use href="#shieldIcon"/></svg> Guard</b> blocks one obstacle hit. Smash the first gold gate to earn it. It cannot catch a fall.</p>
+        <p><b><svg><use href="#bucketIcon"/></svg> Jugaad</b> saves one well fall automatically. Stomp a cart axle or cross on the logs to earn it. No stacking or refills. Endless only.</p>
+        <p><b>Khai</b> means broken ground. Neither power saves you. Steer inward. Release Duck when the trail catches up.</p>
+        <h3>Movement &amp; blessings</h3>
+        <p><b>Steer</b> by tilt, drag or A/D. Swipe up or press Space to jump. Swipe down or press S to duck, or stomp in midair.</p>
+        <p><b>Lotus</b> pulls in fruit. <b>Wind</b> extends sprints. Sprint with both to activate <b>Monsoon</b> and draw fruit across the trail.</p>
+        <p><b>Lantern Rush</b> refills sprint energy when you sprint past three torch pairs. Sprint is optional.</p>
+        <p><b>Titan</b> arrives at 60 seconds in Endless. Stomp through the market with four seconds of obstacle protection, not well protection.</p>
+        <p><b>Blue lotus &amp; crown</b> are visual discoveries. The first milestone bell refills Rush and lends you a crown.</p>
+      </section>
     </dialog>
     <div id="controls">
       <span><kbd>A</kbd><kbd>D</kbd> Steer</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>Space</kbd> Jump</span><span><kbd>S</kbd> Duck / Stomp in air</span><span><kbd>C</kbd> Camera</span>
@@ -83,6 +123,7 @@
       <button id="buttons" title="Use the joystick and action buttons"><svg><use href="#pad"/></svg>Buttons</button>
     </div>
     <div id="answer" aria-live="polite"></div>
+    <button id="fastRetry" hidden>Retry</button>
     <div id="hud">
       <div id="wishHud">
         <div><svg><use href="#grapes"/></svg><b id="picked"></b><span id="month"></span></div>
@@ -91,7 +132,7 @@
       <div id="distance"><span id="meters">0</span><small>m</small><span id="continued" hidden>Continued</span></div>
       <div id="wellHud" hidden></div>
       <div id="level"><img src="./mango.svg" alt="Fruit"><b id="count">0</b><div><span id="stage">Young Rex</span><div id="meter"><i></i></div></div></div>
-      <div id="powers"><span id="lotus"></span><span id="wind"></span><span id="guard"></span></div>
+      <div id="powers"><span id="lotus"></span><span id="wind"></span><span id="shield" hidden><svg><use href="#shieldIcon"/></svg><b id="guard"></b></span><span id="pail" hidden><svg><use href="#bucketIcon"/></svg>Jugaad</span></div>
       <div id="challenge">
         <svg><use href="#flame"/></svg><svg><use href="#flame"/></svg><svg><use href="#flame"/></svg>
         <span id="mission">Sprint past torches</span>

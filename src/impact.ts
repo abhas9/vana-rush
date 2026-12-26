@@ -108,6 +108,14 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
   const rand = Math.random
   let density = 1
   function emit(run: Run, { cue, item, power, side = 1 }: Event) {
+    if (run.petals && (cue === 'stomp' || cue === 'smash' || cue === 'shatter' || cue === 'pail')) {
+      for (let i = 0; i < 26 * density; i++) {
+        const a = i * 2.4, v = 2 + rand() * 5
+        petals.spawn(bend(run.at) + run.x, run.ground(run.at, run.x) + .85, -run.at - 1.6,
+          Math.cos(a) * v, 2 + rand() * 6, Math.sin(a) * v - 3, .17, .045, .1, .8, i % 2 ? 0xff6920 : 0xffcf29)
+      }
+    }
+    if (cue === 'swing' || cue === 'jugaad' || cue === 'pail') return
     if (cue === 'roll' || cue === 'axle' || cue === 'chime' || cue === 'surge' || cue === 'roar' || cue === 'warning' ||
       cue === 'miss' || cue === 'bound' || cue === 'timber' || cue === 'tumble' || cue === 'pass' || cue === 'graze' || cue === 'span') return
     if (cue === 'splash') {
