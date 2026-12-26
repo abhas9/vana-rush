@@ -109,7 +109,7 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
   let density = 1
   function emit(run: Run, { cue, item, power, side = 1 }: Event) {
     if (cue === 'roll' || cue === 'axle' || cue === 'chime' || cue === 'surge' || cue === 'roar' || cue === 'warning' ||
-      cue === 'miss' || cue === 'bound' || cue === 'timber' || cue === 'tumble') return
+      cue === 'miss' || cue === 'bound' || cue === 'timber' || cue === 'tumble' || cue === 'pass' || cue === 'graze' || cue === 'span') return
     if (cue === 'splash') {
       for (let i = 0; i < 65 * density; i++) {
         const a = i * 2.4
@@ -189,7 +189,7 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
     const x = bend(run.at) + run.x + (step ? (Math.floor(run.stride * 2) % 2 ? -1 : 1) * 0.29 * run.size : 0)
     const y = run.ground(run.at, run.x) + (bite ? 1.52 * run.size + run.y : 0.08)
     const z = -run.at + (bite ? -1.72 * run.size : 0)
-    const celebration = cue === 'lantern' || cue === 'finish' || cue === 'minute' || cue === 'cascade' || cue === 'shortcut'
+    const celebration = cue === 'lantern' || cue === 'finish' || cue === 'minute' || cue === 'cascade' || cue === 'shortcut' || cue === 'milestone'
     if (gate || cue === 'blessing' || celebration || ((step || cue === 'land' || cue === 'glide') && water)) {
       for (let i = 0; i < (step ? 5 : celebration ? 46 : 23) * density; i++) {
         const side = i % 2 ? -1 : 1
@@ -232,8 +232,8 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
     emit,
     setBudget(low: boolean) { density = low ? 0.52 : 1 },
     update(dt: number, run: Run, reduced: boolean) {
-      if (dt > 0 && run.nearCollapse && !run.hit) {
-        const s = run.at - run.lead
+      if (dt > 0 && (run.nearCollapse || run.nearWell) && !run.hit && !run.finished) {
+        const s = run.at - run.trailLead
         for (let i = 0; i < dt * density * (reduced ? 40 : 138); i++) {
           const side = (rand() - 0.5) * 10
           const x = bend(s) + side, y = run.ground(s, side)
@@ -242,7 +242,7 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
         }
         // The chase camera can't see the falling edge. Carry its dust up both shoulders.
         if (!reduced && rand() < dt * density * 24) {
-          const pressure = 1 - run.lead / approachLead
+          const pressure = 1 - run.trailLead / approachLead
           const at = run.at + pressure * 5 + rand() * 2
           for (const side of [-1, 1]) {
             const offset = side * (4.6 + rand() * 0.6)

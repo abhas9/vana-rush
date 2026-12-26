@@ -4,13 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#162824">
-  <title>Vana Rush | One More Roar</title>
-  <meta name="description" content="For 66 million years, only his echo answered. Catch the twelve lucky grapes in Vana Rush and make the last dinosaur's New Year wish come true.">
+  <title>Vana Rush | Aage Kuan, Peeche Khai</title>
+  <meta name="description" content="Outrun the collapsing trail in Aage Kuan, Peeche Khai, rescue a friend from a well or make a wish in 12 Grapes.">
+  <meta property="og:title" content="Vana Rush | Aage Kuan, Peeche Khai">
+  <meta property="og:description" content="Tera dost kuen mein koodega, toh tu bhi koodega?">
   <link rel="icon" href="./mango.svg">
 </head>
 <body data-mode="loading">
   <main>
-    <canvas aria-label="Vana Rush: eat fruit, smash gold timber, avoid red stone, and steer into blessings."></canvas>
+    <canvas aria-label="Vana Rush: steer and jump to avoid hazards, collect fruit and smash gold timber."></canvas>
     <div id="shade"></div>
     <div id="streaks"></div>
     <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -34,8 +36,8 @@
     </div>
     <div id="record"><span class="claws"></span> Personal best &nbsp;<strong id="best">0 M</strong></div>
     <div id="paths" role="group" aria-label="Game mode">
+      <button id="kuan" aria-label="Aage Kuan, Peeche Khai: Endless">Kuan &middot; Endless</button>
       <button id="midnight"><svg><use href="#grapes"/></svg>12 Grapes</button>
-      <button id="endless">Endless</button>
     </div>
     <div id="tools">
       <button id="angle" title="Switch camera (C)" aria-label="Switch camera"><svg><use href="#camera"/></svg></button>
@@ -58,6 +60,7 @@
         </button>
         <button id="trials" aria-haspopup="dialog">Forest Trials</button>
         <button id="share" hidden>Share 2027</button>
+        <button id="saveCard" hidden>Save card</button>
         <span id="checkpointNote" hidden>Only fresh runs count for records and trials.</span>
       </div>
       <div id="earned"></div>
@@ -86,6 +89,7 @@
         <div id="months" aria-hidden="true"></div>
       </div>
       <div id="distance"><span id="meters">0</span><small>m</small><span id="continued" hidden>Continued</span></div>
+      <div id="wellHud" hidden></div>
       <div id="level"><img src="./mango.svg" alt="Fruit"><b id="count">0</b><div><span id="stage">Young Rex</span><div id="meter"><i></i></div></div></div>
       <div id="powers"><span id="lotus"></span><span id="wind"></span><span id="guard"></span></div>
       <div id="challenge">

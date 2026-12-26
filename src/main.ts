@@ -7,6 +7,8 @@ import { Run, action, apex, apexSize, approachLead, axle, bridge, grapes, length
 import { createWorld } from './world'
 import { celestial, hides, Trials } from './trials'
 import { fortune, shareWish } from './wish'
+import { parseInvite, question, safeWidth, type Invite } from './kuan'
+import { saveWellCard, shareWell } from './invite'
 
 const el = (id: string) => document.getElementById(id)!
 const canvas = document.querySelector('canvas')!
@@ -44,9 +46,11 @@ let holdNoticeUntil = 0
 let ending = 0
 let lastBell = -1
 const months = grapes.map(() => el('months').appendChild(document.createElement('i')))
-let featured = location.hash !== '#endless'
+const paths = ['kuan', 'midnight'] as const
+type Path = typeof paths[number]
+let teachWell = true
+let record = false
 try {
-  if (location.hash !== '#grapes' && location.hash !== '#endless') featured = localStorage.getItem('vana.path') !== 'endless'
   muted = localStorage.getItem('rush2.mute') === '1'
   best = Number(localStorage.getItem('rush2.best')) || 0
   firstRun = !best && !localStorage.getItem('vana.started')
@@ -106,25 +110,44 @@ function paint(dt = 0) {
   scene.draw(run, mode === 'ready', dt, false, ending)
 }
 
-function choosePath(newYear: boolean) {
+function choosePath(path: Path, invite?: Invite) {
   if (preparing || !scene || journal.open) return
-  run = newYear ? Run.midnight() : new Run()
+  const newYear = path === 'midnight'
+  run = newYear ? Run.midnight() : Run.wells(invite)
+  const k = run.kuan
   ending = sinceHit = 0
   document.body.classList.toggle('midnight', newYear)
+  document.body.classList.toggle('endless', run.endless)
   document.body.classList.remove('reunited')
-  el('midnight').setAttribute('aria-pressed', String(newYear))
-  el('endless').setAttribute('aria-pressed', String(!newYear))
-  text('eyebrow', newYear ? 'Vana Rush  /  New Year 2027'
-    : innerWidth <= 960 ? `Endless  /  Best ${best} m` : 'Diwali  /  Forest of Shivalik')
-  text('topLine', newYear ? 'One more' : 'Vana')
-  text('bottomLine', newYear ? 'Roar' : 'Rush')
-  text('tagline', newYear ? 'For 66 million years, only his echo answered.' : 'Ride the hills. Smash gold to earn Guard.')
-  text('result', newYear ? 'Catch 12 purple grapes. His only wish? A roar back.' : '')
-  text('action', newYear ? 'Make a wish' : 'Start run')
+  for (const id of paths) el(id).setAttribute('aria-pressed', String(path === id))
   text('title', '')
+  if (k) {
+    run.distance = k.well.s - 7
+    const reply = invite?.reply
+    if (reply) {
+      k.fate = reply.fate
+      ending = 3
+    }
+    text('eyebrow', invite ? `Well ${String(k.number).padStart(2, '0')}  /  ${reply ? 'Friend reply' : k.rescue ? 'Friend rescue' : 'Friend dare'}`
+      : `Vana Rush  /  Endless  /  Best ${best} m`)
+    text('topLine', reply ? 'Bhej' : invite ? k.rescue ? 'Dost ko' : 'Dare' : 'Aage Kuan,')
+    text('bottomLine', reply ? 'Wapas' : invite ? k.rescue ? 'Bachao!' : 'accepted?' : 'Peeche Khai')
+    text('tagline', reply ? k.caption : invite ? k.rescue ? 'Your friend is in this well.' : 'One well. One chance to show them.'
+      : 'Dodge the wells. Outrun the collapsing trail.')
+    text('result', reply ? `${k.outcome}  /  Your turn at well ${k.number}` : k.rescue ? 'Clear the rim to pull them out.'
+      : 'Follow the mangoes or jump. Stay off the broken edges.')
+    text('action', invite ? 'Play this well' : 'Start run')
+  } else {
+    text('eyebrow', 'Vana Rush  /  New Year 2027')
+    text('topLine', 'One more')
+    text('bottomLine', 'Roar')
+    text('tagline', 'For 66 million years, only his echo answered.')
+    text('result', 'Catch 12 purple grapes. His only wish? A roar back.')
+    text('action', 'Make a wish')
+  }
   trials.newHide = ''
   trials.earned = 0
-  scene.equip(trials.selected)
+  equipPlayer(invite?.reply?.hide ?? trials.selected)
   scene.reset(reduced.matches)
   change('ready')
   paint()
@@ -132,14 +155,24 @@ function choosePath(newYear: boolean) {
   animation = requestAnimationFrame(frame)
 }
 
-for (const id of ['midnight', 'endless']) {
+function equipPlayer(hide: number) {
+  scene.equip(hide)
+  const k = run.kuan
+  if (k?.invite) k.friendHide = k.invite.hide === hide ? (hide === 2 ? 0 : 2) : k.invite.hide
+}
+
+function openPath() {
+  const hash = location.hash
+  if (hash === '#grapes') choosePath('midnight')
+  else choosePath('kuan', parseInvite(hash, hides.length))
+}
+window.addEventListener('hashchange', openPath)
+
+for (const id of paths) {
   el(id).onclick = () => {
     if (preparing) return
-    try { localStorage.setItem('vana.path', id) } catch { /* Session only. */ }
-    if ((id === 'endless' && location.hash === '#grapes') || (id === 'midnight' && location.hash === '#endless')) {
-      history.replaceState(history.state, '', location.href.split('#')[0])
-    }
-    choosePath(id === 'midnight')
+    history.replaceState(history.state, '', id === 'midnight' ? '#grapes' : '#kuan')
+    choosePath(id)
     el('go').focus({ preventScroll: true })
   }
 }
@@ -148,9 +181,14 @@ el('share').onclick = async () => {
   const current = run
   paint()
   try {
-    const message = await shareWish(current, canvas)
-    if (run === current) text('share', message)
+    const message = current.kuan ? await shareWell(current.kuan, trials.selected) : await shareWish(current, canvas)
+    if (run === current && message) text('share', message)
   } catch { text('share', 'Try sharing again') }
+}
+el('saveCard').onclick = () => {
+  if (!run.kuan?.fate) return
+  paint()
+  saveWellCard(run.kuan, canvas)
 }
 
 function resetControls() {
@@ -175,8 +213,8 @@ function phoneMenu() {
     text('action', tilt ? 'Recenter & resume' : 'Resume')
     text('result', tilt ? 'Hold your phone comfortably to set center.' : mobile.gestures
       ? 'Drag to steer. Swipe up to jump, down to duck or stomp.' : 'Drag left or right. Tap Jump or hold Duck.')
-  } else if (run.newYear && mode === 'lost') text('action', 'Try again')
-  else if (!checkpoint || run.newYear) {
+  } else if (!run.endless && mode === 'lost') text('action', 'Try again')
+  else if (!checkpoint || !run.endless) {
     text('action', tilt ? 'Play with tilt' : mobile.gestures ? 'Play with touch' : 'Play with buttons')
   } else text('action', 'Fresh run')
 }
@@ -193,6 +231,7 @@ el('buttons').onclick = () => selectControls('buttons')
 function change(next: Mode) {
   mode = next
   document.body.dataset.mode = mode
+  document.body.classList.toggle('kuan', !!run.kuan?.invite || !!run.kuan?.fate)
   resetControls()
   last = performance.now()
   accumulator = 0
@@ -200,9 +239,10 @@ function change(next: Mode) {
   if (mode !== 'play') {
     mobile?.reset()
     run.teachingTurn = false
-    el('continue').hidden = el('checkpointNote').hidden = !checkpoint || mode === 'pause' || run.newYear
-    el('share').hidden = !run.newYear || mode !== 'lost' || !run.picked
-    if (checkpoint && mode !== 'pause' && !run.newYear) {
+    el('continue').hidden = el('checkpointNote').hidden = !checkpoint || mode === 'pause' || !run.endless
+    el('saveCard').hidden = !run.kuan?.fate || mode !== 'lost'
+    el('share').hidden = mode !== 'lost' || (!run.kuan?.fate && (!run.newYear || !run.picked))
+    if (checkpoint && mode !== 'pause' && run.endless) {
       text('continueLabel', `Continue ${checkpoint.distance} m`)
       text('action', 'Fresh run')
     }
@@ -264,14 +304,16 @@ async function play(resumeCheckpoint = false) {
     trials.newHide = ''
     for (const a of el('trialUpdate').getAnimations()) a.cancel()
     const footprint = run.landing ?? run.lastLanding
-    run = run.newYear ? Run.midnight() : resumeCheckpoint && checkpoint ? Run.resume(checkpoint) : new Run(undefined, firstRun)
-    if (!run.continuedFrom && !run.newYear) run.lastLanding = footprint
-    if (firstRun && !run.newYear) {
+    const invite = run.kuan?.invite
+    run = invite ? Run.wells(invite.reply ? { index: invite.index, lap: invite.lap, ...invite.reply } : invite)
+      : run.newYear ? Run.midnight() : resumeCheckpoint && checkpoint ? Run.resume(checkpoint) : new Run(undefined, firstRun)
+    if (!run.continuedFrom && run.endless) run.lastLanding = footprint
+    if (firstRun && run.endless) {
       firstRun = false
       try { localStorage.setItem('vana.started', '1') } catch { /* Session only. */ }
     }
-    scene.equip(trials.selected)
-    scene.reset(skipIntro || !!run.continuedFrom, run.size)
+    equipPlayer(trials.selected)
+    scene.reset(!!run.kuan || skipIntro || !!run.continuedFrom, run.size)
     document.body.classList.remove('reunited')
     ending = 0
     lastBell = -1
@@ -300,6 +342,10 @@ function pause() {
   phoneMenu()
   stats()
   if (run.newYear) text('tagline', `${run.picked}/12 grapes  \u00b7  ${grapes[run.bells]?.[2] ?? 'Midnight'}`)
+  if (run.kuan?.invite) {
+    text('tagline', `Aage Kuan, Peeche Khai  /  Well ${run.kuan.number}`)
+    if (!mobile) text('result', 'Steer around the well or jump over it.')
+  }
 }
 
 function stats() {
@@ -351,14 +397,19 @@ function finishWish() {
   text('answer', 'He called out one last time.')
 }
 
-function lose() {
-  if (run.newYear) return wishResult()
+function saveDistance() {
   const distance = Math.floor(run.distance)
-  const record = !run.continuedFrom && distance > best
+  record = !run.continuedFrom && distance > best
   if (record) {
     best = distance
     try { localStorage.setItem('rush2.best', String(best)) } catch { /* Session only. */ }
   }
+  return distance
+}
+
+function lose() {
+  if (run.newYear) return wishResult()
+  const distance = saveDistance()
   change('lost')
   text('title', record ? 'New best!' : 'Run over')
   text('eyebrow', run.continuedFrom ? `Continued from ${run.continuedFrom} m`
@@ -368,7 +419,75 @@ function lose() {
   stats()
 }
 
+function wellHud() {
+  const k = run.kuan!
+  const gap = k.well.s - run.at
+  const edge = Math.abs(run.x) > Math.min(safeWidth(run.at, run.x), safeWidth(run.at + 10, run.x)) - .08
+  const direction = k.index === 1 ? 'right' : 'left'
+  const steering = mobile?.gestures ? mobile.steering : 'Steer'
+  const jump = mobile?.gestures ? 'Swipe up' : 'Jump'
+  run.teachingTurn = teachWell && !!mobile && (!k.lap || !!k.invite)
+  if (run.at - k.start >= 30) teachWell = false
+  lesson.hidden = true
+  el('wellHud').hidden = false
+  text('wellHud', `Well ${String(k.number).padStart(2, '0')}` + (k.invite ? k.rescue ? '  /  Rescue' : '  /  Dare' : ''))
+  if (k.invite) {
+    choice.hidden = fork.hidden = chase.hidden = true
+    text('duckLabel', run.y ? 'Stomp' : 'Duck')
+    el('duck').classList.toggle('air', !!run.y)
+    el('streaks').style.opacity = '0'
+  }
+  let label = ''
+  let move = ''
+  if (edge && !run.y) {
+    label = 'Broken edge!'
+    move = run.x > 0 ? 'left' : 'right'
+  } else if (!run.y && gap > 1 && gap < 49) {
+    if (k.built) {
+      label = 'Cross the logs'
+      move = run.x < -1 ? 'right' : run.x > 1 ? 'left' : ''
+    } else if (gap < run.speed * .72 && Math.abs(run.x - k.well.x) < k.well.radius + .18) {
+      label = `${jump} now!`
+      move = 'jump'
+    } else if (gap >= run.speed * .72 && Math.abs(run.x - k.well.x) < k.well.radius + .38) {
+      label = `${steering} ${direction} or ${mobile?.gestures ? 'swipe up' : 'jump'}`
+      move = direction
+    }
+  }
+  hint.dataset.move = move
+  hint.dataset.action = edge ? 'danger' : k.built ? 'smash' : ''
+  text('hint', label)
+}
+
+function wellEnding(before: number) {
+  const k = run.kuan!
+  if (before < .37 && ending >= .37) {
+    if (k.fate === 'well') {
+      sound?.cue(run, { cue: 'splash' })
+      sound?.rope()
+    } else if (k.fate === 'khai') sound?.cue(run, { cue: 'crash' })
+    else if (k.rescue) sound?.rope()
+    else sound?.checkpoint()
+  }
+  if (before < 1.65 && ending >= 1.65) {
+    if (k.fate === 'well') sound?.bucket()
+    else if (k.fate === 'clear') sound?.roar()
+    text('answer', k.caption)
+  }
+  if (ending < 2.85) return
+  change('lost')
+  const score = k.invite ? '' : `${record ? 'New best ' : run.continuedFrom ? 'Continued ' : ''}${Math.floor(run.distance)} m  /  `
+  text('eyebrow', `${score}Well ${k.number}  /  ${k.outcome}`)
+  text('title', k.caption)
+  text('tagline', k.invite || k.fate === 'well' ? question : 'Stay inside the cracks or jump across.')
+  text('result', '')
+  text('action', checkpoint && run.endless ? 'Fresh run' : 'Retry')
+  text('share', k.invite ? 'Bhej wapas' : k.fate === 'well' ? 'Dost ko bulao' : 'Dare a friend')
+}
+
 function hud() {
+  if (run.kuan?.invite) return wellHud()
+  el('wellHud').hidden = true
   if (run.newYear) {
     if (lastBell !== run.bells) {
       lastBell = run.bells
@@ -383,7 +502,7 @@ function hud() {
     text('month', next ? `${guide && dx < 0 ? '\u2190 ' : ''}${next[2]}${guide && dx > 0 ? ' \u2192' : ''}` : 'Midnight')
   }
   text('meters', String(Math.floor(run.distance)))
-  el('starter').hidden = !run.starter
+  el('starter').hidden = !run.starter || run.endless
   chase.hidden = !run.chasing || run.lead === maxLead
   document.body.classList.toggle('closing', run.nearCollapse)
   document.body.classList.toggle('pursued', run.inDanger)
@@ -490,6 +609,10 @@ function hud() {
     type = run.onTarget ? 'smash' : ''
   }
   const cue = mobile?.gestures ? mobile.lesson(run, move, proximity, duckNow) : undefined
+  if (run.kuan && run.nearWell && run.at <= run.kuan.well.s + 5 && (!move || move === 'smash')) {
+    el('streaks').style.opacity = '0'
+    return wellHud()
+  }
   run.teachingTurn = !!cue?.endsWith('-left')
   lesson.hidden = !cue
   if (cue) {
@@ -532,7 +655,7 @@ function frame(now: number) {
       const gate = run.step(direction, duck || keys.has('KeyS') || keys.has('ArrowDown'),
         sprint || keys.has('ShiftLeft') || keys.has('ShiftRight'))
       const previousTrials = trials.earned
-      if (!run.continuedFrom && !run.newYear) trials.update(run)
+      if (!run.continuedFrom && run.endless) trials.update(run)
       let update = ''
       if (previousTrials !== trials.earned) {
         update = `Trial complete \u00b7 ${trials.completed}/${trials.total}`
@@ -553,6 +676,9 @@ function frame(now: number) {
       for (const event of run.events) {
         scene.cue(run, event)
         sound?.cue(run, event)
+        if (event.cue === 'span') flash('Jugaad!', true)
+        if (event.cue === 'pass' && run.kuan && run.endless) flash(run.kuan.passed === 'jugaad' ? 'Timber jugaad!' : `Well ${run.kuan.number} clear!`)
+        if (event.cue === 'milestone') flash('3 wells clear!  /  Rush refilled', true)
         if (event.cue === 'wish' || event.cue === 'miss') {
           const i = event.item!.month!
           const [, , name, gift] = grapes[i]
@@ -594,18 +720,26 @@ function frame(now: number) {
         }
       }
       if (run.hit) { lose(); break }
-      if (run.finished) { finishWish(); break }
+      if (run.finished) {
+        if (run.kuan) {
+          if (run.endless) saveDistance()
+          change('ending')
+          text('answer', '')
+        } else finishWish()
+        break
+      }
     }
     if (!run.hit && !run.finished) { sound?.update(run); hud() }
   }
   if (mode === 'ending') {
     const before = ending
     ending += dt
-    if (before < 2.65 && ending >= 2.65) {
+    if (run.kuan) wellEnding(before)
+    else if (before < 2.65 && ending >= 2.65) {
       sound?.reply()
       text('answer', 'Something answered.')
     }
-    if (ending >= 4.4) wishResult()
+    if (!run.kuan && ending >= 4.4) wishResult()
   }
   if (mode === 'lost') sinceHit += dt
   if (mode !== 'lost' || sinceHit < 0.8) paint(dt)
@@ -621,7 +755,7 @@ el('angle').onclick = () => {
   el('angle').setAttribute('aria-pressed', String(center))
   el('angle').title = center ? 'Centered camera (C)' : 'Shoulder camera (C)'
   if (mode === 'play') flash(center ? 'Center' : 'Shoulder')
-  else if (mode === 'ready' && !run.newYear) text('eyebrow', center ? 'Camera  /  Centered' : 'Camera  /  Shoulder')
+  else if (mode === 'ready' && run.endless) text('eyebrow', center ? 'Camera  /  Centered' : 'Camera  /  Shoulder')
   else paint()
 }
 el('mute').onclick = () => {
@@ -684,14 +818,14 @@ window.addEventListener('keydown', e => {
   const k = e.code
   if (e.metaKey || e.ctrlKey || e.altKey || mode === 'loading' || journal.open) return
   if (e.target instanceof HTMLButtonElement && (e.target === el('trials') || e.target === el('continue') ||
-    e.target === el('share') || el('paths').contains(e.target) || el('touchHelp').contains(e.target)) &&
+    e.target === el('share') || e.target === el('saveCard') || el('paths').contains(e.target) || el('touchHelp').contains(e.target)) &&
     (k === 'Space' || k === 'Enter')) return
   if (k === 'Enter' && e.target instanceof HTMLButtonElement) return
   if (k.startsWith('Arrow') || k === 'Space') e.preventDefault()
   if (e.repeat) return
   if (mode === 'play' && (k === 'KeyS' || k === 'ArrowDown')) run.stomp()
   keys.add(k)
-  if (k === 'KeyR' && !run.newYear && checkpoint && (mode === 'ready' || mode === 'lost')) play(true)
+  if (k === 'KeyR' && run.endless && checkpoint && (mode === 'ready' || mode === 'lost')) play(true)
   else if (k === 'Space' || k === 'ArrowUp' || k === 'Enter') {
     if (mode === 'play') run.jump()
     else if (mode !== 'lost' || sinceHit > 0.24) play()
@@ -731,7 +865,7 @@ createWorld(canvas, run, ratio => {
   if (ratio === 1) text('status', 'Preparing the trail...')
 }).then(world => {
   scene = world
-  choosePath(featured)
+  openPath()
 }).catch(error => {
   console.error(error)
   text('status', 'Trail unavailable. Check WebGL 2 and reload the page.')

@@ -182,5 +182,5 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
       toes.rotation.z = -bind[3] - (heel - bind[2]) - 0.52 * lift - 0.37 * jump
     })
   }
-  return { root, pose, equip }
+  return { root, pose, equip, crown }
 }

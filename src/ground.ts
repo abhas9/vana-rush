@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { approachLead, bend, bridge, clamp, ford, ground, length, pool, recoveryTime, relief, terraces, wet, type Run, type Terrain } from './run'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { safeWidth } from './kuan'
 
 export function random(seed: number) {
   return () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296
@@ -41,11 +42,12 @@ function landscape(s: number, x: number) {
 }
 
 function terrain(start: number, dirt: T.MeshStandardMaterial) {
-  const vertices = [], colors = [], tex = [], indices = [], offsets = []
+  const vertices = [], colors = [], tex = [], indices = [], offsets = [], widths = []
   const columns = [-32, -21, -14, -10, -8, -7, -6.25, -5.8, -5.4, -5, -4.3, -3, -1.5, 0,
     1.5, 3, 4.3, 5, 5.4, 5.8, 6.25, 7, 8, 10, 14, 21, 32]
   for (let i = 0; i <= 48; i++) {
     const s = start + i * 0.75
+    const left = safeWidth(s, -1), right = safeWidth(s, 1)
     for (let j = 0; j < columns.length; j++) {
       const x = columns[j], off = Math.abs(x)
       const w = Math.sin(s * Math.PI * 77 / 180 + x * 1.17) * 0.14 + Math.sin(s * Math.PI * 28 / 180 + x) * 0.23
@@ -54,6 +56,7 @@ function terrain(start: number, dirt: T.MeshStandardMaterial) {
       const damp = wet(s)
       vertices.push(bend(s) + x, landscape(s, x) + bank * 0.15 * w + damp * w * 0.085, -s)
       offsets.push(x)
+      widths.push(x < 0 ? left : right)
       colors.push(shadow * (1.07 - bank * 0.87) * (1 - damp * 0.52), shadow * (0.87 - bank * 0.52 - damp * 0.15),
         shadow * (0.71 - bank * 0.62 + damp * 0.12))
       tex.push(x / 7 + w * 0.022, s / 9)
@@ -68,6 +71,7 @@ function terrain(start: number, dirt: T.MeshStandardMaterial) {
   geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   geometry.setAttribute('uv', new T.Float32BufferAttribute(tex, 2))
   geometry.setAttribute('trailOffset', new T.Float32BufferAttribute(offsets, 1))
+  geometry.setAttribute('shelf', new T.Float32BufferAttribute(widths, 1))
   geometry.setIndex(indices)
   geometry.computeVertexNormals()
   const surface = new T.Mesh(geometry, dirt)
@@ -175,6 +179,8 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
   const collapse = { value: -100 }
   const crossing = { value: 0 }
   const stream = { value: -1 }
+  const kuan = { value: 0 }
+  const mouth = { value: new T.Vector3() }
   const cracks = { value: fissureMap() }
   const pressure = { value: new T.Vector4() }
   function warnOnTrail(shader: T.WebGLProgramParametersWithUniforms, coordinates: string) {
@@ -210,7 +216,9 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
     shader.uniforms.collapse = collapse
     shader.uniforms.crossing = crossing
     shader.uniforms.stream = stream
-    shader.vertexShader = 'varying vec3 track;\nattribute float trailOffset;\nuniform float collapse, crossing;\n' + shader.vertexShader.replace(
+    shader.uniforms.kuan = kuan
+    shader.uniforms.mouth = mouth
+    shader.vertexShader = 'varying vec3 track;\nvarying float margin;\nattribute float trailOffset, shelf;\nuniform float collapse, crossing;\nuniform vec3 mouth;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', `#include <begin_vertex>
       track = position;
       float s = -position.z;
@@ -218,11 +226,34 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
         * (1. - smoothstep(${bridge.exit - 1}.,${bridge.exit + 1}.,s));
       float behind = collapse + (modelMatrix * vec4(position,1.)).z;
       float crumble = smoothstep(0., 4., behind + sin(position.x*3.1 + s*4.5)*.64);
-      float drop = max(crumble, chasm)*(1.-smoothstep(5.35,6.25,abs(trailOffset)));
+      float width = abs(trailOffset);
+      float cliff = 0.;
+      bool nearMouth = mouth.z > 0. && abs(position.z-mouth.y) < 22.;
+      if (nearMouth && width >= 4.29 && width < 5.7) {
+        // Pin the last supported column to the collision boundary, then turn down the cliff face.
+        float verge = min(shelf, 5.35);
+        float offset = verge + (width < 4.9 ? 0. : width < 5.2 ? .12 : .32);
+        cliff = step(4.9,width) * (1.-smoothstep(5.05,5.6,shelf));
+        transformed.x += sign(trailOffset) * (offset-width);
+        track.x = transformed.x;
+        width = offset;
+      }
+      margin = nearMouth ? shelf - width : 5.6 - width;
+      float drop = max(max(crumble, chasm),cliff)*(1.-smoothstep(5.35,6.25,abs(trailOffset)));
       transformed.y -= drop*12.;
       track.y = drop;`)
-    shader.fragmentShader = 'varying vec3 track;\nuniform sampler2D riverBed, canopy;\nuniform float stream;\n' + shader.fragmentShader.replace(
+    shader.fragmentShader = `varying vec3 track;
+      varying float margin;
+      uniform vec3 mouth;
+      uniform sampler2D riverBed, canopy;
+      uniform float stream, kuan;\n` + shader.fragmentShader.replace(
       '#include <map_fragment>', `#include <map_fragment>
+      if (kuan > 0.) {
+        if (distance(track.xz, mouth.xy) < mouth.z + .09) discard;
+        float seam = 1.-smoothstep(.04,.22,abs(margin-.16+.07*sin(track.z*4.)));
+        totalEmissiveRadiance += vec3(1.6,.2,.01) * seam * (1.-smoothstep(5.1,5.55,abs(road.x)));
+        diffuseColor.rgb *= 1. - .88 * smoothstep(.0,.12,track.y);
+      }
       float bed = 1.0 - smoothstep(8.7, 12.4, abs(track.z + ${ford}.0) + sin(track.x*2.5)*.63);
       if (bed > 0.) diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(riverBed, track.xz * .19).rgb * vec3(1.3,1.49,1.75), bed);
       vec2 leafUV = fract(vec2(track.x + track.z*.32, track.z) / vec2(23.04, 18.));
@@ -250,7 +281,7 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
         if (-track.z < ${pool - 10}.) totalEmissiveRadiance += vec3(1.,.54,.09)*lip*(1.-smoothstep(3.5,4.1,bank));
         roughnessFactor = mix(roughnessFactor,.23,water);
       }`)
-    warnOnTrail(shader, 'vec3(trailOffset, -(modelMatrix * vec4(position, 1.)).z, 1. - drop)')
+    warnOnTrail(shader, 'vec3(sign(trailOffset)*width, -(modelMatrix * vec4(position, 1.)).z, 1. - drop)')
   }
   const rockMat = new T.MeshStandardMaterial({ map: rock, roughness: 0.91 })
   const wood = new T.MeshStandardMaterial({ map: bark, roughness: 0.9 })
@@ -265,6 +296,7 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
     [stone, rockMat], [fronds, fern], [trunk, wood], [plane, sheet(tuft)], [gravel, rockMat],
   ] as const
   const sections: T.Group[] = []
+  const pebblesOnRoad: T.InstancedMesh[] = []
   const refit: ((profile: Terrain) => void)[] = []
   const rand = random(192753)
   const dummy = new T.Object3D()
@@ -349,6 +381,7 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
     assets.forEach(([geometry, material], id) => {
       const matrices = batches[id]
       const instances = new T.InstancedMesh(geometry, material, matrices.length)
+      if (geometry === gravel) pebblesOnRoad.push(instances)
       matrices.forEach((matrix, i) => {
         instances.setMatrixAt(i, matrix)
         const shade = 0.57 + rand() * 0.6
@@ -377,12 +410,19 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
     })
     sections.push(group)
   }
-  function move(run: Run) {
+  function move(run: Run, falling = false) {
     const at = run.at
-    collapse.value = run.chasing ? at - run.lead : -100
-    pressure.value.set(at, run.nearCollapse ? 1 - run.lead / approachLead : 0, run.inDanger ? 1 : 0,
+    const chase = run.nearWell && (!run.finished || falling)
+    const w = run.kuan?.well
+    if (w) mouth.value.set(bend(w.s) + w.x, -w.s, w.radius)
+    else mouth.value.set(0, 0, 0)
+    kuan.value = w ? 1 : 0
+    collapse.value = !falling && run.kuan?.fate === 'khai' ? run.kuan.well.s - run.kuan.well.radius - .65
+      : ((!run.finished && run.chasing) || chase) ? at - run.trailLead : -100
+    pressure.value.set(at, chase || run.nearCollapse ? Math.max(0, 1 - run.trailLead / approachLead) : 0,
+      run.inDanger || (chase && run.trailLead < 2) ? 1 : 0,
       run.lead === 0 ? 1 - 0.5 * run.recoveryLeft / recoveryTime : 0)
-    crossing.value = run.lap ? 1 : 0
+    crossing.value = run.fork ? 1 : 0
     stream.value = run.terrain === 'steps' ? run.time : -1
     groundMat.roughness = 0.83 - wet(at) * 0.53
     sections.forEach((group, i) => {
@@ -390,6 +430,7 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean) {
       const shift = dz < -70 ? length : dz > length - 70 ? -length : 0
       group.position.z = -shift
       group.visible = dz + shift < (low ? 87 : 113) && dz + shift > -54
+      if (group.visible) pebblesOnRoad[i].visible = !w || Math.abs(i * 36 + 18 - w.s) > 40
       if (group.visible) refit[i](run.terrain)
     })
   }

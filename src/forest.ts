@@ -216,7 +216,7 @@ export function sacredGrove(scene: T.Scene, maps: Record<string, T.Texture>, kit
   const lanterns = lanternFlight(scene, maps.silk, kit.Brass, halo)
   const petals = fallenPetals(scene, maps.petals)
   return (run: Run, t: number, moon: number, tint: T.Color, pulse: number, reduced: boolean) => {
-    const nextMarker = run.newYear ? 0 : checkpointAt(run.lap + 1)
+    const nextMarker = run.endless ? checkpointAt(run.lap + 1) : 0
     for (const { mesh, s, x, y, arch } of objects) {
       const ahead = (s - run.at + length + 18) % length - 18
       mesh.position.z = -run.at - ahead
@@ -370,6 +370,9 @@ function fallenPetals(scene: T.Scene, map: T.Texture) {
   const fit = fitSurface(mesh.geometry)
   let previous: Run['terrain'] = 'ridge'
   return (run: Run) => {
+    mesh.visible = !run.kuan
+    adjacent.visible = false
+    if (!mesh.visible) return
     if (previous !== run.terrain) {
       fit(run.terrain)
       previous = run.terrain

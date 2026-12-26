@@ -1,12 +1,24 @@
 # Vana Rush
 
-For 66 million years, only his echo answered. This New Year's Eve, the last dinosaur has one wish: **someone to roar back.**
+**Tera dost kuen mein koodega, toh tu bhi koodega?**
 
-Vana Rush is a 3D browser game set in the lost forest of Shivalik. Choose **12 Grapes** for the New Year story or [**Endless**](https://abhas9.github.io/vana-rush/#endless) for downhill runs through the Diwali forest. Both play locally with WebGL 2.
+Vana Rush is a 3D browser game set in the lost forest of Shivalik. [**Aage Kuan, Peeche Khai**](https://abhas9.github.io/vana-rush/#kuan) is the main endless run. [**12 Grapes**](https://abhas9.github.io/vana-rush/#grapes) is a separate New Year story. Both play locally with WebGL 2.
 
-[Play Vana Rush](https://abhas9.github.io/vana-rush/) · [Watch the 18-second One More Roar teaser](media/one-more-roar.mp4) · [Watch the Endless demo](media/vana-rush.mp4)
+[Play Vana Rush](https://abhas9.github.io/vana-rush/) · [Watch the 8-second Kuan dare](media/aage-kuan.mp4) · [Watch the 18-second One More Roar teaser](media/one-more-roar.mp4) · [Watch the Endless demo](media/vana-rush.mp4)
+
+## Aage Kuan, Peeche Khai
+
+The game opens on **Kuan · Endless**. Both `#kuan` and the old `#endless` link lead here. Follow the mangoes or jump over the openings. Cracks are a warning; missing ground is a fall. The stone rim is safe. Hit the timber wagon before the third well squarely and steer back to the middle to cross on its logs.
+
+The **348 m bell** refills your sprint energy and gives you a temporary crown. Keep running: more wells replace walls on the ridges, the bridge before Timber Chute and the end of the market. Your distance, growth, Guard and Forest Trials carry on through the bell.
+
+Fall into a well and tap **Dost ko bulao** to send a friend straight to that well. They can pull you out, fall in with you or lose the trail. **Bhej wapas** sends their ending back as a playable reply. A fall into the khai or a successful rescue sends a same-well dare instead. Friend links are short, single-well attempts. Select **Kuan · Endless** to return to the main run.
+
+Sharing opens the device share sheet or copies the invitation and link. **Save card** downloads the picture separately. These are asynchronous challenges, not live multiplayer. The URL fragment carries the course version, well number, outcome and hide number, plus the same result fields for a reply. No account, contacts or server required. Neither friend challenges nor 12 Grapes change Endless records, trials, checkpoints or first-run protection.
 
 ## One More Roar · New Year 2027
+
+For 66 million years, only his echo answered. This New Year's Eve, the last dinosaur has one wish: **someone to roar back.**
 
 The story takes its cue from [Spain's twelve lucky grapes](https://www.spain.info/en/calendar/new-years-eve/): one grape per midnight chime, one for each month of the coming year. In Shivalik, the bells follow your progress rather than a real-world clock. The challenge is playable year-round.
 
@@ -50,7 +62,7 @@ Follow the gold chevrons down the first ridge. The ramp launches you automatical
 - Land early to shatter clay pots. The river parts for every runner, but hit the axle to reverse the waterfall and send the wheel through two bamboo screens for a **wheel combo**, a bonus mango and sprint energy.
 - Skip the stomp to follow the high fruit arc and carry speed out of the landing. A chalk footprint marks your previous landing on the next attempt.
 - Grow from Young to Hunter at 3 fruit and **Apex (2.5x)** at 9. In Endless the meter then counts down to **Titan (3.2x)** at 60 seconds. Pausing stops the clock. Titan lasts until the run ends.
-- Larger stomps reach more breakables. As Apex, sprint through the center of the first gate past the ford to splinter the next bamboo screen.
+- Larger stomps reach more breakables.
 
 ## Endless terrain
 
@@ -62,13 +74,13 @@ After the opening ford, successive laps take you over rolling hills and through 
 
 ## Staying ahead in Endless
 
-**You never need to sprint to survive.** Dodge red crosses, jump over full-width spikes and duck under downward chevrons. Release Duck once you're through. At 15 seconds the trail starts collapsing behind you. Running normally builds your lead automatically. Clearing obstacles, smashing gates and taking shortcuts push the collapse back faster.
+**You never need to sprint to survive.** Dodge red crosses, jump over full-width spikes and duck under downward chevrons. Release Duck once you're through. The edges crumble near wells from the start. At 15 seconds the collapse begins chasing you too. Running normally builds your lead automatically. Clearing obstacles, smashing gates and taking shortcuts push the collapse back faster.
 
 Spending a shield or staying crouched too long lets the collapse catch up. Glowing cracks spread inward from the edges and turn red as the gap shrinks. Run over them and keep dodging. If they burn white-hot, release Duck within two seconds. The countdown pauses during an automatic ramp jump and resets once you rebuild a 5 m lead. Guard cannot stop a collapse.
 
 Sprint in bursts for extra speed: holding sprint continuously tapers the boost. Release to recover and re-arm after running out. Sprint past three pairs of tall **mashaals** (torches) to trigger **Lantern Rush** immediately. It refills energy and accelerates on clear stretches, but you still need to steer, jump and duck.
 
-Smash the first gold gate on each fresh run for **Guard**. On your first run only, the first turn is protected even if you miss the gate. Guard absorbs one hit and covers the next second so a linked obstacle can't immediately end your run. Shields never stack.
+Smash the first gold gate just past the first well for **Guard**. On your first run only, you get Guard there even if you miss the gate. Guard absorbs one obstacle hit and covers the next second so a linked obstacle can't immediately end your run. Shields never stack and cannot save you from a well or the crumbling edge.
 
 In the first minute, break something 20 seconds after a save to rebuild Guard. In the second minute the cooldown increases toward 24 seconds. Watch for the jade shield over a breakable. Missing it leaves the next smash eligible. After two minutes, keep any shield you have and collect replacements at blessing choices. Continuing a checkpoint doesn't restart the clock.
 

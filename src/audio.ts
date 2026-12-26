@@ -114,10 +114,27 @@ export class Sound {
     }
   }
 
+  bucket() {
+    for (const f of [378, 625, 981, 1670]) this.hit(f, f * .93, .18, .52)
+    this.hit(1400, 181, .45, .13, true)
+    this.hit(690, 655, .12, .4, false, .19)
+  }
+
+  rope() {
+    for (let i = 0; i < 7; i++) this.hit(232 + i * 34, 196 + i * 27, .12, .105, false, .052 * i)
+  }
+
   cue(run: Run, { cue, power, item, bell = 0 }: Event) {
     const water = run.inPool ? 1 : wet(run.at)
     const heavy = run.size
-    if (cue === 'wish' || cue === 'miss') {
+    if (cue === 'milestone') {
+      this.checkpoint()
+    } else if (cue === 'pass' || cue === 'span') {
+      const root = cue === 'span' ? 294 : 392
+      for (const [i, ratio] of [1, 1.5, 2].entries()) this.hit(root * ratio, root * ratio, .16, .52, false, .075 * i)
+    } else if (cue === 'graze') {
+      this.hit(180, 48, .5, .4, true)
+    } else if (cue === 'wish' || cue === 'miss') {
       const pitch = [294, 330, 370, 440, 494, 587, 659, 740, 880, 988, 1175, 1318][item!.month!]
       if (cue === 'miss') this.hit(220, 147, 0.2, 0.56)
       else {

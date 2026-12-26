@@ -9,6 +9,7 @@ import { createEffects } from './impact'
 import { axle, bend, ford, ground, heading, lampX, lip, powers, riverLamps, surface, wet, type Event, Run } from './run'
 import { sacredGrove } from './forest'
 import { horizon, prepareKit } from './materials'
+import { createWells } from './wells'
 
 const { lerp, damp, smoothstep, clamp } = T.MathUtils
 
@@ -279,6 +280,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   hatchling.root.getObjectByName('skull')!.scale.multiplyScalar(1.22)
   const clearing = new Run(0), little = new Run(0)
   clearing.things = clearing.next = []
+  clearing.kuan = undefined
   clearing.crowned = true
   clearing.newYear = true
   clearing.rushStart = 0
@@ -294,6 +296,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   await yieldFrame()
   const forest = sacredGrove(scene, maps, kit, glow)
   const props = createEncounters(trail, glow, kit, maps)
+  const wells = createWells(scene, kit, maps, rex, hatchling)
   const effects = createEffects(scene, glow, kit.Wood)
   const shadow = new T.Mesh(new T.PlaneGeometry(2.6, 4.5), new T.MeshBasicMaterial({
     map: glow, color: 0x351501, depthWrite: false, transparent: true,
@@ -346,6 +349,8 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
         pulse = boost = bite = 1
         break
       case 'sprint': case 'torch': tremor = 0.055; break
+      case 'graze': tremor = .13; landing = 1; break
+      case 'span': case 'pass': case 'milestone':
       case 'lantern': case 'finish': case 'minute': case 'cascade': case 'shortcut':
         blessing.set(0xffb23c)
         pulse = 1
@@ -431,6 +436,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     const growth = framing - 1
     const distance = 6.99 + growth * 1.94 + narrow * 3.38 + valley * 1.85 + portrait * 0.8 + overlook * 1.45
     const height = 3.15 + growth * 2.21 + narrow * 1.56 + valley * (3.15 + growth) + portrait * 1.8 + overlook * 3.35
+      + (run.kuan ? 2.05 * (1 - smoothstep(Math.abs(run.kuan.well.s - s), 24, 46)) : 0)
     const shoulder = centered ? 0 : 2.56 - narrow * 1.57 + growth * (1.1 - narrow * 0.61)
     const angle = lerp(1.29 - narrow * 0.79 + 0.034 * Math.sin(clock * 0.72), Math.atan2(shoulder, distance), mix)
     const arm = lerp(6.52 + 1.95 * narrow, Math.hypot(shoulder, distance), mix)
@@ -465,12 +471,15 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     sun.target.position.set(x, y, -s - 10)
     sun.position.set(x + 22, y + 38, -s - 26)
     sun.intensity = 3.86 - shade - moon * 0.24 - dusk * 1.65
+    rim.position.z = run.kuan ? 6 : -5
+    rim.intensity = run.kuan ? 2.15 : 1.15
     sun.color.setHex(0xffeed1).lerp(night, dusk)
     ambient.color.setRGB(0.81 - moon * 0.14 - dusk * 0.42, 0.95 - dusk * 0.62, 1 - dusk * 0.24)
     fog.color.setRGB(0.42 - moon * 0.09 - dusk * 0.26, 0.38 + moon * 0.08 - dusk * 0.38, 0.31 + moon * 0.16 - dusk * 0.22)
     const falling = run.hit?.kind === 'fork' || run.hit?.kind === 'gap' || run.hit?.kind === 'collapse'
     const retreat = falling ? 0 : crash * run.size * (reduced.matches ? 0.09 : 0.5)
     const drop = falling && !reduced.matches ? crash * crash * 7 : 0
+    rex.root.visible = true
     rex.root.position.set(x + Math.sin(yaw) * retreat, y + run.y - drop, -s + Math.cos(yaw) * retreat)
     rex.root.rotation.set(0, Math.PI / 2 + yaw - run.vx * 0.024, run.launched ? (run.diving ? -0.16 : 0.04) : tilt, 'YXZ')
     rex.pose(run, clock, idle || reunion, bite, landing, crash, boost, smoothstep(ending, 2.76, 3.9))
@@ -495,8 +504,13 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
       littleShadow.rotation.copy(shadow.rotation)
       littleShadow.scale.setScalar(little.size)
     }
-    trail.move(run)
+    const tumble = !reduced.matches && run.kuan?.falling(ending)
+    trail.move(run, tumble)
     props.update(run, clock, idle)
+    const tableau = !!run.kuan && (idle || (run.finished && !tumble))
+    shadow.visible = !tableau
+    props.models.visible = !tableau
+    wells(run, camera, clock, ending, reduced.matches, idle, shadow)
     effects.update(sceneDt, run, reduced.matches)
     tremor *= Math.exp(-dt * 13)
     bite = Math.max(0, bite - dt * 5.4)
