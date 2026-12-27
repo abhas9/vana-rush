@@ -31,21 +31,27 @@ export class MobileControls {
       if (saved === 'buttons' || saved === 'touch') this.scheme = saved
       const tilt = localStorage.getItem('vana.sensitivity')
       if (tilt === 'Gentle' || tilt === 'Quick') this.sensitivity = tilt
-      this.learned = new Set(localStorage.getItem(lessons)?.split(','))
+      const savedLessons = localStorage.getItem(lessons)
+      if (savedLessons) this.learned = new Set(savedLessons.split(','))
     } catch { /* Keep controls and lessons in memory. */ }
   }
 
   get gestures() { return this.scheme !== 'buttons' }
   get steering() { return this.scheme === 'tilt' ? 'Tilt' : 'Drag' }
+  get needsTutorial() { return !this.learned.has('tutorial') }
 
   setSensitivity(value: string) {
     this.sensitivity = value
     try { localStorage.setItem('vana.sensitivity', value) } catch { /* Session only. */ }
   }
 
-  replay() {
-    this.learned.clear()
-    try { localStorage.removeItem(lessons) } catch { /* Session only. */ }
+  finishTutorial() {
+    this.learn('tutorial', `${this.scheme}-start`, 'jump', 'duck', 'stomp')
+  }
+
+  resetHints() {
+    for (const key of this.learned) if (key !== 'tutorial') this.learned.delete(key)
+    this.saveLessons()
   }
 
   releaseDrag() {
@@ -133,9 +139,13 @@ export class MobileControls {
     this.fingers.delete(id)
   }
 
-  private learn(key: string) {
-    if (this.learned.has(key)) return
-    this.learned.add(key)
+  private learn(...keys: string[]) {
+    if (keys.every(key => this.learned.has(key))) return
+    for (const key of keys) this.learned.add(key)
+    this.saveLessons()
+  }
+
+  private saveLessons() {
     try { localStorage.setItem(lessons, [...this.learned].join(',')) } catch { /* Session only. */ }
   }
 

@@ -1,15 +1,15 @@
 import * as T from 'three'
 import { looks, type Row } from './biome'
-import { shoulder } from './ground'
-import { bend, ford, ground, heading, length, type Run } from './run'
-import { chapterAt, chapters, type Biome } from './safar'
+import { openSpan, shoulder } from './ground'
+import { bend, bridge, ford, ground, heading, length, type Run } from './run'
+import { chapters, type Biome } from './safar'
 
 // Bays that are modelled lengthwise along x. Everything else has its nose or front on +z.
 const lengthwise = new Set(['metro', 'track', 'kerb'])
 const capacity = 84
 
-export function placeAt(run: Run, distance: number): Biome {
-  return run.safar ? chapters[chapterAt(distance)].id : 'shivalik'
+export function placeAt(run: Run): Biome {
+  return run.safar ? chapters[run.chapter].id : 'shivalik'
 }
 
 function dice(a: number, b: number, c: number) {
@@ -91,6 +91,19 @@ export function createStreet(root: T.Group, maps: Record<string, T.Texture>, low
     return group
   }
 
+  // Fit just the solid shell to a unit box, without the hanging ivy. Keep the shared GLB buffers intact.
+  function shell(name: string, surface = 'Props') {
+    const piece = parts.get(name)!.find(part => part.name === surface)!
+    const mesh = new T.Mesh(piece.geometry, materials[surface])
+    const bounds = new T.Box3().setFromBufferAttribute(piece.geometry.getAttribute('position') as T.BufferAttribute)
+      .applyMatrix4(piece.matrix)
+    const size = bounds.getSize(new T.Vector3()), center = bounds.getCenter(new T.Vector3())
+    mesh.matrixAutoUpdate = false
+    mesh.matrix.makeScale(1 / size.x, 1 / size.y, 1 / size.z)
+      .multiply(new T.Matrix4().makeTranslation(-center.x, -center.y, -center.z)).multiply(piece.matrix)
+    return mesh
+  }
+
   const group = new T.Group()
   const batches = new Map<string, { meshes: T.InstancedMesh[]; offsets: T.Matrix4[]; count: number }>()
   for (const look of Object.values(looks)) for (const row of look.rows) for (const name of row.models) {
@@ -111,6 +124,41 @@ export function createStreet(root: T.Group, maps: Record<string, T.Texture>, low
   const dummy = new T.Object3D(), matrix = new T.Matrix4()
   let previous = ''
 
+  const coach = shell('coach')
+  const trains = new T.InstancedMesh(coach.geometry, coach.material, 16)
+  trains.frustumCulled = false
+  trains.receiveShadow = true
+  trains.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  group.add(trains)
+
+  function sidings(run: Run, reduced: boolean) {
+    trains.visible = placeAt(run) === 'chambal'
+    if (!trains.visible) return
+    let n = 0
+    for (const side of [-1, 1]) {
+      const x = side < 0 ? -10.2 : 9.4
+      const motion = reduced ? 0 : run.time * (side < 0 ? -15 : 9)
+      // Two opposing trains, with open stretches between them. Follow the track chord,
+      // not a tangent that swings the far end of a coach out into the running lane.
+      const start = Math.floor((run.distance - motion - 10) / 14)
+      const height = (at: number) => {
+        const s = (at % length + length) % length
+        return shoulder(s, x, 'chambal') + run.lift(s, side * 6, Math.floor(at / length) !== run.lap)
+      }
+      for (let i = start; i < start + 8; i++) {
+        const distance = i * 14 + motion
+        if ((i + 4 * side + 100) % 11 >= (side < 0 ? 6 : 4) || distance < run.distance - 18) continue
+        const a = distance - 6.9, b = distance + 6.9, y0 = height(a), y1 = height(b)
+        matrix.set(3.1, 0, bend(a) - bend(b), (bend(a) + bend(b)) / 2 + x,
+          0, 3.85, y0 - y1, (y0 + y1) / 2 + 2.15,
+          0, 0, 13.8, run.lap * length - distance, 0, 0, 0, 1)
+        trains.setMatrixAt(n++, matrix.multiply(coach.matrix))
+      }
+    }
+    trains.count = n
+    trains.instanceMatrix.needsUpdate = true
+  }
+
   function put(run: Run, row: Row, index: number, slot: number, distance: number, side: number) {
     const lap = Math.floor(distance / length), s = distance - lap * length
     const roll = (n: number) => dice(slot * 2 + (side > 0 ? 1 : 0), index * 31 + lap * (row.at ? 1 : 0), n)
@@ -118,7 +166,10 @@ export function createStreet(root: T.Group, maps: Record<string, T.Texture>, low
     const name = row.models[Math.floor(roll(2) * row.models.length)]
     // The ford is a flooded crossing: buildings stand in the water, but the banks stay clear.
     if (Math.abs(s - ford) < 13 && row.x[0] < 10.5 && row.x[0] > 8 && !row.over) return
-    const place = placeAt(run, distance)
+    const place = placeAt(run)
+    if (name === 'coach' && side < 0) return
+    if (openSpan(run) && row.x[0] < 13 && s > bridge.entry - 4 && s < bridge.exit + 4) return
+    if (run.segment?.feature === 'tunnel' && s > 198 && s < 242 && row.x[0] < 8) return
     const x = side * T.MathUtils.lerp(row.x[0], row.x[1], roll(3))
     const batch = batches.get(row.over ? `${name}/over` : name)!
     if (batch.count >= capacity) return
@@ -138,17 +189,18 @@ export function createStreet(root: T.Group, maps: Record<string, T.Texture>, low
     batch.count++
   }
 
-  function update(run: Run) {
-    const key = `${Math.floor(run.distance / 5)}/${run.terrain}/${run.safar}`
+  function update(run: Run, reduced: boolean) {
+    sidings(run, reduced)
+    const place = placeAt(run)
+    const key = `${Math.floor(run.distance / 5)}/${run.terrain}/${place}/${run.segment?.feature}`
     if (key === previous) return
     previous = key
     for (const batch of batches.values()) batch.count = 0
     const from = run.distance - 16, to = run.distance + 90
-    const places = new Set([placeAt(run, from), placeAt(run, to)])
-    for (const place of places) looks[place].rows.forEach((row, index) => {
+    looks[place].rows.forEach((row, index) => {
       for (const side of row.side ? [row.side] : [-1, 1]) {
         const visit = (slot: number, distance: number) => {
-          if (distance >= from && distance <= to && placeAt(run, distance) === place) put(run, row, index, slot, distance, side)
+          if (distance >= from && distance <= to) put(run, row, index, slot, distance, side)
         }
         if (row.at) for (let lap = Math.max(0, Math.floor(from / length)); lap <= Math.floor(to / length); lap++) {
           for (const [i, s] of row.at.entries()) visit(lap * 100 + i, lap * length + s)
@@ -164,7 +216,7 @@ export function createStreet(root: T.Group, maps: Record<string, T.Texture>, low
       if (batch.count) mesh.instanceMatrix.needsUpdate = true
     }
   }
-  return { group, update, model, materials }
+  return { group, update, model, shell, materials }
 }
 
 export type Street = ReturnType<typeof createStreet>

@@ -1,7 +1,61 @@
 import * as T from 'three'
 import { approachLead, bend, ford, powers, surface, wet, type Event, type Run } from './run'
 import type { Atmosphere } from './atmosphere'
-import { random } from './ground'
+import { poolHeight, random } from './ground'
+
+const powerColours = { Thunder: 0xffe064, Monsoon: 0x53f2ff, Earthquake: 0xff9037, Pralay: 0xff76c7 }
+
+// Four narrow, tapered ribbons. They sit outside the runner's silhouette, never across a hazard.
+function powerTrails(scene: T.Scene) {
+  const steps = 16, count = 4 * (steps + 1) * 2
+  const geometry = new T.BufferGeometry()
+  const p = new T.BufferAttribute(new Float32Array(count * 3), 3).setUsage(T.DynamicDrawUsage)
+  const c = new T.BufferAttribute(new Float32Array(count * 3), 3).setUsage(T.DynamicDrawUsage)
+  const faces = []
+  for (let i = 0; i < count; i += 2) {
+    if (i / 2 % (steps + 1) !== steps) faces.push(i, i + 1, i + 2, i + 1, i + 3, i + 2)
+  }
+  geometry.setAttribute('position', p)
+  geometry.setAttribute('color', c)
+  geometry.setIndex(faces)
+  const mesh = new T.Mesh(geometry, new T.MeshBasicMaterial({
+    transparent: true, blending: T.AdditiveBlending, vertexColors: true, depthWrite: false, fog: false,
+    side: T.DoubleSide, forceSinglePass: true,
+  }))
+  mesh.frustumCulled = false
+  scene.add(mesh)
+  const ink = new T.Color()
+  return (run: Run, reduced: boolean) => {
+    const name = run.powerName
+    mesh.visible = !reduced && !run.hit && !run.finished && !!(name || run.perfect)
+    if (!mesh.visible) return
+    const quake = name === 'Earthquake', rain = name === 'Monsoon', storm = name === 'Pralay'
+    const span = quake ? 2.25 : storm ? 4.2 : 3.5
+    mesh.position.set(bend(run.at) + run.x, run.ground(run.at, run.x) + run.y, -run.at)
+    mesh.scale.setScalar(run.size)
+    mesh.rotation.y = -Math.atan((bend(run.at + 1) - bend(run.at - 1)) * .5)
+    mesh.material.opacity = (quake ? .32 : .68) * (storm ? Math.min(1, run.powerTime * 3) : name ? 1 : Math.min(1, run.perfect * 3))
+    let n = 0
+    for (let j = 0; j < 4; j++) {
+      const side = j % 2 ? 1 : -1
+      ink.setHex(storm && j > 1 ? 0x72efff : name ? powerColours[name] : 0xffdf5e)
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps, phase = run.time * 8 - u * 7 + j * 2
+        const wave = name === 'Thunder' ? Math.sin(i * 71 + Math.floor(run.time * 14)) * .15 : Math.sin(phase) * .16
+        const taper = Math.sin(u * Math.PI)
+        const x = side * (.55 + .84 * u + .22 * j + (rain ? .44 : .16) * Math.cos(phase))
+        const y = quake ? .22 + .48 * wave : .42 + wave + .23 * j + (rain ? .32 : .13) * Math.sin(phase)
+        const z = (u - .33) * span
+        const w = (storm || rain ? .12 : .075) * taper
+        p.setXYZ(n, x, y - w, z)
+        p.setXYZ(n + 1, x + side * .08 * taper, y + w, z)
+        c.setXYZ(n++, ink.r * taper, ink.g * taper, ink.b * taper)
+        c.setXYZ(n++, ink.r * .16, ink.g * .16, ink.b * .16)
+      }
+    }
+    p.needsUpdate = c.needsUpdate = true
+  }
+}
 
 function splinter() {
   const geo = new T.BoxGeometry(1, 1, 1, 1, 5, 1)
@@ -20,6 +74,7 @@ function splinter() {
 }
 
 export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Material, air: Atmosphere, powder: T.Texture) {
+  const trails = powerTrails(scene)
   const dummy = new T.Object3D()
   const tint = new T.Color()
   const fibers = timber.clone()
@@ -90,6 +145,7 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
   const planks = pool(splinter(), fibers, 31)
   const petals = pool(new T.SphereGeometry(1, 6, 4), new T.MeshLambertMaterial({ emissive: 0x471505 }), 90)
   const harvest = pool(new T.SphereGeometry(1, 9, 6), new T.MeshStandardMaterial({ emissive: 0x722000 }), 34, true)
+  const metal = pool(new T.BoxGeometry(), new T.MeshLambertMaterial(), 38, true)
   const clouds = pool(new T.PlaneGeometry(), mist, 52)
   const colours = pool(new T.PlaneGeometry(), pigment, 14)
   const wave = new T.Mesh(new T.RingGeometry(0.87, 1, 56), new T.MeshBasicMaterial({
@@ -117,6 +173,20 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
   const rand = Math.random
   let density = 1
   function emit(run: Run, { cue, item, power, side = 1 }: Event) {
+    if (cue === 'route' || cue === 'perfect' || cue === 'power' || cue === 'chain') {
+      const line = cue === 'route' || cue === 'chain'
+      const colour = cue === 'power' ? powerColours.Pralay : cue === 'chain' ? 0xff782d : 0xffda44
+      const x = item?.x ?? run.x, s = item?.s ?? run.at
+      for (let i = 0; i < (air.motion ? 40 : 8) * density; i++) {
+        const a = i * 2.4, v = 4 + rand() * 8
+        const dx = line ? (rand() - .5) * 1.9 : Math.cos(a)
+        const dz = line ? rand() * -8 : Math.sin(a)
+        bits.spawn(bend(s - dz) + x + dx, run.ground(s - dz, x) + .25, -s + dz, dx * v,
+          2 + rand() * (cue === 'power' ? 13 : 6), line ? -22 : dz * v - 8, .088, .14, .2, .65,
+          i % 3 ? colour : cue === 'power' ? 0x80faff : 0xfff7bd)
+      }
+      return
+    }
     if (run.endless && !air.quiet && !run.nearCollapse) {
       const market = cue === 'break' && run.terrain === 'market' && run.kuan?.passed === 'bridge'
         && item?.kind === 'pots' && item.s >= 303
@@ -180,6 +250,18 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
       return
     }
     if (cue === 'break' && item) {
+      if (item.vehicle || item.train) {
+        const x = bend(item.s) + item.x, y = run.ground(item.s, item.x)
+        for (let i = 0; i < 23 * density; i++) {
+          const dx = (rand() * 2 - 1) * item.half, v = dx * 6 + side * 2
+          const h = y + .42 + rand() * (item.train ? 2.6 : 1.2)
+          metal.spawn(x + dx, h, -item.s, v, 2 + rand() * 8, -4 - rand() * 11, .31 + .62 * rand(),
+            .077, .26 + .24 * rand(), .72, [0x28757b, 0xffab2e, 0xaab9be, 0x302e39][i % 4])
+          bits.spawn(x + dx, h, -item.s, v * 1.5, 2 + rand() * 11, -10, .07, .26, .14, .47, 0xb5f6ff)
+          if (i < 6) clouds.spawn(x + dx, h, -item.s, v * .5, 3, -6, 2.55, 2.78, 1, .58, 0xd1c9b7)
+        }
+        return
+      }
       const clay = item.kind === 'pots' || item.kind === 'jars'
       const fruit = item.kind === 'stall' || item.kind === 'cart' || item.kind === 'barrow'
       const cart = fruit || item.kind === 'wagon'
@@ -209,15 +291,17 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
       return
     }
     if (cue === 'stomp' || cue === 'shatter') {
-      const x = bend(run.at) + run.x, y = run.ground(run.at, run.x)
-      wave.material.color.setHex(run.inPool ? 0x93fff6 : 0xffc955)
+      const tidal = run.safar && run.inPool
+      const x = bend(run.at) + run.x, y = tidal ? poolHeight(run) : run.ground(run.at, run.x)
+      const name = run.powerName
+      wave.material.color.setHex(run.inPool ? 0x93fff6 : name ? powerColours[name] : 0xffc955)
       wave.position.set(x, y + 0.17, -run.at)
       wave.rotation.x = -Math.PI / 2 + Math.atan((run.ground(run.at + 2, run.x) - run.ground(run.at - 2, run.x)) / 4)
       life = 1
       for (let i = 0; i < 48 * density; i++) {
         const a = i * 2.4, xSpeed = Math.cos(a) * run.reach, zSpeed = Math.sin(a) * run.reach
-        bits.spawn(x, y + 0.09, -run.at, xSpeed * 4, 1 + rand() * 5, zSpeed * 4,
-          0.07, 0.12, 0.06, 0.3 + rand() * 0.31, i % 3 ? 0xffbc26 : 0xfffaaf)
+        bits.spawn(x, y + 0.09, -run.at, xSpeed * 4, 1 + rand() * (tidal ? 11 : 5), zSpeed * 4,
+          0.07, tidal ? .36 : .12, 0.06, 0.3 + rand() * 0.31, tidal ? 0xa3f4ff : i % 3 ? 0xffbc26 : 0xfffaaf)
         if (i % 2) clouds.spawn(x, y + 0.17, -run.at, xSpeed * 2.8, 1.7, zSpeed * 2.8,
           2.9, 1.27, 1, 0.48, wet(run.at) || run.inPool ? 0xbcefff : 0xf5c385)
       }
@@ -250,11 +334,13 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
       }
     }
     const magic = celebration || cue === 'torch' || cue === 'sprint' || cue === 'moon' || cue === 'crown' || cue === 'blessing' || cue === 'blocked' || cue === 'shield'
+    const name = run.powerName
     const color = power ? tint.set(powers[power].color).getHex() : cue === 'blocked' ? 0x86ffac
+      : name && step ? powerColours[name]
       : cue === 'moon' || run.monsoon ? 0x76edff : cue === 'crown' || run.sprinting ? 0xffc548
       : bite ? (item?.kind === 'guava' ? 0xff4b28 : 0xffc21c)
       : leaf ? 0x8cbc27 : gate ? 0xffab4d : water ? 0xc6f9ff : 0xc3854c
-    const count = step ? (water || run.sprinting ? 18 : 8) : bite ? 12 : gate ? 68 : magic ? 59 : 36
+    const count = step ? (water || run.sprinting ? 18 : 8) : bite ? 12 : gate ? 68 + (run.combo - 1) * 7 : magic ? 59 : 36
     for (let i = 0; i < count * density; i++) {
       const r = (leaf ? 0.088 : 0.021) + rand() * 0.041
       const side = rand() - 0.5
@@ -275,6 +361,7 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
     emit,
     setBudget(low: boolean) { density = low ? 0.52 : 1 },
     update(dt: number, run: Run, reduced: boolean) {
+      trails(run, reduced)
       if (dt > 0 && (run.nearCollapse || run.nearWell) && !run.hit && !run.finished) {
         const s = run.at - run.trailLead
         for (let i = 0; i < dt * density * (reduced ? 40 : 138); i++) {
@@ -329,7 +416,7 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
       }
       colours.move(dt)
       glitter.move(dt)
-      bits.move(dt); planks.move(dt); clouds.move(dt); petals.move(dt); harvest.move(dt, run)
+      bits.move(dt); planks.move(dt); clouds.move(dt); petals.move(dt); harvest.move(dt, run); metal.move(dt, run)
       ward.visible = run.guarded > 0 || (!run.newYear && (!!run.ranks.guard || run.rampage))
       if (ward.visible) {
         ward.position.set(bend(run.at) + run.x, run.ground(run.at, run.x) + run.y + 1.08 * run.size, -run.at)
@@ -337,6 +424,6 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
         ward.material.uniforms.strength.value = run.guarded ? run.guarded * (run.newYear ? 1.48 : .84) : run.rampage ? 0.38 : 0.14
       }
     },
-    clear() { life = 0; bits.reset(); planks.reset(); clouds.reset(); colours.reset(); glitter.reset(); petals.reset(); harvest.reset() },
+    clear() { life = 0; bits.reset(); planks.reset(); clouds.reset(); colours.reset(); glitter.reset(); petals.reset(); harvest.reset(); metal.reset() },
   }
 }

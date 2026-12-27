@@ -25,9 +25,11 @@ Follow the signal south through six chapters:
 
 **The portals have broken space and time.** The sky is cracked glass, and some of the panes look onto the Cretaceous. Autos, boats and slabs of road fall out of it or hang in the air. Run through a ring of split light and the horizon slips 66 million years for a moment. It is all scenery: everything lands beside the road, and nothing that falls can hit you.
 
-The road rolls, dips and banks between ravines, mustard hills and marble cliffs. Obstacles never slide in Safar, and a wall never stands right behind a jump or a duck.
+The road rolls, dips and banks between ravines, mustard hills and marble cliffs. Cross Dilli’s flyovers and rooftops, leap between trucks on the highway, outrun rising water in the stepwell and switch tracks as empty trains roll across the sidings. The red X marks the blocked side; the carriage settles before you reach it.
 
-It takes about three minutes if you never fall. The game saves each chapter when you reach it, and you can replay any chapter you have opened. Every chapter hides one **radio tape**; read them under **Tapes & more**. Finish the journey to unlock the **Samay Rex** hide.
+Each chapter has **five handcrafted levels** of about 60–90 seconds each. Titan arrives at 30 seconds in Safar. Clear a level to open the next one, or retry it immediately. The three stars are independent: finish, beat or match the target time, and finish with the skill objective met. You can earn them on different attempts. The shorter routes keep your unlocked levels, stars, tapes and hides, with separate local best times and scores.
+
+The third level of each chapter hides a **radio tape**; read them under **Tapes & more**. Earn **Palash Rex** at 12 stars, **Neel Rex** at 45 and **Surya Rex** at all 90. Finishing the story still unlocks **Samay Rex**, even without every star.
 
 Safar uses the same controls and powers as Endless. It never touches your Endless records, checkpoints, Trials or stamps.
 
@@ -84,15 +86,19 @@ Use **F** for fullscreen where supported. Both portrait and landscape are suppor
 
 ### Phone controls
 
+The first time you start **Safar 1–1** on a phone, a short practice stretch teaches steering, jumping, ducking, Stomping and Rush. It slows down and waits for each move. You can't die, and practice doesn't count towards your time, score or rewards. Finish or tap **Skip** to start the level. The browser remembers either choice.
+
 With **Tilt**, hold the phone comfortably when starting. Small movements near center are ignored. Lean farther to steer faster, then level the phone to stop steering. Rotating the screen pauses tilt play; tap **Recenter & resume** to set a new neutral position.
 
 Tilt needs a compatible browser and a secure context such as HTTPS on GitHub Pages. Allow motion access when prompted. If motion access is blocked or the browser doesn't provide readings, the game switches to **Touch**. Drag anywhere on the playfield to steer. Use the same up/down swipes in both modes. Hold **Rush** for optional speed.
 
-Choose **Buttons** on the menu or while paused for the original left-thumb steering, Jump, Duck/Stomp and Rush controls. Short illustrations teach steering, the first wall, the cart, ducking, jumping and the bridge during play. Your control preference and learned gestures stay in this browser.
+Choose **Buttons** on the menu or while paused for left-thumb steering, Jump, Duck/Stomp and Rush controls. Illustrations still explain new situations like the first wall and bridge during play.
 
-Pause and open **Guide** to review powers, replay lessons or adjust tilt sensitivity. **Gentle** needs more lean for a turn and **Quick** needs less. Resume to recenter.
+Open **Guide** to replay the tutorial, reset in-run hints or adjust tilt sensitivity. Replaying exits the current run and leads into Level 1–1. **Gentle** needs more lean for a turn and **Quick** needs less. Resume to recenter.
 
 ## Valley Stomp
+
+In Safar and Endless, land on your feet on a marked downslope for a speed boost. Or Stomp a cart axle before a split to repair its gold shortcut. Without the repair, jump the gap or take the safe jade side. Hit a loaded stall or barrow to topple the goods behind it. String together clean dodges, landings, smashes and crossings within four seconds to multiply your score up to **5×**. A save or a rim graze breaks the combo.
 
 Follow the gold chevrons down the first ridge. The ramp launches you automatically; the outside lanes stay on the ground. Steer in the air to line up with the cart. The action briefly slows on your first descent when the landing marker turns gold. **Swipe down, press Down or tap Stomp** to dive. Holding Duck before takeoff will not trigger a stomp.
 
@@ -127,7 +133,16 @@ Smash the first gold gate just past the first well for **Guard**. On your first 
 
 In the first minute, break something 20 seconds after a save to rebuild Guard. In the second minute the cooldown increases toward 24 seconds. Watch for the jade shield over a breakable. Missing it leaves the next smash eligible. After two minutes, keep any shield you have and collect replacements at blessing choices. Continuing a checkpoint doesn't restart the clock.
 
-Gold gates also refill sprint energy. Consecutive gates build a chain; missing one or spending a shield resets it. Steer left or right at altars for Lotus (pull fruit), Wind (longer sprints) or Guard. Wind and Lotus together unlock Monsoon while sprinting.
+Gold gates also refill sprint energy. Consecutive gates build a chain; missing one or spending a shield resets it. Steer left or right at altars for Lotus (pull fruit), Wind (longer sprints) or Guard. In Safar and Endless they combine automatically:
+
+| Combination | Effect |
+| --- | --- |
+| Lotus + Wind · **Monsoon** | Faster Rush with a stronger fruit pull. |
+| Wind + Guard · **Thunder** | While sprinting, an ordinary collision costs 30% energy instead of Guard. |
+| Lotus + Guard · **Earthquake** | A wider Stomp breaks more objects. |
+| All three · **Pralay** | Six seconds of rampage. After a 30-second cooldown, another blessing can trigger it again. |
+
+None of these powers rescues you from a well or stops the collapse.
 
 The first bridge has a wide jade entrance that catches you in the middle. At later splits, commit to a side. The gold shortcut has more fruit and a break in the planks: jump the red marker to get a speed burst, energy and four meters of extra lead. The shortcut side and hazard patterns vary between runs. Sliding walls arrive after Titan, followed by spaced duck/jump pairs around the 90-second mark. Speed and combinations tighten further between two and two and a half minutes.
 
@@ -156,7 +171,7 @@ npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite. `npm test` has a bot play every Safar chapter and a week of daily routes, and checks that old links and saves still lead to the same courses. For the production build, run `npm run build` followed by `npm run preview`. Serve `dist/` over HTTP rather than opening its HTML directly. There is no application backend, account, analytics, external asset service or API key.
+Open the URL printed by Vite. `npm test` plays every Safar level for the time and skill stars, exercises a week of daily routes, and checks powers and saved progress. For the production build, run `npm run build` followed by `npm run preview`. Serve `dist/` over HTTP rather than opening its HTML directly. There is no application backend, account, analytics, external asset service or API key.
 
 ## GitHub Pages
 

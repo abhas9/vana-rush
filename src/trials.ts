@@ -8,6 +8,9 @@ export const hides = [
   { name: 'Firestorm Rex', need: 5, base: 0x241e24, accent: 0xff6416 },
   { name: 'Celestial Rex', need: 'grapes' as const, base: 0x16143d, accent: 0x89fafe },
   { name: 'Samay Rex', need: 'safar' as const, base: 0x0d2b33, accent: 0xffc46b },
+  { name: 'Palash Rex', need: 'stars' as const, stars: 12, base: 0x45162c, accent: 0xff8825 },
+  { name: 'Neel Rex', need: 'stars' as const, stars: 45, base: 0x052c41, accent: 0x40ffdf },
+  { name: 'Surya Rex', need: 'stars' as const, stars: 90, base: 0x651638, accent: 0xffdb64 },
 ]
 export const celestial = hides.findIndex(hide => hide.need === 'grapes')
 
@@ -30,7 +33,8 @@ export class Trials {
   private wished = false
   private home = false
 
-  constructor(best: number) {
+  constructor(best: number, public safarStars = 0, home = false) {
+    this.home = home
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) ?? '{}')
       goals.forEach(({ target }, i) => {
@@ -38,7 +42,7 @@ export class Trials {
         if (Number.isInteger(value) && value >= 0 && value <= target) this.progress[i] = value
       })
       this.wished = saved?.wished === true
-      this.home = saved?.home === true
+      this.home ||= saved?.home === true
       if (Number.isInteger(saved?.selected) && this.unlocked(saved.selected)) this.selected = saved.selected
     } catch { /* Private browsing: retain rewards in this session. */ }
     if (best > 0) this.advance(3, Math.floor(best))
@@ -94,8 +98,10 @@ export class Trials {
   }
 
   unlocked(i: number) {
-    const need = hides[i]?.need
-    return need === 'grapes' ? this.wished : need === 'safar' ? this.home : need <= this.completed
+    const hide = hides[i]
+    if (!hide) return false
+    if (hide.need === 'stars') return this.safarStars >= hide.stars
+    return hide.need === 'grapes' ? this.wished : hide.need === 'safar' ? this.home : hide.need <= this.completed
   }
 
   equip(i: number) {

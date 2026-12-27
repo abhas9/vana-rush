@@ -583,7 +583,7 @@ body.reunited #shade {
 #trialTitle { font-size: clamp(25px,4vh,36px); }
 #closeJournal { flex-shrink: 0; height: 42px; width: 42px; }
 #journal :is(#pages,#sensitivity,#extras) { display: flex; gap: 4px; }
-#journal :is(#pages,#sensitivity,#extras) button, #replay {
+#journal :is(#pages,#sensitivity,#extras) button, #replay, #resetHints {
   background: #08211ed9; color: #d1efe5; padding: 8px 5px; border-radius: 5px; flex: 1;
   font: 700 clamp(13px,3.6vw,16px) var(--face); text-transform: uppercase; min-height: 44px;
 }

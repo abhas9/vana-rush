@@ -3,7 +3,7 @@ import { loadValleyLights } from './assets'
 import { milestoneBell } from './kuan'
 import { action, length, titanTime, type Event, type Run } from './run'
 import { layers, looks } from './biome'
-import { chapterLength, chapters as journey, type Biome } from './safar'
+import { chapters as journey, type Biome } from './safar'
 
 const { smoothstep, lerp } = T.MathUtils
 
@@ -36,17 +36,12 @@ export class Atmosphere {
   readonly uniforms = {
     weather: { value: this.weather }, scenery: { value: this.scenery },
     lightsMap: { value: null as T.Texture | null }, aspect: { value: 1 }, ignition: { value: 1 },
-    // The painted horizon, and the next chapter's while the two cross-fade.
-    skyA: { value: null as T.Texture | null }, skyB: { value: null as T.Texture | null }, skyMix: { value: 0 }, painted: { value: 0 },
+    skyA: { value: null as T.Texture | null }, painted: { value: 0 },
     // Broken time: `slip` swaps the horizon for another age, `ripple` is a colour wave (front, strength, hue).
     bygone: { value: null as T.Texture | null }, slip: { value: 0 }, rift: { value: 0 }, time: { value: 0 },
     ripple: { value: new T.Vector3() },
   }
-  // The place around the runner, the place ahead of the chapter line, and how far apart they are.
   here: Biome = 'shivalik'
-  ahead: Biome = 'shivalik'
-  line = Infinity
-  blend = 0
   sky: (place: Biome) => T.Texture | null = () => null
   private slipped = -10
   private rippled = -10
@@ -86,7 +81,8 @@ export class Atmosphere {
 
   cue(run: Run, { cue }: Event) {
     if (!run.endless) return
-    if (run.safar && ['slip', 'chapter', 'tape', 'pass', 'stomp', 'shatter', 'minute'].includes(cue)) {
+    if ((run.safar && ['slip', 'chapter', 'tape', 'pass', 'stomp', 'shatter', 'minute', 'route'].includes(cue))
+      || cue === 'power') {
       if (cue === 'slip') this.slipped = run.time
       this.rippled = run.time
       this.hue = (this.hue + .37) % 1
@@ -95,9 +91,9 @@ export class Atmosphere {
     if (this.titanStep === Infinity && (cue === 'step' || cue === 'land' || cue === 'stomp')) {
       this.titanStep = run.time
     }
-    if (cue === 'shatter' && run.terrain === 'steps') this.stompTime = run.time
+    if ((cue === 'shatter' && run.terrain === 'steps') || (cue === 'stomp' && run.inPool && run.safar)) this.stompTime = run.time
     if (cue === 'pass' || cue === 'milestone' || cue === 'market' || cue === 'lantern' ||
-      (cue === 'smash' && run.chain === 5)) {
+      cue === 'chain' || (cue === 'smash' && run.chain === 5)) {
       this.gustStart = run.distance
       this.gustLength = cue === 'pass' ? 22 : 45
     }
@@ -119,10 +115,10 @@ export class Atmosphere {
     fog.density = .0084 + .005 * rain + .0025 * dawn + .002 * fire
     colour(fog.color, 0x609b9e, 0xaf5477, 0x343066, 0xffbc94, 0x185866)
     if (this.uniforms.painted.value) {
-      const a = looks[this.here], b = looks[this.ahead]
-      fog.color.setHex(a.air).lerp(tint.setHex(b.air), this.blend)
-      fog.density *= lerp(a.haze, b.haze, this.blend)
-      sun.intensity *= lerp(a.sun, b.sun, this.blend)
+      const look = looks[this.here]
+      fog.color.setHex(look.air)
+      fog.density *= look.haze
+      sun.intensity *= look.sun
     }
     if (flowers) sun.color.lerp(tint.setHex(0xffdf98), .36 * flowers)
   }
@@ -149,34 +145,25 @@ export class Atmosphere {
       this.uniforms.lightsMap.value = loadValleyLights()
     }
     const d = run.distance
-    const lap = Math.max(1, Math.floor((d + 36) / length))
-    const blend = lap === 1 ? smoothstep(d, milestoneBell, milestoneBell + 72)
-      : smoothstep(d - lap * length, -36, 50)
-    const a = chapter(lap - 1), b = chapter(lap)
     if (run.safar) {
-      const next = Math.floor(d / chapterLength) + 1
       this.here = journey[run.chapter].id
-      this.ahead = journey[Math.min(next, journey.length - 1)].id
-      this.line = next < journey.length ? next * chapterLength : Infinity
-      this.blend = this.line === Infinity ? 0 : smoothstep(d, this.line - 46, this.line)
-      const from = looks[this.here].layers, to = looks[this.ahead].layers
-      for (const key of layers) this[key] = lerp(from[key] ?? 0, to[key] ?? 0, this.blend)
+      const weather = looks[this.here].layers
+      for (const key of layers) this[key] = weather[key] ?? 0
     } else {
-      this.here = this.ahead = 'shivalik'
-      this.line = Infinity
-      this.blend = 0
+      this.here = 'shivalik'
+      const lap = Math.max(1, Math.floor((d + 36) / length))
+      const blend = lap === 1 ? smoothstep(d, milestoneBell, milestoneBell + 72)
+        : smoothstep(d - lap * length, -36, 50)
+      const a = chapter(lap - 1), b = chapter(lap)
       for (const key of layers) this[key] = this.active ? lerp(a[key] ?? 0, b[key] ?? 0, blend) : 0
     }
     this.uniforms.painted.value = run.safar ? 1 : 0
-    const torn = run.safar ? lerp(looks[this.here].rift, looks[this.ahead].rift, this.blend) : 0
     const since = run.time - this.slipped, wave = run.time - this.rippled
-    this.uniforms.rift.value = torn
+    this.uniforms.rift.value = looks[this.here].rift
     this.uniforms.time.value = this.motion ? run.time : 0
     this.uniforms.slip.value = this.motion && since >= 0 && since < 1.9 ? smoothstep(since, 0, .1) * (1 - smoothstep(since, .75, 1.9)) : 0
     this.uniforms.ripple.value.set(wave * 62 - 3, this.motion && wave >= 0 && wave < 1.4 ? 1 - wave / 1.4 : 0, this.hue)
     this.uniforms.skyA.value = this.sky(this.here)
-    this.uniforms.skyB.value = this.sky(this.ahead)
-    this.uniforms.skyMix.value = this.blend
     this.weather.set(this.rain, this.fire, this.night, this.dawn)
     this.seed = ((run.routeSeed + Math.floor(d / (7 * length)) * 397) % 997) / 997
     this.gust = this.quiet || !this.gustLength ? 0 : Math.sin(Math.PI * smoothstep(d - this.gustStart, 0, this.gustLength))
@@ -189,7 +176,7 @@ export class Atmosphere {
     const lit = !run.safar && this.motion && d < length * 5 ? (run.time >= titanTime ? smoothstep(age, .05, 2.7) : 0) : 1
     this.uniforms.ignition.value = lit
     const lamps = this.festival * smoothstep(lit, 0, .31) + this.moon * .7 + this.fireflies * .16
-    this.scenery.set(run.safar ? 0 : this.flowers, run.safar ? lerp(looks[this.here].lamps, looks[this.ahead].lamps, this.blend) : lamps,
+    this.scenery.set(run.safar ? 0 : this.flowers, run.safar ? looks[this.here].lamps : lamps,
       run.safar ? 0 : this.fireflies, this.moon)
   }
 }
@@ -198,16 +185,15 @@ export class Atmosphere {
 export const valleyShader = `
   uniform vec4 weather, scenery;
   uniform float aspect, ignition;
-  uniform sampler2D lightsMap, skyA, skyB;
+  uniform sampler2D lightsMap, skyA;
   uniform sampler2D bygone;
-  uniform float skyMix, painted, slip, rift, time;
+  uniform float painted, slip, rift, time;
   uniform vec3 ripple;
   vec3 prism(float t) { return .5+.5*cos(6.2832*(t+vec3(0.,.33,.67))); }
   vec3 panorama(vec2 uv) {
     // Where the land falls away below the painting, let it carry on as its own reflection.
     uv.y = abs(uv.y);
     vec3 c = texture2D(skyA,uv).rgb;
-    if (skyMix > 0.) c = mix(c,texture2D(skyB,uv).rgb,skyMix);
     if (slip > 0.) c = mix(c,texture2D(bygone,vec2(uv.x*1.5-.25,uv.y)).rgb*1.15,slip);
     return c;
   }

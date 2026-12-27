@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { safeWidth } from './kuan'
 import type { Atmosphere } from './atmosphere'
 import { looks, type Look } from './biome'
-import { chapterAt, chapters, type Biome } from './safar'
+import type { Biome } from './safar'
 
 export function random(seed: number) {
   return () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296
@@ -53,6 +53,15 @@ export function shoulder(s: number, x: number, place: Biome) {
   const beyond = Math.max(0, Math.abs(x) - 5.7)
   const flat = ground(s, clamp(x, -6, 6)) - .16 * Math.min(1, beyond) + .1 * Math.sin(s * .5 + x) * Math.min(1, beyond / 4)
   return hill + (flat - hill) * plain + land(place, s, x) * (1 - clearing(s) * .35)
+}
+
+export function openSpan(run: Run) {
+  const feature = run.segment?.feature
+  return !!run.fork && (feature === 'roof' || feature === 'flyover' || feature === 'canyon' || feature === 'river')
+}
+
+export function poolHeight(run: Run) {
+  return run.ground(pool, 0) + .085 + run.tide * .54
 }
 
 function terrain(start: number, dirt: T.MeshStandardMaterial) {
@@ -215,16 +224,15 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
   })
   pebbles.wrapS = pebbles.wrapT = T.RepeatWrapping
   const collapse = { value: -100 }
-  const crossing = { value: 0 }
+  const crossing = { value: new T.Vector3() }
   const stream = { value: -1 }
+  const tide = { value: 0 }
   const kuan = { value: 0 }
   const mouth = { value: new T.Vector3() }
   const cracks = { value: fissureMap() }
   const pressure = { value: new T.Vector4() }
-  // Two road surfaces: the one underfoot and the next chapter's, joined at `seam` metres along the trail.
-  const roadA = { value: null as T.Texture | null }, roadB = { value: null as T.Texture | null }
-  const seam = { value: 1e5 }, marking = { value: new T.Vector2() }
-  const fieldA = { value: new T.Vector4() }, fieldB = { value: new T.Vector4() }, ember = { value: 1 }
+  const roadA = { value: null as T.Texture | null }, marking = { value: 0 }
+  const field = { value: new T.Vector4() }, ember = { value: 1 }
   function warnOnTrail(shader: T.WebGLProgramParametersWithUniforms, coordinates: string) {
     shader.uniforms.fissures = cracks
     shader.uniforms.pressure = pressure
@@ -262,13 +270,14 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
     shader.uniforms.splashAge = { get value() { return air.splash } }
     shader.uniforms.kuan = kuan
     shader.uniforms.mouth = mouth
-    Object.assign(shader.uniforms, { roadA, roadB, seam, marking, fieldA, fieldB })
-    shader.vertexShader = 'varying vec3 track;\nvarying float margin;\nvarying vec2 slope;\nattribute float trailOffset, shelf;\nuniform float collapse, crossing;\nuniform vec3 mouth;\n' + shader.vertexShader.replace(
+    Object.assign(shader.uniforms, { roadA, marking, field, tide })
+    shader.vertexShader = 'varying vec3 track;\nvarying float margin;\nvarying vec2 slope;\nattribute float trailOffset, shelf;\nuniform float collapse;\nuniform vec3 mouth, crossing;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', `#include <begin_vertex>
       track = position;
       float s = -position.z;
-      float chasm = crossing * smoothstep(${bridge.entry - 1}.,${bridge.entry + 1}.,s)
-        * (1. - smoothstep(${bridge.exit - 1}.,${bridge.exit + 1}.,s));
+      float chasm = crossing.x * smoothstep(${bridge.entry - 1}.,${bridge.entry + 1}.,s)
+        * (1. - smoothstep(${bridge.exit - 1}.,${bridge.exit + 1}.,s))
+        * (1. - smoothstep(5.35+crossing.y,6.25+crossing.y*1.5,abs(trailOffset)));
       float behind = collapse + (modelMatrix * vec4(position,1.)).z;
       float crumble = smoothstep(0., 4., behind + sin(position.x*3.1 + s*4.5)*.64);
       float width = abs(trailOffset);
@@ -284,8 +293,9 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
         width = offset;
       }
       margin = nearMouth ? shelf - width : 5.6 - width;
-      float drop = max(max(crumble, chasm),cliff)*(1.-smoothstep(5.35,6.25,abs(trailOffset)));
-      transformed.y -= drop*12.;
+      float edge = max(crumble,cliff)*(1.-smoothstep(5.35,6.25,abs(trailOffset)));
+      float drop = max(edge,chasm);
+      transformed.y -= max(edge*12.,chasm*crossing.z);
       track.y = drop;
       slope = vec2(1.-normal.y,position.y);`)
     shader.fragmentShader = `varying vec3 track;
@@ -297,20 +307,13 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
         return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
       }
       uniform vec3 mouth;
-      uniform sampler2D riverBed, canopy, roadA, roadB;
-      uniform float seam;
-      uniform vec2 marking;
-      uniform vec4 fieldA, fieldB;
-      uniform float stream, kuan, splashAge;\n` + shader.fragmentShader.replace(
+      uniform sampler2D riverBed, canopy, roadA;
+      uniform vec4 field;
+      uniform float marking, stream, tide, kuan, splashAge;\n` + shader.fragmentShader.replace(
       '#include <map_fragment>', `#include <map_fragment>
       vec2 tile = road.xy/6.4;
       vec3 lane = texture2D(roadA,tile).rgb;
-      float mark = marking.x;
-      if (seam < 9e4) {
-        float over = smoothstep(-1.4,1.4,road.y-seam+(diffuseColor.r-.3)*5.);
-        lane = mix(lane,texture2D(roadB,tile).rgb,over);
-        mark = road.y > seam ? marking.y : marking.x;
-      }
+      float mark = marking;
       float hollow = 0.;
       if (painted > .5) {
         // Broken slabs: every pane of road has settled at its own height and aged its own way.
@@ -336,12 +339,14 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
         lane = mix(lane,vec3(.66,.63,.55),dash*worn*.86);
         lane = mix(lane,vec3(.68,.4,.06),verge*worn*.8);
       } else if (mark > 1.5) {
-        float tie = step(fract(road.y/.74),.38)*step(abs(road.x),1.5);
+        // A pair of sidings fans out before the split and converges after the switch.
+        float offset = 3.4*smoothstep(119.,146.,road.y)*(1.-smoothstep(264.,296.,road.y));
+        float gauge = abs(abs(road.x)-offset);
+        float tie = step(fract(road.y/.74),.38)*step(gauge,1.5);
         lane = mix(lane,vec3(.085,.06,.045)*(.7+3.*diffuseColor.r),tie*.92);
-        float rail = 1.-smoothstep(.05,.075,abs(abs(road.x)-.88));
-        lane = mix(lane,mix(vec3(.2,.1,.055),vec3(.5,.45,.4),smoothstep(.03,.0,abs(abs(road.x)-.88))),rail);
+        float rail = 1.-smoothstep(.045,.095,abs(gauge-.88));
+        lane = mix(lane,mix(vec3(.23,.125,.055),vec3(.66,.61,.54),1.-smoothstep(.01,.05,abs(gauge-.88))),rail);
       }
-      vec4 field = seam < 9e4 && road.y > seam ? fieldB : fieldA;
       if (field.a > 0.) {
         // Crops, grass or paving beyond the verge, broken up by two scales of the soil's own grain.
         float clump = texture2D(roadA,tile*.37).g*2.6+diffuseColor.r*1.4;
@@ -404,7 +409,7 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
         float wave = sin(6.*flow.x + 3.*sin(flow.y + stream*2.) + eddy*7. - stream*3.);
         float shore = abs(track.z + ${pool}.) + .37*wave;
         float bank = abs(road.x) + .21*wave;
-        float channel = smoothstep(3.3,4.45,bank) * smoothstep(${terraces[0] - 2}.,${terraces[0]}.,-track.z);
+        float channel = smoothstep(3.3,4.45,bank+tide*2.5) * smoothstep(${terraces[0] - 2}.,${terraces[0]}.,-track.z);
         float water = max(1. - smoothstep(8.,11.,shore),channel) * (1. - smoothstep(5.1,6.25,bank))
           * (1. - smoothstep(${pool + 8}.,${pool + 12}.,-track.z));
         float waterfall = mod(-track.z - ${terraces[0]}.,${terraces[1] - terraces[0]}.);
@@ -415,9 +420,9 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
         float lip = 1. - smoothstep(.08,.31,abs(waterfall-.45));
         if (-track.z < ${pool - 10}.) totalEmissiveRadiance += vec3(1.,.54,.09)*lip*(1.-smoothstep(3.5,4.1,bank));
         roughnessFactor = mix(roughnessFactor,.23,water);
-        if (splashAge < 1. && weather.x > 0.) {
+        if (splashAge < 1. && (weather.x > 0. || painted > .5)) {
           float delta = length(vec2(road.x,track.z+${pool}.))-splashAge*14.;
-          totalEmissiveRadiance += vec3(.37,.83,.95)*exp(-delta*delta*5.)*(1.-splashAge)*weather.x*water;
+          totalEmissiveRadiance += vec3(.37,.83,.95)*exp(-delta*delta*5.)*(1.-splashAge)*max(weather.x,painted)*water;
         }
         totalEmissiveRadiance += vec3(.19,.067,.022)*weather.w*water;
       }`)
@@ -437,7 +442,7 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
   ] as const
   const sections: T.Group[] = []
   const pebblesOnRoad: T.InstancedMesh[] = []
-  const refit: ((profile: Terrain, place: Biome) => void)[] = []
+  const refit: ((profile: Terrain, place: Biome, cut: boolean) => void)[] = []
   const rand = random(192753)
   const dummy = new T.Object3D()
   for (let start = 0; start < length; start += 36) {
@@ -533,9 +538,9 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
     })
     const fit = fitSurface(road.geometry)
     let previous = 'ridge/', grown = ''
-    refit.push((profile, place) => {
+    refit.push((profile, place, cut) => {
       // Ends of the lap are level on every profile, so they only follow the place.
-      const shape = `${start < 108 || start > 288 ? 'ridge' : profile}/${place === 'shivalik' ? '' : place}`
+      const shape = `${start < 108 || start > 288 ? 'ridge' : profile}/${place}/${cut}`
       if (shape === previous && grown === place) return
       previous = shape
       grown = place
@@ -547,7 +552,8 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
         matrices.forEach(({ elements }, i) => {
           const s = -elements[14], x = elements[12] - bend(s)
           const array = mesh.instanceMatrix.array
-          const size = grows(look, id, s, x) ? 1 : 0
+          const overhang = cut && Math.abs(x) < 15 && s > bridge.entry - 2 && s < bridge.exit + 2
+          const size = !overhang && grows(look, id, s, x) ? 1 : 0
           for (let j = 0; j < 11; j++) array[i * 16 + j] = elements[j] * size
           array[i * 16 + 13] = elements[13] + relief(s, x, profile) + (place === 'shivalik' ? 0 : swell(s, x, profile) + shoulder(s, x, place) - landscape(s, x))
         })
@@ -560,11 +566,8 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
   function move(run: Run, falling = false) {
     const at = run.at
     roadA.value = textures[`road-${air.here}`] ?? textures['road-shivalik']
-    roadB.value = textures[`road-${air.ahead}`] ?? roadA.value
-    seam.value = air.line === Infinity ? 1e5 : air.line - run.lap * length
-    marking.value.set(looks[air.here].paint, looks[air.ahead].paint)
-    fieldA.value.set(...looks[air.here].field)
-    fieldB.value.set(...looks[air.ahead].field)
+    marking.value = looks[air.here].paint
+    field.value.set(...looks[air.here].field)
     // The story keeps the warning but lets the road show through until the edge is really close.
     ember.value = run.safar ? .42 + .5 * pressure.value.z : 1
     fern.color.setHex(looks[air.here].leaf)
@@ -579,8 +582,10 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
     pressure.value.set(at, chase || run.nearCollapse ? Math.max(0, 1 - run.trailLead / approachLead) : 0,
       run.inDanger || (chase && run.trailLead < 2) ? 1 : 0,
       run.lead === 0 ? 1 - 0.5 * run.recoveryLeft / recoveryTime : 0)
-    crossing.value = run.fork ? 1 : 0
+    const cut = openSpan(run)
+    crossing.value.set(run.fork ? 1 : 0, cut ? 6 : 0, cut ? (air.here === 'narmada' ? 26 : 17) : 12)
     stream.value = run.terrain === 'steps' ? run.time : -1
+    tide.value = run.tide
     groundMat.roughness = 0.83 - Math.max(wet(at) * .53, air.rain * .48)
     rockMat.roughness = .91 - air.rain * .46
     sections.forEach((group, i) => {
@@ -590,8 +595,7 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
       group.visible = dz + shift < (low ? 87 : 113) && dz + shift > -54
       if (group.visible) pebblesOnRoad[i].visible = dz + shift < 48 && (!w || Math.abs(i * 36 + 18 - w.s) > 40)
       if (group.visible) {
-        const lap = run.lap + Math.sign(shift)
-        refit[i](run.terrain, run.safar ? chapters[chapterAt(Math.max(0, lap * length + i * 36))].id : 'shivalik')
+        refit[i](run.terrain, air.here, cut && i >= 4 && i <= 5)
       }
     })
   }

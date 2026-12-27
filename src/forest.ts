@@ -380,7 +380,7 @@ function fallenPetals(scene: T.Scene, map: T.Texture) {
   const fit = fitSurface(mesh.geometry)
   let previous: Run['terrain'] = 'ridge'
   return (run: Run) => {
-    mesh.visible = !run.kuan
+    mesh.visible = !run.kuan && !run.safar
     adjacent.visible = false
     if (!mesh.visible) return
     if (previous !== run.terrain) {

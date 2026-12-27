@@ -1,5 +1,6 @@
 import { firstGate, Kuan, milestoneBell, raastaEnd, recurringWell, wagon, type Invite, type Move, type Raasta } from './kuan.ts'
-import { chapterAt, chapterLength, journeyEnd, journeyLaps, lapsPerChapter, profileFor, timeGates } from './safar.ts'
+import { chapterAt, profileFor, timeGate } from './safar.ts'
+import { finishDistance, lapsPerLevel, levelLength, levels, levelsPerChapter, segmentAt } from './levels.ts'
 
 export const step = 1 / 60
 export const length = 360
@@ -164,6 +165,8 @@ export interface Thing {
   used: boolean
   deflected?: boolean
   sliding?: boolean
+  train?: boolean
+  vehicle?: boolean
   month?: number
 }
 export type Cue = 'bite' | 'smash' | 'jump' | 'duck' | 'land' | 'grow' | 'crash' | 'rustle' | 'step'
@@ -171,6 +174,7 @@ export type Cue = 'bite' | 'smash' | 'jump' | 'duck' | 'land' | 'grow' | 'crash'
   | 'roar' | 'chime' | 'surge' | 'splinters' | 'shortcut' | 'rumble' | 'warning'
   | 'shield' | 'bound' | 'splash' | 'timber' | 'tumble' | 'shatter'
   | 'span' | 'pass' | 'graze' | 'milestone' | 'jugaad' | 'swing' | 'pail' | 'market'
+  | 'perfect' | 'power' | 'route' | 'chain'
   | 'sprint' | 'blessing' | 'blocked' | 'torch' | 'lantern' | 'finish' | 'minute' | 'wish' | 'miss' | 'chapter' | 'tape' | 'slip' | Secret
 export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; bell?: number }
 
@@ -189,6 +193,7 @@ export function action(o: Thing) {
 
 // Sliding walls settle before even a Titan's nose can reach them.
 export function obstacleX(o: Thing, ahead: number) {
+  if (o.train) return o.x + Math.sign(o.x) * 10 * ease((ahead - 18) / 48)
   return o.sliding ? o.x + Math.sign(o.x) * 3.35 * ease((ahead - 22) / 27) : o.x
 }
 
@@ -210,7 +215,7 @@ export function obstacleYaw(s: number) {
 function contact(o: Thing, s: number, x: number, vx: number, size: number, forward: number) {
   const yaw = heading(s) - vx * 0.024
   const angle = obstacleYaw(o.s)
-  const side = bend(s) + x - bend(o.s) - o.x - Math.sin(yaw) * forward * size
+  const side = bend(s) + x - bend(o.s) - obstacleX(o, o.s - s) - Math.sin(yaw) * forward * size
   const gap = o.s - s - Math.cos(yaw) * forward * size
   return [side * Math.cos(angle) - gap * Math.sin(angle), gap * Math.cos(angle) + side * Math.sin(angle)]
 }
@@ -447,27 +452,128 @@ function raastaCourse({ profile, seed }: Raasta) {
   return fair(course(profile, seed)).filter(o => o.s < 338 || !isHazard(o))
 }
 
-// The same courses as Endless, reordered. Each chapter hides one tape on a fruit line that is
-// already safe to follow, and the last stretch is left clear for the portal.
-function journeyCourse(lap: number, seed: number, start: number) {
-  if (lap >= journeyLaps) return []
-  const things = fair(course(profileFor(lap), seed + lap * 7, start))
-  if (lap % lapsPerChapter) {
-    const spot = things.find(o => o.s > 196 && !o.lift && (o.kind === 'mango' || o.kind === 'guava'))
-    if (spot) {
-      spot.kind = 'tape'
-      spot.half = 1.5
+function journeyCourse(lap: number) {
+  const { well, ramp, feature, side, beats, profile } = segmentAt(lap)!
+  const terrain = landscape(profile), stage = lap % lapsPerLevel
+  const things: Thing[] = []
+  function place(kind: Kind, s: number, x: number, half: number, lift = 0) {
+    const item: Thing = { kind, s, x, half, lift, used: false }
+    things.push(item)
+    return item
+  }
+  function trail(start: number, end: number, a: number, b: number, high = 0) {
+    const n = Math.ceil((end - start) / 5)
+    for (let i = 0; i <= n; i++) {
+      const t = i / n
+      place(high || i === n ? 'guava' : 'mango', start + (end - start) * t, a + (b - a) * t,
+        1, high * Math.sin(t * Math.PI))
     }
   }
-  // Every chapter can be started cold, so its first strides are clear.
-  const open = lap % lapsPerChapter ? things : things.filter(o => o.s > 34 || (o.kind !== 'arch' && o.kind !== 'low'))
-  return lap < journeyLaps - 1 ? open : open.filter(o => o.s < 290)
+  // A loaded stall starts a directional chain, unlike loose pots.
+  function rack(kind: 'stall' | 'barrow', s: number, x: number) {
+    place(kind, s, x, 1.7)
+    for (let i = 1; i <= 4; i++) place('pots', s + i * 4, x * (1 - i * .27), .9)
+  }
+  for (const [kind, s, x = 0] of beats) {
+    switch (kind) {
+      case 'jump':
+        place('low', s, 0, 5.9)
+        trail(s - 10, s + 11, -1.4 * side, 1.4 * side, 2)
+        break
+      case 'duck': place('arch', s, 0, 5.9); break
+      case 'wall': {
+        const wall = place('rock', s, x, 2.26)
+        wall.sliding = false
+        if (feature === 'rail' && s === 265) wall.train = true
+        trail(s - 22, s + 2, 0, -Math.sign(x) * 3.6)
+        break
+      }
+      case 'gate': place('gate', s, x, 2.87); break
+      case 'car': place('barrow', s, x, 1.7).vehicle = true; break
+      case 'rack': case 'stall': rack(kind === 'rack' ? 'barrow' : kind, s, x); break
+      case 'pots': case 'tower': place(kind, s, x, 1.36); break
+      case 'fruit': trail(s - 16, s + 13, -3 * side, 3 * side); break
+    }
+  }
+  trail(6, 21, 0, side * .8)
+  if (well === 0) trail(26, 56, -1, -3.2)
+  if (well === 1) trail(134, 180, 1, 2.96)
+  if (well === 2) {
+    place('wagon', wagon.s, wagon.x, 1.65)
+    trail(241, 263, 0, wagon.x)
+    trail(273, 299, -3.35, -3.7)
+    for (let i = 0; i < 5; i++) place('pots', 303 + i * 3, i % 2 ? 2.7 : -2.7, 1.1)
+  }
+  if (ramp) {
+    const lane = -side * (stage % 2 ? 2.1 : 1.3)
+    place('cart', axle, lane, 1.67)
+    place('cane', screens[0], lane * .48, 1.2)
+    place('cane', screens[1], side * .85, 1.2)
+    trail(57, 65, lane, lane)
+    trail(72, 110, lane, 2 * side, 7.9)
+    trail(71, 97, side * 4.1, side * 4.1)
+    place('moon', ford, -3.72, .76)
+  } else if (!beats.some(([k, s]) => k === 'jump' && s < 110)) {
+    trail(62, 92, 2 * side, -2 * side)
+  }
+  if (['roof', 'flyover', 'truck', 'rail', 'canyon', 'river'].includes(feature)) {
+    const fast = side * bridge.lane
+    place('fork', bridge.entry, fast, feature === 'canyon' || feature === 'rail' ? bridge.split : 0)
+    place('gap', bridge.gap, fast, 2.3)
+    place('gate', 156, fast, 1.48)
+    trail(133, 151, side * .8, fast)
+    trail(155, 184, fast, fast, 2.25)
+    trail(135, 179, -side, -fast)
+  }
+  if (terrain === 'steps') {
+    terraces.forEach((s, i) => {
+      const lane = (i % 2 ? -2 : 2) * side
+      place('pots', s + 14, lane, 1.1)
+      trail(s + 1, s + 14, -lane, lane, 1.6)
+    })
+    for (const x of [-4, -1.5, 1.5, 4]) place('jars', pool + Math.abs(x), x, 1)
+  } else if (terrain === 'chute') {
+    place('wagon', chute.wagon, 0, 2.6)
+    for (const s of chute.fences) for (const x of [-3, 0, 3]) place('cane', s, x, 1.2)
+    for (const x of [-3, 0, 3]) place('stack', chute.stack, x, 1.5)
+    trail(192, 202, 0, 0)
+    trail(209, 234, 0, 1.7 * side)
+    trail(chute.lip, chute.stack, 1.7 * side, 0, 4)
+  } else if (terrain === 'market') {
+    rack('stall', 193, -side * 3)
+    rack('barrow', 222, side * 3)
+    place('tower', 246, -side * 2.7, 1.6)
+    trail(196, 229, -3 * side, 3 * side)
+  } else {
+    place('pots', 204, 3 * side, .94)
+    place('jars', 250, -3 * side, 1.4)
+    trail(220, 239, side * 2.75, 0)
+  }
+  if (stage % 3 === 1) place('crown', 224, 3.4, .94)
+  if (stage === 2 && Math.floor(lap / lapsPerLevel) % levelsPerChapter === 2) {
+    place('tape', 25, well === 0 ? -2.5 : side * 1.35, 1.6)
+  }
+  place('blessing', 119, 0, edge)
+  trail(335, 352, -side * 2.3, 0)
+  const finale = stage === lapsPerLevel - 1
+  return things.filter(o => !(finale && o.s >= 315)).sort((a, b) => a.s - b.s)
 }
 
 export class Run {
   readonly routeSeed: number
   safar = false
   tapes = 0
+  level = 0
+  score = 0
+  combo = 1
+  bestCombo = 1
+  perfect = 0
+  powerTime = 0
+  routeOpen = false
+  private powerReady = 0
+  private streakAt = -10
+  private skillProgress = 0
+  private reaction?: { front: number; end: number; hit?: boolean }
   raasta?: Raasta
   // How each well was passed, for the daily goals.
   readonly crossings = { steered: 0, jumped: 0, bridged: 0, right: 0 }
@@ -592,28 +698,31 @@ export class Run {
     return run
   }
 
-  // Chapters start on their own lap, already grown to suit that part of the journey.
-  static journey(chapter = 0) {
+  // Every attempt has a fresh clock, inventory and growth curve. Distance still
+  // addresses the whole journey so the art, radio and tapes agree on location.
+  static journey(chapter = 0, withinChapter = 0) {
     const run = new Run(0x5afa2)
     run.safar = true
-    run.distance = run.continuedFrom = chapter * chapterLength
-    run.ticks = chapter * 27 * 60
-    run.lapStart = run.time
-    run.fruit = chapter * 10
-    run.size = run.build
-    run.ranks.guard = chapter ? 1 : 0
-    if (chapter) run.enterLap(journeyCourse(run.lap, run.routeSeed, run.lapStart))
-    else run.next = journeyCourse(1, run.routeSeed, 0)
+    run.level = chapter * levelsPerChapter + withinChapter
+    run.distance = run.level * levelLength
+    run.ranks.guard = 1
+    run.enterLap(journeyCourse(run.lap))
     return run
   }
 
   private enterLap(things: Thing[]) {
-    if (this.endless) this.kuan = new Kuan(undefined, this.profile, this.raasta)
+    this.routeOpen = false
+    this.reaction = undefined
+    if (this.safar) {
+      const slot = this.segment!.well
+      this.kuan = slot === null ? undefined : new Kuan(undefined, this.lap + 1, undefined, slot)
+    } else if (this.endless) this.kuan = new Kuan(undefined, this.profile, this.raasta)
     this.things = things
     this.fork = things.find(o => o.kind === 'fork')
-    this.cart = things.find(o => o.kind === 'cart')!
-    this.next = this.raasta ? [] : this.newYear ? (this.lap ? [] : midnightCourse(1)) : this.safar
-      ? journeyCourse(this.lap + 1, this.routeSeed, this.lapStart) : course(this.lap + 1, this.routeSeed, this.lapStart)
+    this.cart = things.find(o => o.kind === 'cart') ?? { ...this.cart, used: true }
+    if (this.safar) this.next = (this.lap + 1) % lapsPerLevel ? journeyCourse(this.lap + 1) : []
+    else this.next = this.raasta ? [] : this.newYear ? (this.lap ? [] : midnightCourse(1)) :
+      course(this.lap + 1, this.routeSeed, this.lapStart)
     this.marker = this.newYear || this.safar || this.raasta ? 0 : checkpointAt(this.lap)
   }
 
@@ -626,6 +735,8 @@ export class Run {
       lights: this.lights, lit: this.lit, rushStart: this.rushStart, rushEnd: this.rushEnd, boostEnd: this.boostEnd,
       wrecked: this.wrecked, crushed: this.crushed, chain: this.chain, bestChain: this.bestChain,
       cascades: this.cascades, reward: this.reward, rewardX: this.rewardX,
+      score: this.score, combo: this.combo, bestCombo: this.bestCombo, streakAt: this.streakAt,
+      powerTime: this.powerTime, powerReady: this.powerReady, routeOpen: this.routeOpen, perfect: this.perfect,
       // The mouth can already have collected fruit beyond the gate.
       taken: this.things.flatMap((o, i) => o.used && o.s > this.marker ? [i] : []),
     }
@@ -666,6 +777,16 @@ export class Run {
     run.cascades = save.cascades
     run.reward = save.reward
     run.rewardX = save.rewardX
+    if (save.score !== undefined) {
+      run.score = save.score
+      run.combo = save.combo
+      run.bestCombo = save.bestCombo
+      run.streakAt = save.streakAt
+      run.powerTime = save.powerTime
+      run.powerReady = save.powerReady
+      run.routeOpen = save.routeOpen
+      run.perfect = save.perfect
+    }
     return run
   }
 
@@ -686,10 +807,29 @@ export class Run {
   }
   get goalMet() { return !!this.raasta && this.goalCount >= this.raasta.target }
   get chapter() { return this.safar ? chapterAt(this.distance) : 0 }
-  get arrived() { return this.safar && this.distance >= journeyEnd }
+  get levelEnd() { return this.level * levelLength + finishDistance }
+  get levelDistance() { return this.distance - this.level * levelLength }
+  get levelTime() { return this.time }
+  get arrived() { return this.safar && this.distance >= this.levelEnd }
+  get segment() { return this.safar ? segmentAt(this.lap) : undefined }
+  get skillCount() {
+    if (!this.safar) return 0
+    switch (levels[this.level].skill) {
+      case 'combo': return this.bestCombo
+      case 'score': return this.score
+      case 'fruit': return this.fruit
+      case 'gate': return this.wrecked
+      case 'smash': return this.crushed + this.wrecked
+      case 'cascade': return this.cascades
+      case 'bridge': return this.crossings.bridged
+      default: return this.skillProgress
+    }
+  }
+  get skillMet() { return this.safar && this.skillCount >= levels[this.level].target }
   get finished() { return this.arrived ? true : this.kuan ? !!this.kuan.fate : this.newYear && this.distance >= 700 }
   get won() { return this.newYear && this.finished && this.picked === grapes.length }
-  get titan() { return this.time >= titanTime || !!(this.months & (1 << 9)) }
+  get titanAt() { return this.safar ? 30 : titanTime }
+  get titan() { return this.time >= this.titanAt || !!(this.months & (1 << 9)) }
   get hunter() { return this.titan || this.fruit >= threshold }
   get apex() { return this.titan || this.fruit >= apex }
   get at() { return this.distance % length }
@@ -704,16 +844,20 @@ export class Run {
   }
   ground(s: number, x: number) { return ground(s, x) + this.lift(s, x) }
   get inPool() { return this.terrain === 'steps' && Math.abs(this.at - pool) < 10 }
+  get tide() {
+    if (!this.safar || this.terrain !== 'steps') return 0
+    return ease((this.at - 190) / 60) * (1 - ease((this.at - 260) / 17))
+  }
   get finisher() { return this.bound === terraces[2] || this.bound === chute.lip }
   get landingTarget() { return this.finisher ? (this.terrain === 'steps' ? pool : chute.stack) : axle }
   // He grows in the story too, but stays small enough for the cities to tower over him.
   get build() { return this.titan ? 2 : this.apex ? 1.7 : this.hunter ? 1.32 : 1 + this.fruit * .026 }
-  get rampage() { return !this.newYear && this.titan && this.time < titanTime + 4 }
+  get rampage() { return !this.newYear && this.titan && this.time < this.titanAt + 4 }
   get guardSmash() {
     return !this.newYear && !this.ranks.guard && this.time < guardWindow && this.refill && this.time >= this.guardReady
   }
   offersGuard(o: Thing) {
-    return this.endless && ((!this.lap && o.kind === 'gate' && o.s === firstGate) ||
+    return this.endless && ((!this.safar && !this.lap && o.kind === 'gate' && o.s === firstGate) ||
       (this.guardSmash && (o.kind === 'gate' || breakable(o.kind))))
   }
   get lantern() { return this.distance < this.rushEnd }
@@ -731,7 +875,16 @@ export class Run {
   get swingProgress() {
     return this.swing ? (this.at - this.swing.start) / (this.swing.end - this.swing.start) : 0
   }
+  private get skills() { return this.endless && !this.raasta }
   get monsoon() { return this.sprinting && this.ranks.lotus > 0 && this.ranks.wind > 0 }
+  get powerName() {
+    if (!this.skills) return ''
+    if (this.powerTime > 0) return 'Pralay'
+    if (this.sprinting && this.ranks.wind && this.ranks.guard) return 'Thunder'
+    if (this.monsoon) return 'Monsoon'
+    if (this.ranks.lotus && this.ranks.guard) return 'Earthquake'
+    return ''
+  }
   get pull() { return this.monsoon ? 11 : 1.28 + 1.22 * this.ranks.lotus }
 
   // A magnet must not collect the shortcut's rewards from the intact bridge.
@@ -766,7 +919,12 @@ export class Run {
     this.duckUntil = this.time + (this.newYear ? 0.94 : 1.09)
   }
 
-  get reach() { return this.months & 2 ? 9 : this.titan ? 7.2 : this.apex ? 6.1 : this.hunter ? 4.9 : 3.8 }
+  private get axleReach() { return this.months & 2 ? 9 : this.titan ? 7.2 : this.apex ? 6.1 : this.hunter ? 4.9 : 3.8 }
+  get reach() {
+    const base = this.axleReach
+    if (!this.skills) return base
+    return this.powerTime ? 12 : this.ranks.lotus && this.ranks.guard ? base * 1.45 : base
+  }
   private get aligned() {
     return this.terrain === 'steps' ? Math.abs(this.x) < 3.6
       : !!this.log && this.log.hits === chute.fences.length && Math.abs(this.log.x - this.x) < 2.4
@@ -775,7 +933,7 @@ export class Run {
     if (this.finisher) {
       return this.aligned && Math.abs(this.landingGap) < 6
     }
-    return !this.bound && !this.cart.used && Math.abs(this.landingGap) <= this.reach - 0.45 &&
+    return !this.bound && !this.cart.used && Math.abs(this.landingGap) <= this.axleReach - 0.45 &&
       Math.abs(this.x - this.cart.x) <= this.cart.half + 0.36
   }
   get timeScale() {
@@ -851,6 +1009,7 @@ export class Run {
 
   private eat() {
     this.fruit++
+    if (this.skills) this.score += 5 * this.combo
     this.energy = Math.min(1, this.energy + 0.023)
     this.events.push({ cue: 'bite' })
     if (!this.kuan?.invite && !this.titan && (this.fruit === threshold || this.fruit === apex)) {
@@ -865,6 +1024,38 @@ export class Run {
     this.guardReady = 0
     this.ranks.guard = 1
     this.events.push({ cue: 'shield', item: o, power: 'guard' })
+    this.combine()
+  }
+
+  private combine() {
+    if (this.skills && this.ranks.guard && this.ranks.wind && this.ranks.lotus && this.time >= this.powerReady) {
+      this.powerTime = 6
+      this.powerReady = this.time + 30
+      this.record('pralay')
+      this.events.push({ cue: 'power' })
+    }
+  }
+
+  private record(skill: typeof levels[number]['skill']) {
+    if (this.safar && levels[this.level].skill === skill) this.skillProgress++
+  }
+
+  // One scored link per beat. A spray of collateral from a single Stomp
+  // earns destruction points, but cannot instantly max the multiplier.
+  private link(points: number) {
+    if (!this.skills) return
+    const gap = this.time - this.streakAt
+    if (gap > .2) {
+      this.combo = gap <= 4 ? Math.min(5, this.combo + 1) : 1
+      this.bestCombo = Math.max(this.bestCombo, this.combo)
+      this.streakAt = this.time
+    }
+    this.score += points * this.combo
+  }
+
+  private resetCombo() {
+    this.combo = 1
+    this.streakAt = -10
   }
 
   private earnJugaad() {
@@ -878,6 +1069,15 @@ export class Run {
     this.crushed++
     const side = Math.sign(o.x - this.x) || 1
     this.events.push({ cue: 'break', item: o, side })
+    if (this.skills) {
+      this.score += 25 * this.combo
+      if (o.vehicle) this.record('vehicle')
+      if (o.kind === 'stall' || o.kind === 'barrow') {
+        const target = this.things.find(item => !item.used && item.s > o.s && item.s <= o.s + 20 &&
+          (item.kind === 'pots' || item.kind === 'jars' || item.kind === 'cane'))
+        if (target) this.reaction = { front: o.s, end: o.s + 20 }
+      }
+    }
     this.collectGuard(o)
     if (o.kind === 'wagon') {
       if (this.kuan && o.s === wagon.s) {
@@ -902,11 +1102,35 @@ export class Run {
       this.reverseFalls = true
       this.rush = 1.4
       this.events.push({ cue: 'axle', item: o })
+      this.link(175)
+      this.record('axle')
+      if (this.skills && this.fork) {
+        this.routeOpen = true
+        this.record('route')
+        this.events.push({ cue: 'route' })
+      }
       this.earnJugaad()
     }
   }
 
   private roll() {
+    const row = this.reaction
+    if (row) {
+      const start = row.front
+      row.front += 52 * step
+      for (const item of this.things) {
+        if (item.s > Math.min(row.front, row.end)) break
+        if (item.used || item.s <= start || !['pots', 'jars', 'cane'].includes(item.kind)) continue
+        this.crush(item)
+        if (!row.hit) {
+          row.hit = true
+          this.events.push({ cue: 'chain', item })
+          this.record('chain')
+          this.link(120)
+        }
+      }
+      if (row.front >= row.end) this.reaction = undefined
+    }
     if (this.terrain === 'market' && this.kuan?.passed === 'bridge' && this.at < 317) {
       const front = 303 + (this.at - 298) * 2.4
       for (const o of this.things) {
@@ -966,6 +1190,7 @@ export class Run {
         this.events.push({ cue: 'roll', item: o })
         if (w.hits === screens.length) {
           this.cascades++
+          this.link(200)
           this.energy = Math.min(1, this.energy + 0.35)
           this.reward = 0.44
           this.rewardX = o.x
@@ -988,11 +1213,13 @@ export class Run {
     this.log = undefined
     this.energy = 1
     this.rush = 1.4
+    this.link(225)
+    this.record(this.terrain === 'steps' ? 'tide' : 'timber')
     this.events.push({ cue: 'shatter' })
   }
 
   private flight(last: number, oldX: number, down: boolean) {
-    const launch = last < lip && this.at >= lip && Math.abs(this.x) <= rampWidth
+    const launch = last < lip && this.at >= lip && Math.abs(this.x) <= rampWidth && (this.segment?.ramp ?? true)
     const ledge = this.terrain === 'steps' ? terraces.find(s => last < s && this.at >= s)
       : this.terrain === 'chute' && last < chute.lip && this.at >= chute.lip ? chute.lip : undefined
     const pressed = this.diveQueued || (down && !this.wasDown)
@@ -1009,6 +1236,11 @@ export class Run {
       if (ledge) {
         this.momentum = Math.min(7, this.momentum + 2.4)
         this.airSpeed = this.finisher ? clamp(205 / this.speed - 1.35, 4.4, 7.2) : 3.5
+      } else if (this.safar && !launch) {
+        // A crest immediately before a rooftop or spike can turn downhill to
+        // uphill mid-jump. Follow the approaching grade, not the takeoff tangent.
+        const rise = this.ground(last + this.speed * .72, oldX) - this.altitude
+        this.airSpeed = 10.2 + clamp(rise / .72, -1, 5)
       } else this.airSpeed = launch ? 12.1 : 9.9 + clamp(slope * this.speed, -2, 3)
       this.buffer = 0
       this.events.push({ cue: ledge ? 'bound' : launch ? 'launch' : 'jump' })
@@ -1035,13 +1267,23 @@ export class Run {
             // Touchdown is between ticks. Include the distance swept during this step.
             const gap = Math.max(0, o.s - this.at, last - o.s)
             if (o.kind === 'cart') {
-              if (gap <= this.reach && lateral <= 0.36) this.crush(o, true)
+              if (gap <= this.axleReach && lateral <= 0.36) this.crush(o, true)
             } else if (Math.hypot(lateral, gap) <= this.reach) this.crush(o)
           }
-        } else if (this.launched && !this.bound) {
-          this.momentum = Math.max(this.momentum, 4.4)
-          this.events.push({ cue: 'glide' })
-        } else this.events.push({ cue: 'land' })
+        } else {
+          if (this.launched && !this.bound) {
+            this.momentum = Math.max(this.momentum, 4.4)
+            this.record('glide')
+            this.link(75)
+            this.events.push({ cue: 'glide' })
+          } else this.events.push({ cue: 'land' })
+          if (this.skills && !this.bound && this.ground(this.at - 2, this.x) - this.ground(this.at + 2, this.x) > .38) {
+            this.perfect = 1.5
+            this.link(150)
+            this.record('perfect')
+            this.events.push({ cue: 'perfect' })
+          }
+        }
         this.airSpeed = 0
         this.bound = 0
         this.diving = this.launched = false
@@ -1063,6 +1305,18 @@ export class Run {
   }
 
   private loseGround(o: Thing) {
+    if (o.kind === 'rock' || o.kind === 'low' || o.kind === 'arch') {
+      if (this.powerTime > 0 || this.powerName === 'Thunder') {
+        if (!this.powerTime) {
+          this.energy = Math.max(0, this.energy - .3)
+          if (!this.energy) this.exhausted = true
+        }
+        o.used = o.deflected = true
+        this.events.push({ cue: 'break', item: o, side: Math.sign(o.x) || 1 })
+        return
+      }
+    }
+    this.resetCombo()
     if (!this.newYear && o.kind !== 'collapse' && (this.guarded > 0 || this.rampage)) {
       o.used = o.deflected = true
       return
@@ -1099,13 +1353,15 @@ export class Run {
       if (this.branch * o.x < 0) this.things.find(item => item.kind === 'gap')!.used = true
       o.used = true
     } else if (this.at >= o.s - 3) {
-      if (this.y < 0.65) this.loseGround(o)
+      if (!this.routeOpen && this.y < 0.65) this.loseGround(o)
       else if (this.at >= o.s + 3) {
         o.used = true
         this.shortcut = 1.25
         this.energy = Math.min(1, this.energy + 0.38)
         this.lead = Math.min(maxLead, this.lead + 4)
         this.events.push({ cue: 'shortcut' })
+        this.link(250)
+        this.record('shortcut')
       }
     }
   }
@@ -1116,6 +1372,9 @@ export class Run {
     // One pace for everyone: dares and the daily route have no sprint.
     if (this.kuan?.invite || this.raasta) sprint = false
     this.ticks++
+    if (this.combo > 1 && this.time - this.streakAt > 4) this.resetCombo()
+    this.perfect = Math.max(0, this.perfect - step)
+    this.powerTime = Math.max(0, this.powerTime - step)
     if (this.guardReady && this.time >= this.guardReady &&
       !this.things.some(o => o.kind === 'blessing' && !o.used && o.s >= this.at && o.s - this.at < 28)) {
       this.guardReady = 0
@@ -1138,8 +1397,11 @@ export class Run {
       : sprint && active ? 8 - 5 * ease((this.sprintTime - 0.7) / 1.8) : 0
     const pressure = this.safar ? .45 * clamp((this.time - chaseStart) / 105, 0, 1) : this.newYear ? clamp((this.time - chaseStart) / 55, 0, 1)
       : 0.45 * clamp((this.time - chaseStart) / 105, 0, 1) + 0.55 * ease((this.time - guardWindow) / 30)
-    const target = 17.5 + Math.min(4.5, this.distance / 16) + 2.6 * Math.min(1, this.rush * 2) + sprintBoost + this.momentum
-    const pace = Math.min(31, target) + pressure * 5 + 4 * Math.min(1, this.shortcut * 2)
+    const current = this.safar ? this.levelDistance : this.distance
+    const target = 17.5 + Math.min(4.5, current / 16) + 2.6 * Math.min(1, this.rush * 2) + sprintBoost + this.momentum
+    const boost = 3 * Math.min(1, this.perfect * 2) + (this.skills && this.monsoon ? 1.8 : 0)
+    const drag = this.inPool && !this.y && !this.rush ? 4 * this.tide : 0
+    const pace = Math.min(this.safar ? 30 : 31, target + boost) + pressure * 5 + 4 * Math.min(1, this.shortcut * 2) - drag
     if (!this.kuan?.invite) this.speed += (pace - this.speed) * (this.y ? 0.014 : 0.085)
     const dx = this.speed * step
     this.distance += dx
@@ -1176,6 +1438,7 @@ export class Run {
       if (challenge.goal && this.events.some(e => e.cue === 'jump')) challenge.jumped = true
       challenge.check(this.at, this.x, this.y, bend(this.at) + this.x - bend(well.s) - well.x)
       if (challenge.fate === 'well' && this.endless && this.jugaad === 'ready') {
+        this.resetCombo()
         challenge.fate = undefined
         challenge.rescued = true
         this.jugaad = 'spent'
@@ -1186,10 +1449,12 @@ export class Run {
       }
       if (challenge.fate) return
       if (!grazed && challenge.grazed) {
+        this.resetCombo()
         this.lead = challenge.invite ? 1 : Math.max(0, this.lead - 2)
         this.events.push({ cue: 'graze' })
       }
       if (!passed && challenge.passed) {
+        if (!challenge.grazed) { this.record('well'); this.link(100) }
         this.events.push({ cue: 'pass' })
         if (challenge.passed === 'jump') this.crossings.jumped += challenge.flewWide ? 0 : 1
         else if (challenge.passed === 'bridge') this.crossings.bridged++
@@ -1207,7 +1472,7 @@ export class Run {
         }
       }
       if (challenge.invite) this.lead = Math.min(5.5, this.lead + dx / 55)
-      if (last < milestoneBell && this.distance >= milestoneBell && !this.lap) {
+      if (!this.safar && last < milestoneBell && this.distance >= milestoneBell && !this.lap) {
         this.energy = 1
         this.events.push({ cue: 'milestone' })
       }
@@ -1221,17 +1486,19 @@ export class Run {
     }
     if (!this.y && !this.swing && Math.floor(this.stride * 2) !== Math.floor(stride * 2)) {
       this.events.push({ cue: 'step' })
-      if (this.titan && (!this.newYear || (this.sprinting && this.at > bridge.exit))) {
+      if (this.powerTime || (this.titan && (!this.newYear || (this.sprinting && this.at > bridge.exit)))) {
         for (const item of this.things) {
-          if (item.s > this.at + this.reach) break
-          if (item.used || item.s < this.at - this.reach) continue
+          const radius = this.powerTime ? 12 : this.newYear ? this.reach : 7.2
+          if (item.s > this.at + radius) break
+          if (item.used || item.s < this.at - radius) continue
           const light = item.kind === 'pots' || item.kind === 'jars' || (item.kind === 'cane' && item.s > bridge.exit)
           const market = this.terrain === 'market' && item.s > bridge.exit && item.kind !== 'wagon' && breakable(item.kind)
           if (market && item.kind === 'pots' && item.s >= 303 && this.kuan?.built) continue
-          if (!light && !market) continue
+          const rampage = this.powerTime && breakable(item.kind) && item.kind !== 'wagon' && item.kind !== 'cart'
+          if (!light && !market && !rampage) continue
           if (item.s >= bridge.entry && item.s < bridge.exit && !this.canPull(item)) continue
           if (this.terrain === 'chute' && chute.fences.includes(item.s)) continue
-          if (Math.hypot(item.s - this.at, item.x - this.x) < this.reach) this.crush(item)
+          if (Math.hypot(item.s - this.at, item.x - this.x) < radius) this.crush(item)
         }
       }
     }
@@ -1241,19 +1508,12 @@ export class Run {
       this.lastLanding = this.landing ?? this.lastLanding
       this.landing = undefined
       this.lapStart = this.time
-      this.enterLap(this.newYear || this.raasta ? this.next : this.safar ? journeyCourse(this.lap, this.routeSeed, this.lapStart)
-        : course(this.lap, this.routeSeed, this.lapStart))
-      if (this.safar && this.lap % lapsPerChapter === 0) {
-        // A new chapter is a breather: full energy, a clear lead and one shield.
-        this.energy = 1
-        this.lead = maxLead
-        this.ranks.guard = 1
-        this.events.push({ cue: 'chapter' })
-      }
+      this.enterLap(this.newYear || this.raasta || this.safar ? this.next : course(this.lap, this.routeSeed, this.lapStart))
     }
     if (last < axle + 4 && this.at >= axle + 4) this.events.push({ cue: 'surge' })
-    if (this.safar && timeGates.some(s => last < s && this.at >= s) && this.distance < journeyEnd - 60) {
-      this.events.push({ cue: 'slip' })
+    if (this.safar) {
+      const gate = timeGate(this.lap)
+      if (last < gate && this.at >= gate) this.events.push({ cue: 'slip' })
     }
     if (this.endless && this.apex && this.roarAge === Infinity && last < 228 && this.at >= 228) {
       this.roarAge = 0
@@ -1288,7 +1548,7 @@ export class Run {
         this.events.push({ cue: 'torch' })
       }
     }
-    if (this.ticks === titanTime / step) {
+    if (this.ticks === this.titanAt / step) {
       this.events.push({ cue: 'minute' })
     }
     const scale = this.safar ? this.build : this.titan ? titanSize : this.apex ? apexSize
@@ -1306,6 +1566,9 @@ export class Run {
         if (o.kind === 'arch') this.duckUntil = 0
         if (!this.dragging && !o.deflected && o.kind !== 'gap' && isHazard(o)) {
           this.lead = Math.min(maxLead, this.lead + 2)
+          if (o.kind !== 'fork') this.link(100)
+          if (o.train) this.record('train')
+          if (o.kind === 'arch') this.record('duck')
         }
       }
       if (o.used) continue
@@ -1352,6 +1615,7 @@ export class Run {
         if (power === 'guard') this.refill = false
         this.energy = Math.min(1, this.energy + 0.22)
         this.events.push({ cue: 'blessing', power })
+        this.combine()
       } else if (o.kind === 'tape') {
         if (this.y > 1.4) continue
         o.used = true
@@ -1375,11 +1639,12 @@ export class Run {
         o.used = true
         this.collectGuard(o)
         if (o.s === openingGate) this.rackFall = 0.28
-        if (o.s === rushGate && this.apex && this.sprinting && Math.abs(this.x) < 1.5) {
+        if (!this.safar && o.s === rushGate && this.apex && this.sprinting && Math.abs(this.x) < 1.5) {
           this.splinterS = o.s
           this.events.push({ cue: 'splinters', item: o })
         }
         this.wrecked++
+        this.link(75)
         this.lead = Math.min(maxLead, this.lead + 1.15)
         this.bestChain = Math.max(this.bestChain, ++this.chain)
         this.energy = Math.min(1, this.energy + (this.apex ? 0.18 : this.hunter ? 0.14 : 0.1))
@@ -1414,6 +1679,7 @@ export class Run {
       this.starter = false
       this.ranks.guard = 1
       this.events.push({ cue: 'shield', power: 'guard' })
+      this.combine()
     }
     if (this.newYear && this.distance >= firstWall) this.starter = false
     if (challenge?.invite && this.at >= challenge.finish) challenge.complete(this.fruit, this.cascades)

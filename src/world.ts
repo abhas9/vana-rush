@@ -3,7 +3,7 @@ import { starter } from './assets'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { createRex } from './rex'
-import { buildTrail } from './ground'
+import { buildTrail, openSpan, poolHeight } from './ground'
 import { createEncounters, halo } from './encounters'
 import { createEffects } from './impact'
 import { axle, bend, ford, ground, heading, lampX, lip, powers, riverLamps, surface, wet, type Event, Run } from './run'
@@ -17,7 +17,7 @@ import { createPortal } from './portal'
 import { createBloom } from './bloom'
 import { createRifts } from './rift'
 import { looks } from './biome'
-import { chapters, type Biome } from './safar'
+import { chapters } from './safar'
 
 const { lerp, damp, smoothstep, clamp } = T.MathUtils
 
@@ -384,7 +384,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   const portal = createPortal(scene, glow, maps.past)
   const rifts = createRifts(scene, street, glow, air, low)
   const wells = createWells(scene, kit, maps, rex, hatchling)
-  const landscape = scenery(scene, air, maps.powder, glow)
+  const landscape = scenery(scene, air, maps.powder, glow, maps.detail)
   const effects = createEffects(scene, glow, kit.Wood, air, maps.powder)
   const shadow = new T.Mesh(new T.PlaneGeometry(2.6, 4.5), new T.MeshBasicMaterial({
     map: glow, color: 0x351501, depthWrite: false, transparent: true,
@@ -454,6 +454,14 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
       case 'slip': warp = 1; boost = 1; tremor = .12; break
       case 'sprint': case 'torch': tremor = 0.055; break
       case 'graze': tremor = .13; landing = 1; break
+      case 'perfect': landing = 1; boost = .75; break
+      case 'power':
+        blessing.set(0xff77ce)
+        pulse = boost = 1
+        tremor = .12
+        break
+      case 'route': blessing.set(0xffd54a); pulse = boost = 1; break
+      case 'chain': tremor = .085; boost = .36; break
       case 'span': case 'pass': case 'milestone': case 'market': case 'jugaad': case 'pail':
       case 'lantern': case 'finish': case 'minute': case 'cascade': case 'shortcut':
         blessing.set(0xffb23c)
@@ -531,9 +539,11 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     }
     const s = run.at, x = run.x + bend(s), y = run.ground(s, run.x)
     const tilt = Math.atan((run.ground(s + 4, run.x) - run.ground(s - 4, run.x)) / 8)
-    const valley = smoothstep(s, lip - 23, lip + 5) * (1 - smoothstep(s, axle, axle + 25))
+    const valley = run.segment?.ramp === false ? 0 : smoothstep(s, lip - 23, lip + 5) * (1 - smoothstep(s, axle, axle + 25))
     const descent = run.terrain === 'chute' || run.terrain === 'steps'
-    const overlook = descent ? smoothstep(s, 150, 188) * (1 - smoothstep(s, 259, 302)) : 0
+    const split = run.safar && run.fork ? smoothstep(s, 112, 140) * (1 - smoothstep(s, 178, 205)) : 0
+    const overlook = Math.max(split * (openSpan(run) ? .95 : .72),
+      descent ? smoothstep(s, 150, 188) * (1 - smoothstep(s, 259, 302)) : 0)
     const pitch = descent ? Math.atan((run.ground(s + 17, 0) - run.ground(s - 14, 0)) / 31)
       : Math.atan((run.ground(s + 10, run.x) - run.ground(s - 7, run.x)) / 17)
     lift = damp(lift, run.y, reduced.matches ? 8 : 12, sceneDt)
@@ -541,7 +551,8 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     const narrow = 1 - smoothstep(camera.aspect, 0.48, 1.34)
     const shake = reduced.matches ? 0 : Math.sin(clock * 94) * tremor
     intensity = damp(intensity, run.sprinting ? 1 : 0, 6.6, dt)
-    const rush = reduced.matches ? 0 : Math.max(intensity * 1.46, smoothstep(run.rush, 0, 1))
+    const rush = reduced.matches ? 0 : Math.max(intensity * 1.46, smoothstep(run.rush, 0, 1),
+      .68 * smoothstep(run.perfect, 0, 1), .88 * smoothstep(run.powerTime, 0, .65))
     if (run.hit) crash = Math.min(1, crash + dt * 3.5)
     if (!idle) chase = run.vx || run.y || run.sprinting || run.crouch ? 1 : Math.min(1, chase + dt * 2.7)
     const mix = idle ? 0 : smoothstep(chase, 0, 1)
@@ -592,7 +603,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     river.update(run, clock, sceneDt, moon, reduced.matches)
     falls.update(clock, run, sceneDt, reduced.matches)
     if (run.safar && air.here !== 'baoli' && air.here !== 'narmada') falls.group.visible = false
-    street.update(run)
+    street.update(run, reduced.matches)
     const tear = Math.max(portal.update(run, clock, reduced.matches, idle), warp * .8, rifts.flash * .5)
     rifts.update(run, camera, clock, sceneDt, idle)
     if (rifts.flash > .1) tremor = Math.max(tremor, .05 * rifts.flash)
@@ -600,12 +611,17 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     sun.target.position.set(x, y, -s - 10)
     sun.position.set(x + 22, y + 38, -s - 26)
     sun.intensity = 3.86 - shade - moon * 0.24 - dusk * 1.65
-    rim.position.z = run.kuan ? 6 : -5
-    rim.intensity = run.kuan ? 2.15 : 1.15
+    rim.position.z = run.safar || run.kuan ? 6 : -5
+    rim.intensity = run.safar || run.kuan ? 2.15 : 1.15
     sun.color.setHex(0xffeed1).lerp(night, dusk)
     ambient.color.setRGB(0.81 - moon * 0.14 - dusk * 0.42, 0.95 - dusk * 0.62, 1 - dusk * 0.24)
     fog.color.setRGB(0.42 - moon * 0.09 - dusk * 0.26, 0.38 + moon * 0.08 - dusk * 0.38, 0.31 + moon * 0.16 - dusk * 0.22)
     air.light(sun, rim, ambient, fog)
+    if (run.powerTime || run.powerName === 'Monsoon') {
+      const charge = run.powerTime ? smoothstep(run.powerTime, 0, .6) : .68
+      rim.color.lerp(run.powerTime ? night : teal, charge)
+      rim.intensity += 1.3 * charge
+    }
     if (tear > 0) {
       rim.color.lerp(teal, tear)
       rim.intensity += 2.4 * tear
@@ -618,9 +634,9 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     rex.root.rotation.set(0, Math.PI / 2 + yaw - run.vx * 0.024, run.launched ? (run.diving ? -0.16 : 0.04) : tilt, 'YXZ')
     const echo = !run.safar || reduced.matches || idle || run.hit ? 0 : Math.max(warp, intensity * .75, smoothstep(run.rush, 0, 1) * .55)
     rex.echo(echo, clock, yaw)
-    rex.weather(run.safar ? air.rain : 0, run.safar ? looks[air.here].dust * (1 - air.blend) + looks[air.ahead].dust * air.blend : 0)
+    rex.weather(run.safar ? air.rain : 0, run.safar ? looks[air.here].dust : 0)
     rex.pose(run, clock, idle || reunion, bite, landing, crash, boost, smoothstep(ending, 2.76, 3.9))
-    shadow.position.set(x, y + 0.045, -s)
+    shadow.position.set(x, run.safar && run.inPool ? poolHeight(run) + .04 : y + .045, -s)
     shadow.rotation.set(-Math.PI / 2 + tilt, yaw, 0, 'YXZ')
     shadow.scale.setScalar(run.size)
     shadow.material.opacity = Math.max(0.16, 0.86 - run.y * 0.21)
@@ -643,8 +659,8 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     }
     const tumble = !reduced.matches && run.kuan?.falling(ending)
     trail.move(run, tumble)
-    props.update(run, clock, idle)
-    const tableau = !!run.kuan && ((idle && !run.safar) || (run.finished && !tumble))
+    props.update(run, clock, idle, reduced.matches)
+    const tableau = !!run.kuan && ((idle && !run.safar) || (run.kuan.fate && !tumble))
     shadow.visible = !tableau
     props.models.visible = !tableau
     wells(run, camera, clock, ending, reduced.matches, idle, shadow)
@@ -657,11 +673,11 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     if (!renderer.shadowMap.autoUpdate && (idle || !(frameCount % 2))) renderer.shadowMap.needsUpdate = true
     renderer.render(scene, camera)
     if (bloom && quality >= .8) {
-      const glare = run.safar ? looks[air.blend > .5 ? air.ahead : air.here].glare : undefined
+      const glare = run.safar ? looks[air.here].glare : undefined
       if (glare) {
         const view = sky.material.uniforms.view.value
         light.set((glare[0] - .5 - view.x) / view.z + .5, (glare[1] - .53 - view.y) / .91 + .5,
-          glare[2] * (1 - .6 * air.focus) * Math.abs(1 - 2 * air.blend))
+          glare[2] * (1 - .6 * air.focus))
         if (Math.abs(light.x - .5) > 1.1 || Math.abs(light.y - .5) > 1.1) light.z = 0
       } else light.z = 0
       bloom(light, run.safar ? .8 : .5)
@@ -710,12 +726,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   return {
     draw, reset, cue, equip: rex.equip, portrait,
     onSound: rifts.onSound,
-    // Fetch a chapter's sky and road, and the one after it.
-    async prepare(chapter: number) {
-      const places: Biome[] = [chapters[chapter].id, chapters[Math.min(chapter + 1, chapters.length - 1)].id]
-      await want(places[0])
-      void want(places[1])
-    },
+    prepare(chapter: number) { return want(chapters[chapter].id) },
     changeCamera() { centered = !centered; return centered },
   }
 }

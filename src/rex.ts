@@ -74,6 +74,29 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
           float stripe = smoothstep(.48,.96,mark) * smoothstep(.08,.24,p.y);
           diffuseColor.rgb = mix(hideBase,hideAccent,stripe) * (.16 + 2.55*grain);
           totalEmissiveRadiance += hideAccent * stripe * .12;
+        } else if (hideKind > 6.5) {
+          vec2 uv = vec2(p.x+.5,clamp(2.*p.y-.24*abs(p.z),.01,.99));
+          float band = texture2D(markings,vec2(uv.x,uv.y/3.)).r;
+          float wave = p.x*44.+sin(p.y*36.)*1.35+abs(p.z)*15.;
+          float stripe = smoothstep(.15,.92,cos(wave));
+          float mark;
+          vec3 edge;
+          if (hideKind < 7.5) {
+            // Palash: ember-coloured, overlapping petals on the shoulders.
+            mark = smoothstep(.34,.86,band+.31*stripe);
+            edge = vec3(1.,.065,.009)*stripe;
+          } else if (hideKind < 8.5) {
+            // Neel: pairs of turquoise ripples breaking across navy scales.
+            float ripple = abs(sin(p.y*73.+.64*sin(wave)+p.z*16.));
+            mark = smoothstep(.75,.99,ripple)*(.18+.82*band);
+            edge = vec3(.0,.19,.75)*band;
+          } else {
+            // Surya: fanned gold rays and an ivory dorsal ridge.
+            mark = smoothstep(.3,.8,texture2D(markings,vec2(uv.x,(uv.y+1.)/3.)).r+stripe*.32);
+            edge = vec3(1.,.64,.28)*smoothstep(.47,.74,p.y+grain*.32);
+          }
+          diffuseColor.rgb = mix(hideBase,hideAccent,mark)*(.27+3.4*grain)+edge*.36;
+          totalEmissiveRadiance += hideAccent*mark*.21+edge*.12;
         } else if (hideKind > 4.5) {
           vec2 sky = vec2(p.x + .38 * p.z, p.y + .23 * abs(p.z));
           vec2 cell = floor(sky * 94.);
@@ -117,8 +140,8 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
     pattern.value = i
     base.setHex(hides[i].base)
     accent.setHex(hides[i].accent)
-    material.metalness = i === 3 ? 0.32 : i === 1 ? 0.24 : 0
-    material.roughness = i === 2 || i === 5 ? 0.45 : i === 3 || i === 1 ? 0.56 : 0.9
+    material.metalness = i === 3 || i === 9 ? 0.32 : i === 1 ? 0.24 : 0
+    material.roughness = i === 2 || i === 5 || i === 8 ? 0.45 : i === 3 || i === 1 || i === 9 ? 0.56 : 0.9
   }
   for (const map of [color, normal, roughness]) map.flipY = false
   root.traverse(obj => {

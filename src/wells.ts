@@ -165,7 +165,7 @@ export function createWells(scene: T.Scene, kit: Kit, maps: Record<string, T.Tex
     }
     group.visible = true
     trim.visible = run.ceremonial
-    if (run.endless && run.distance >= milestoneBell && run.distance < milestoneBell + 60) rex.crown.visible = true
+    if (run.endless && !run.safar && run.distance >= milestoneBell && run.distance < milestoneBell + 60) rex.crown.visible = true
     const w = k.well
     const pos = rings[k.index].position
     const t = reduced && k.fate ? 3 : ending
@@ -180,7 +180,7 @@ export function createWells(scene: T.Scene, kit: Kit, maps: Record<string, T.Tex
       rim.position.y = run.ground(w.s, w.x)
       rim.rotation.x = Math.atan((run.ground(w.s + 2, w.x) - run.ground(w.s - 2, w.x)) / 4)
     })
-    goal.visible = !k.invite && !run.lap && run.distance > milestoneBell - 80
+    goal.visible = !run.safar && !k.invite && !run.lap && run.distance > milestoneBell - 80
     const ringAge = Math.max(0, run.distance - milestoneBell + 4) / run.speed
     bell.rotation.z = reduced ? 0 : Math.sin(ringAge * 10) * Math.max(0, .72 - ringAge * .36)
     planks.visible = k.built && !k.fate && rings[k.index].visible

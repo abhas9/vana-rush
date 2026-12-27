@@ -25,6 +25,9 @@
       <symbol id="pad" viewBox="0 0 24 24"><path d="M7 5h10q4 0 5 12c.3 3-3 4-5 1l-2-3H9l-2 3c-2 3-5.3 2-5-1Q3 5 7 5Z"/><path d="M5 10h5M7.5 7.5v5M15 11h.1M18 9h.1"/></symbol>
       <symbol id="grapes" viewBox="0 0 24 24"><path d="M12 7q0-6 7-5-1 5-7 5L9 2" stroke="#adf289"/><g stroke="#44245d" stroke-width="1" fill="#d496ff"><circle cx="5" cy="9" r="4"/><circle cx="19" cy="9" r="4"/><circle cx="12" cy="9" r="4"/><circle cx="8" cy="15" r="4"/><circle cx="16" cy="15" r="4"/><circle cx="12" cy="20" r="3.5"/></g></symbol>
       <symbol id="pauseIcon" viewBox="0 0 24 24"><path d="M8 6V18M16 6V18" stroke-width="4"/></symbol>
+      <symbol id="starIcon" viewBox="0 0 24 24"><path d="m12 2 3 6.5 7 1-5 4.9 1.2 7L12 18l-6.2 3.4 1.2-7-5-4.9 7-1z"/></symbol>
+      <symbol id="lockIcon" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v1"/></symbol>
+      <symbol id="tapeIcon" viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="15" rx="2"/><path d="M6 20l1-4h10l1 4"/><circle cx="7" cy="11" r="2"/><circle cx="17" cy="11" r="2"/></symbol>
       <symbol id="shieldIcon" viewBox="0 0 24 24"><path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6Z"/><path d="m8 12 3 3 5-6"/></symbol>
       <symbol id="bucketIcon" viewBox="0 0 24 24"><path d="M3 9h18l-3 12H6Z M5 9a7 7 0 0 1 14 0M6 17h12"/></symbol>
       <symbol id="sunIcon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></symbol>
@@ -54,12 +57,32 @@
       <h1><span id="topLine">Vana</span><br><em id="bottomLine">Rush</em></h1>
       <h2 id="title"></h2>
       <p id="tagline">He fell out of his time and into ours.</p>
+      <p id="runScore" hidden></p>
       <p id="result"></p>
-      <div id="chapters" role="group" aria-label="Chapters" hidden></div>
+      <div id="campaign" hidden>
+        <div class="route-heading">
+          <span id="chapterTitle"></span>
+          <button id="hidesLink" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#starIcon"/></svg><span id="starCount"></span> Hides &rsaquo;</button>
+        </div>
+        <div id="chapters" role="group" aria-label="Safar chapters"></div>
+        <div id="levels" role="group" aria-label="Levels in this chapter"></div>
+        <div id="levelName"></div>
+        <div id="objectives" role="list" aria-label="Level stars">
+          <span role="listitem"><svg aria-hidden="true"><use href="#starIcon"/></svg>Clear</span>
+          <span role="listitem"><svg aria-hidden="true"><use href="#starIcon"/></svg><span id="timeGoal"></span></span>
+          <span role="listitem"><svg aria-hidden="true"><use href="#starIcon"/></svg><span id="skillGoal"></span></span>
+        </div>
+        <div id="attempt"></div>
+        <div id="pauseStats"></div>
+        <div id="records"></div>
+        <button id="unlock" aria-haspopup="dialog" hidden></button>
+      </div>
       <div id="rules"><span><i class="claws"></i>Smash gold</span><span><i class="danger"></i>Avoid red</span></div>
       <div id="actions">
         <button id="today" hidden><svg><use href="#sunIcon"/></svg>Aaj Ka Raasta <span id="todayName"></span></button>
         <button id="go"><span id="action">Start run</span><svg viewBox="0 0 28 24"><path d="m5 4 8 8-8 8m10-16 8 8-8 8" stroke-width="4"/></svg></button>
+        <button id="retryLevel" hidden>Retry</button>
+        <button id="chooseLevel" hidden>Levels</button>
         <button id="continue" aria-keyshortcuts="R" aria-describedby="checkpointNote" hidden>
           <svg viewBox="0 0 24 24"><path d="M5 21V4c5-5 9 4 15-1v11c-6 5-10-4-15 1"/></svg>
           <span id="continueLabel"></span><kbd>R</kbd>
@@ -96,14 +119,17 @@
         <p class="journalNote">Complete a set to equip its reward automatically.</p>
       </section>
       <section id="skins" hidden>
-        <canvas id="portrait" width="640" height="264" aria-label="Selected Rex preview"></canvas>
+        <div id="hidePreview">
+          <canvas id="portrait" width="640" height="264" aria-label="Selected Rex preview"></canvas>
+          <p id="hideProgress"></p>
+        </div>
         <div id="hides"></div>
-        <p class="journalNote">Tap to preview. Unlocked hides equip automatically.</p>
+        <p class="journalNote">Tap a locked hide to preview, or an unlocked hide to equip. Hides are cosmetic only.</p>
       </section>
       <section id="tapes" hidden>
         <p id="tapeCount"></p>
         <div id="tapeList"></div>
-        <p class="journalNote">One tape is hidden in every chapter of Safar.</p>
+        <p class="journalNote">Look for a tape in level 3 of each chapter. You keep it even if you fall.</p>
       </section>
       <section id="credits" hidden>
         <h3>3D models, CC BY 4.0</h3>
@@ -117,17 +143,29 @@
         <div id="phoneSettings">
           <h3>Tilt sensitivity</h3>
           <div id="sensitivity" role="group" aria-label="Tilt sensitivity"><button>Gentle</button><button>Normal</button><button>Quick</button></div>
-          <button id="replay">Replay lessons</button>
+          <button id="replay">Replay tutorial</button>
+          <p>Practise all five moves, then start Level 1–1.</p>
+          <button id="resetHints">Reset in-run hints</button>
         </div>
+        <h3>Safar</h3>
+        <p>Finish a level to open the next one. Earn a star for <b>finishing</b>, one for <b>meeting the target time</b> and one for the <b>skill goal</b>. Finish to bank your stars. You can earn them on separate runs.</p>
+        <p>Replay any open level for a faster time or higher score. Collect stars to unlock <b>Rex hides</b>. Find a radio tape in level 3 of each chapter.</p>
+        <h3>Moves &amp; score</h3>
+        <p><b>Steer</b> by tilt, drag or A/D. Swipe up or press Space to jump. Swipe down or press S to duck, or stomp in midair. Hold Rush or Shift to sprint.</p>
+        <p>Chain clean moves within four seconds for up to <b>5&times; points</b>. Land naturally on a downslope for a <b>Perfect</b> speed boost. Take the gold ramp, line up with the cart and <b>stomp its axle</b> to bridge the fast lane.</p>
+        <h3>Combine blessings</h3>
+        <p><b>Lotus</b> attracts fruit. <b>Wind</b> extends sprints. <b>Guard</b> blocks a hit. Steer toward a blessing to add it to your run.</p>
+        <p><b>Monsoon</b> &middot; Lotus + Wind. Sprint for more speed and a stronger fruit pull.</p>
+        <p><b>Thunder</b> &middot; Wind + Guard. Sprint to block ordinary obstacles. Each hit uses 30% of your energy.</p>
+        <p><b>Earthquake</b> &middot; Lotus + Guard. Your stomps reach farther.</p>
+        <p><b>Pralay</b> &middot; Collect all three for a six-second rampage. Pick up another blessing after 30 seconds to trigger it again.</p>
+        <p>No combination protects you from <b>wells, gaps or a collapsing trail</b>.</p>
         <h3>Survival</h3>
-        <p><b><svg><use href="#shieldIcon"/></svg> Guard</b> blocks one obstacle hit. Smash the first gold gate to earn it. It cannot catch a fall.</p>
-        <p><b><svg><use href="#bucketIcon"/></svg> Jugaad</b> saves one well fall automatically. Stomp a cart axle or cross on the logs to earn it. No stacking or refills. Endless only.</p>
+        <p><b><svg><use href="#shieldIcon"/></svg> Guard</b> blocks one obstacle hit. Each Safar level starts with Guard. Smash the first gold gate in Endless to earn it.</p>
+        <p><b><svg><use href="#bucketIcon"/></svg> Jugaad</b> saves one well fall automatically. Stomp a cart axle or cross on the logs to earn it. No stacking or refills.</p>
         <p><b>Khai</b> means broken ground. Neither power saves you. Steer inward. Release Duck when the trail catches up.</p>
-        <h3>Movement &amp; blessings</h3>
-        <p><b>Steer</b> by tilt, drag or A/D. Swipe up or press Space to jump. Swipe down or press S to duck, or stomp in midair.</p>
-        <p><b>Lotus</b> pulls in fruit. <b>Wind</b> extends sprints. Sprint with both to activate <b>Monsoon</b> and draw fruit across the trail.</p>
         <p><b>Lantern Rush</b> refills sprint energy when you sprint past three torch pairs. Sprint is optional.</p>
-        <p><b>Titan</b> arrives at 60 seconds in Endless. Stomp through the market with four seconds of obstacle protection, not well protection.</p>
+        <p><b>Titan</b> arrives at 30 seconds in Safar and 60 seconds in Endless. Stomp through the market with four seconds of obstacle protection, not well protection.</p>
         <p><b>Blue lotus &amp; crown</b> are visual discoveries. The first milestone bell refills Rush and lends you a crown.</p>
       </section>
     </dialog>
@@ -143,16 +181,25 @@
     <div id="card" aria-live="polite" hidden><span></span><strong></strong><em></em></div>
     <div id="answer" aria-live="polite"></div>
     <button id="fastRetry" hidden>Retry</button>
+    <div id="practiceBar">
+      <span>Practice <b id="practiceCount"></b></span>
+      <button id="skipTutorial" aria-label="Skip tutorial">Skip</button>
+    </div>
     <div id="hud">
       <div id="wishHud">
         <div><svg><use href="#grapes"/></svg><b id="picked"></b><span id="month"></span></div>
         <div id="months" aria-hidden="true"></div>
       </div>
       <div id="distance"><span id="meters">0</span><small>m</small><span id="continued" hidden>Continued</span></div>
+      <div id="scoreHud" hidden><b id="multiplier"></b><span id="points"></span></div>
       <div id="wellHud" hidden></div>
-      <div id="tapeHud" hidden></div>
+      <div id="stageHud" hidden>
+        <div><b id="stageIndex"></b><span id="landmark"></span><svg id="tapeHud" aria-label="Radio tape"><use href="#tapeIcon"/></svg><span id="timer"><span id="elapsed"></span><span id="par"></span></span></div>
+        <div id="courseProgress"><i></i></div>
+        <div id="skillHud"><svg aria-hidden="true"><use href="#starIcon"/></svg><span id="skillName"></span><b id="skillValue"></b></div>
+      </div>
       <div id="level"><img src="./mango.svg" alt="Fruit"><b id="count">0</b><div><span id="stage">Young Rex</span><div id="meter"><i></i></div></div></div>
-      <div id="powers"><span id="lotus"></span><span id="wind"></span><span id="shield" hidden><svg><use href="#shieldIcon"/></svg><b id="guard"></b></span><span id="pail" hidden><svg><use href="#bucketIcon"/></svg>Jugaad</span></div>
+      <div id="powers"><span id="lotus"></span><span id="wind"></span><span id="shield" hidden><svg role="img" aria-label="Guard"><use href="#shieldIcon"/></svg><b id="guard"></b></span><span id="pail" hidden><svg role="img" aria-label="Jugaad"><use href="#bucketIcon"/></svg><b>Jugaad</b></span></div>
       <div id="challenge">
         <svg><use href="#flame"/></svg><svg><use href="#flame"/></svg><svg><use href="#flame"/></svg>
         <span id="mission">Sprint past torches</span>
@@ -172,14 +219,14 @@
           <use class="device" href="#phone" x="14" y="9" width="36" height="36"/>
           <use class="finger" href="#hand" x="17" y="12" width="30" height="30"/>
         </svg>
-        <span id="instruction"></span>
+        <span id="instruction" aria-live="polite"></span>
       </div>
       <div id="fork" hidden><b></b><b></b></div>
       <div id="choice" hidden><span>Steer to choose</span><div><b id="left"></b><b id="right"></b></div></div>
     </div>
     <div id="touch">
       <div id="stick"><div id="nub"></div></div>
-      <button id="sprint" aria-label="Hold to sprint"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M14 1 3 14h7l-1 9 12-14h-8z"/></svg>Rush</button>
+      <button id="sprint" aria-label="Hold to sprint"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M14 1 3 14h7l-1 9 12-14h-8z"/></svg><span id="rushLabel">Rush</span></button>
       <button id="duck"><svg><use href="#up"/></svg><span id="duckLabel">Duck</span></button>
       <button id="jump" aria-label="Jump"><svg><use href="#up"/></svg>Jump</button>
     </div>

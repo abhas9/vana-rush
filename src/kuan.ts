@@ -144,11 +144,11 @@ export class Kuan {
   grazed = false
   private crossed?: Move
 
-  constructor(invite?: Invite, lap = invite?.lap ?? 0, today?: Raasta) {
+  constructor(invite?: Invite, lap = invite?.lap ?? 0, today?: Raasta, slot?: number) {
     this.today = today
     this.invite = invite
     this.lap = lap
-    this.index = invite?.index ?? (lap ? recurringWell(lap) : 0)
+    this.index = invite?.index ?? slot ?? (lap ? recurringWell(lap) : 0)
     this.start = wells[this.index].s - 48
     this.route = today ?? (invite?.day ? routeFor(invite.day) : undefined)
     this.finish = invite && this.route?.goal === 'combo' ? 129 : invite ? wells[this.index].s + 14 : Infinity

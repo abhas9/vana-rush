@@ -1,4 +1,4 @@
-import { wet, type Event, type Run } from './run'
+import { wet, type Event, type Run, type Thing } from './run'
 
 const scores = [
   { root: 65.41, scale: [1, 1.125, 1.2, 1.5, 1.6], drone: [1, 1.5, 2], pace: [0, 6, 10] },
@@ -16,6 +16,9 @@ export class Sound {
   private filter = this.ctx.createBiquadFilter()
   private noise = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate)
   private beat = -1
+  private combo = 1
+  private power = ''
+  private train?: Thing
   private started = false
 
   constructor() {
@@ -160,6 +163,12 @@ export class Sound {
       this.hit(236, 196, .07, .36)
     }
     if (pulse % 4 === 2 || (run.sprinting && pulse % 2)) this.hit(5400, 1900, .04, .1, true)
+    if ((run.segment?.feature === 'rail' || run.segment?.feature === 'tunnel') && pulse % 4 === 0) {
+      for (const delay of [0, .115]) {
+        this.hit(690, 136, .12, .135, true, delay)
+        this.hit(472, 446, .036, .1, false, delay)
+      }
+    }
     // A four-bar phrase that turns back on itself, so the melody has a shape rather than a pattern.
     const phrase = [0, 2, 3, 2, 4, 3, 1, 0, 2, 4, 5, 4, 3, 1, 2, 0]
     if ([0, 3, 6, 10, 12].includes(pulse) && bar % 4 !== 3) {
@@ -184,7 +193,23 @@ export class Sound {
   cue(run: Run, { cue, power, item, bell = 0 }: Event) {
     const water = run.inPool ? 1 : wet(run.at)
     const heavy = run.size
-    if (cue === 'swing') {
+    if (cue === 'perfect') {
+      this.hit(554, 1108, .12, .22)
+      this.hit(1318, 1318, .115, .64, false, .09)
+    } else if (cue === 'power') {
+      this.hit(98, 38, .48, 1.31)
+      this.hit(330, 3200, .34, .85, true)
+      for (const [i, pitch] of [247, 370, 494, 740, 988].entries()) {
+        this.hit(pitch, pitch, .16, 1.44, false, .074 * i)
+        this.hit(pitch * 2.02, pitch * 2, .044, .81, false, .074 * i)
+      }
+    } else if (cue === 'route') {
+      for (const [i, pitch] of [587, 880, 1175, 1760].entries()) this.hit(pitch, pitch, .115, 1, false, .18 + i * .093)
+    } else if (cue === 'chain') {
+      for (const [i, pitch] of [523, 659, 784, 1046].entries()) {
+        this.hit(pitch, pitch * 1.01, .12, .43, false, i * .072)
+      }
+    } else if (cue === 'swing') {
       this.rope()
     } else if (cue === 'pail') {
       this.bucket()
@@ -247,8 +272,13 @@ export class Sound {
       this.hit(392, 75, 1.1, 0.31, true)
       this.hit(98, 34, 0.9, 0.53, false, 0.072)
       this.hit(3030, 180, 0.54, 0.29, true, 0.032)
+      if (run.powerName === 'Earthquake' || run.powerTime) this.hit(143, 41, .75, 1.28, true, .14)
     } else if (cue === 'break') {
-      if (item?.kind === 'pots' || item?.kind === 'jars') {
+      if (item?.vehicle || item?.train) {
+        this.hit(233, 48, .56, .38)
+        this.hit(4800, 650, .48, .32, true)
+        for (const [i, hz] of [985, 1694, 2736].entries()) this.hit(hz, hz * .73, .094, .41, false, .036 * i)
+      } else if (item?.kind === 'pots' || item?.kind === 'jars') {
         for (const [i, t] of [0, 0.043, 0.115].entries()) {
           this.hit(876 + i * 217, 645 + i * 211, 0.2, 0.105, false, t)
           this.hit(3250, 1100, 0.55, 0.09, true, t)
@@ -318,9 +348,33 @@ export class Sound {
   }
 
   update(run: Run) {
-    const wind = Math.min(1, run.time * 2.2) * (0.054 + run.speed * 0.006 + 0.12 * run.rush + wet(run.at) * 0.29)
+    const power = run.powerName
+    if (power !== this.power) {
+      this.power = power
+      if (power === 'Thunder') {
+        this.hit(5600, 170, .22, .39, true)
+        this.hit(120, 43, .34, .6)
+      } else if (power === 'Monsoon') {
+        for (const [i, hz] of [740, 988, 1480].entries()) this.hit(hz * .72, hz, .083, .29, false, .078 * i)
+      } else if (power === 'Earthquake') this.hit(160, 58, .31, .58)
+    }
+    if (run.combo > this.combo && (run.safar || run.ranked)) {
+      const note = [0, 0, 554, 659, 831, 1108][run.combo]
+      this.hit(note, note, .084, .52, false, .115)
+    }
+    this.combo = run.combo
+    if (run.segment?.feature === 'rail') {
+      const car = run.things.find(item => item.train && item.s - run.at < 52 && item.s - run.at > 30)
+      if (car && car !== this.train) {
+        this.train = car
+        for (const hz of [277, 349, 415]) this.hit(hz, hz * .94, .105, .78)
+        this.hit(1350, 2600, .11, .69, true)
+      }
+    }
+    const wetness = Math.max(wet(run.at), run.tide, power === 'Monsoon' ? .71 : 0)
+    const wind = Math.min(1, run.time * 2.2) * (0.054 + run.speed * 0.006 + 0.12 * run.rush + wetness * 0.29)
     this.wind.gain.setTargetAtTime(wind * run.timeScale, this.ctx.currentTime, 0.13)
-    this.filter.frequency.setTargetAtTime(512 + run.speed * 17 + (run.sprinting ? 820 : 0) + wet(run.at) * 1100,
+    this.filter.frequency.setTargetAtTime(512 + run.speed * 17 + (run.sprinting ? 820 : 0) + wetness * 1100,
       this.ctx.currentTime, 0.18)
     const beat = Math.floor(run.time * 4.5)
     if (this.beat === beat || run.launched || run.roarAge < 1.24) return

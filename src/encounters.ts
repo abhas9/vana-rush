@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { buildTrail } from './ground'
 import type { Kit } from './materials'
 import { createValley, valleyProps } from './valley'
+import { createCrossings } from './crossings'
 import { looks } from './biome'
 import { chapters, type Biome } from './safar'
 import { placeAt, type Street } from './street'
@@ -207,54 +208,108 @@ function causeway(models: T.Group, kit: Kit, maps: Record<string, T.Texture>, tr
   wood.onBeforeCompile = shader => trail.warnOnTrail(shader,
     'vec3(position.x * 10.8, -(instanceMatrix * vec4(position, 1.)).z, max(0., normal.y))')
   const planks = new T.InstancedMesh(new T.BoxGeometry(1, 0.24, 1), wood, 96)
+  const trim = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshLambertMaterial(), 192)
   const rims = new T.InstancedMesh(new T.BoxGeometry(0.14, 0.18, 1.04),
     new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.64, emissive: 0x281507 }), 192)
   const marker = new T.Mesh(new T.PlaneGeometry(2.16, 1.7), pigment(maps.arrows, 0xff5626, maps.stoneNormal))
+  const express = new T.Mesh(mergeGeometries([-1, 1].flatMap(side => [0, 1].map(j =>
+    new T.PlaneGeometry(1.31, .34).rotateZ(-side * .48).translate(side * .52, j * 1.04, 0)))),
+  new T.MeshBasicMaterial({ color: 0xffec7b }))
   planks.receiveShadow = true
-  planks.frustumCulled = rims.frustumCulled = false
-  group.add(planks, rims, marker)
+  planks.frustumCulled = rims.frustumCulled = trim.frustumCulled = false
+  for (const mesh of [planks, rims, trim]) mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  group.add(planks, rims, marker, trim, express)
   models.add(group)
   const dummy = new T.Object3D()
   const amber = new T.Color(0xffba2d), green = new T.Color(0x62e5c0), red = new T.Color(0xfb321f)
+  const tint = new T.Color(), lit = new T.Color(0xffda56).multiplyScalar(1.65)
   rims.setColorAt(0, green)
+  planks.setColorAt(0, tint)
+  trim.setColorAt(0, tint)
+  let fixed: Thing | undefined, repaired = false
   return (run: Run) => {
     const fork = run.fork
     group.visible = !!fork && run.at > bridge.entry - 84 && run.at < bridge.exit + 12
     if (!fork || !group.visible) return
-    let n = 0
+    // The deck is stationary until the trailing edge starts falling away.
+    const stable = run.at - run.lead <= bridge.entry - .5
+    if (stable && fixed === fork && repaired === run.routeOpen) return
+    fixed = stable ? fork : undefined
+    repaired = run.routeOpen
+    const feature = run.segment?.feature
+    const roof = feature === 'roof', truck = feature === 'truck', rail = feature === 'rail'
+    const hard = roof || truck || rail || feature === 'flyover'
+    wood.map = hard ? maps['kit-concrete'] : kit.Wood.map
+    wood.normalMap = hard ? maps.stoneNormal : kit.Wood.normalMap
+    let n = 0, details = 0
     for (const side of [-1, 1]) {
       const fast = side * fork.x > 0
       for (let s = bridge.entry - 0.5; s <= bridge.exit + 0.5; s++) {
         const gap = Math.abs(s - bridge.gap)
-        if (fast && gap < 3) continue
-        const inner = bridgeEdge(s, !fork.half && !fast) - 0.26
+        if (fast && !run.routeOpen && gap < 3) continue
+        const wide = !fork.half && !fast
+        const inner = bridgeEdge(s, wide) - 0.26
         const outer = 5.46
         const x = (inner + outer) * side / 2
         const fall = Math.max(0, run.at - run.lead - s)
         if (fall > 5) continue
         const y = run.ground(s, x) - 0.055 - fall * fall * 0.67
         dummy.position.set(bend(s) + x, y, -s)
-        dummy.rotation.set(Math.atan(run.ground(s + 0.5, x) - run.ground(s - 0.5, x)), 0,
-          0.018 * Math.sin(s * 2) + side * fall * 0.31)
-        dummy.scale.set(outer - inner, 1, 0.99)
+        const slope = run.ground(s + .5, x) - run.ground(s - .5, x)
+        const tilt = Math.atan(slope)
+        const bank = feature ? (run.ground(s, x + 1) - run.ground(s, x - 1)) * .5 : .018 * Math.sin(s * 2)
+        const curve = bend(s - .5) - bend(s + .5)
+        const taper = side * (bridgeEdge(s - .5, wide) - bridgeEdge(s + .5, wide))
+        dummy.rotation.set(tilt, 0, bank + side * fall * .31)
+        dummy.scale.set(outer - inner, 1, .99)
         dummy.updateMatrix()
+        // Match both endpoints of each rail, even on a steep banked bend. A yawed
+        // box would stick into the neighbouring section or leave a sawtooth edge.
+        if (feature && !fall) dummy.matrix.set(outer - inner, 0, curve + taper * .5, bend(s) + x,
+          bank * (outer - inner), 1, -slope, y, 0, 0, 1.002, -s, 0, 0, 0, 1)
         planks.setMatrixAt(n, dummy.matrix)
+        const index = Math.floor(s - bridge.entry)
+        const tile = truck ? (index % 9 < 2 ? 0xff7433 : 0x6199c1) : roof ? 0xffd7b1 : rail ? 0xb7cbd7 : 0xffffff
+        planks.setColorAt(n, tint.setHex(fast && run.routeOpen && gap < 3 ? 0xffb930 : tile))
         for (let i = 0; i < 2; i++) {
-          dummy.position.set(bend(s) + (i ? outer : inner) * side, y + 0.13, -s)
+          const offset = (i ? outer : inner) * side
+          dummy.position.set(bend(s) + offset, y + .13 + (feature ? (offset - x) * bank : 0), -s)
           dummy.scale.set(1, 1, 1.08)
           dummy.updateMatrix()
+          if (feature && !fall) dummy.matrix.set(1, 0, curve + (i ? 0 : taper), bend(s) + offset,
+            bank, 1, -slope, dummy.position.y, 0, 0, 1, -s, 0, 0, 0, 1)
           rims.setMatrixAt(2 * n + i, dummy.matrix)
-          rims.setColorAt(2 * n + i, fast ? gap < 5 ? red : amber : green)
+          rims.setColorAt(2 * n + i, fast ? run.routeOpen ? lit : gap < 5 ? red : amber : green)
+        }
+        if (hard && !fall) {
+          // Tarp lashings, coach roof vents, skylights and worn highway paint.
+          const vent = rail && index % 4 === 0, glass = roof && index % 9 < 3
+          if (truck || vent || glass || (!rail && !roof && index % 6 < 3)) {
+            dummy.position.set(bend(s) + x, y + .145, -s)
+            dummy.scale.set(truck ? outer - inner - .15 : vent || glass ? 1.5 : .14, .055, truck ? .08 : .86)
+            dummy.updateMatrix()
+            trim.setMatrixAt(details, dummy.matrix)
+            trim.setColorAt(details++, tint.setHex(glass ? 0x547383 : vent ? 0x394453 : truck ? 0x26303f : 0xfff6c1))
+          }
         }
         n++
       }
     }
     planks.count = n
     rims.count = 2 * n
+    trim.count = details
+    trim.visible = details > 0
+    if (details) trim.instanceMatrix.needsUpdate = trim.instanceColor!.needsUpdate = true
     planks.instanceMatrix.needsUpdate = rims.instanceMatrix.needsUpdate = true
-    rims.instanceColor!.needsUpdate = true
+    planks.instanceColor!.needsUpdate = rims.instanceColor!.needsUpdate = true
     marker.position.set(bend(bridge.gap) + fork.x, run.ground(bridge.gap, fork.x) + 0.95, -bridge.gap)
-    marker.visible = run.at < bridge.gap
+    marker.visible = !run.routeOpen && run.at < bridge.gap
+    express.visible = run.routeOpen && run.at < bridge.gap + 1
+    if (express.visible) {
+      express.position.copy(marker.position)
+      express.position.y -= .66
+      express.rotation.x = -Math.PI / 2 + Math.atan((run.ground(bridge.gap + 1, fork.x) - run.ground(bridge.gap - 1, fork.x)) / 2)
+    }
   }
 }
 
@@ -330,6 +385,26 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
   templates.rock.add(mark('left', gold, red, arrows))
   // The journey blocks the road with whatever each place left behind. The sizes match the stone originals.
   const skins = new Map<string, T.Object3D>()
+  for (const key of ['coach', 'truck', 'tuk', 'ambassador']) {
+    const train = key === 'coach'
+    const block = new T.Group(), body = street.shell(key)
+    const height = train ? 3.55 : key === 'truck' ? 2.56 : 1.7
+    const depth = train ? 2.26 : key === 'truck' ? 1.82 : 1.33
+    body.matrix.premultiply(new T.Matrix4().makeRotationY(Math.PI / 2))
+      .premultiply(new T.Matrix4().makeScale(1, height, depth))
+      .premultiply(new T.Matrix4().makeTranslation(0, height * .5, 0))
+    body.castShadow = body.receiveShadow = true
+    block.add(body)
+    if (train) {
+      const lamp = new T.MeshBasicMaterial({ color: 0xff3523 })
+      const bar = new T.Mesh(new T.BoxGeometry(1, .19, depth + .04), lamp)
+      bar.position.y = 2.95
+      const cross = mark('left', gold, red, arrows)
+      cross.position.set(0, .39, .17)
+      block.add(bar, cross)
+    }
+    skins.set(key, block)
+  }
   for (const { id } of chapters) {
     const { rock, arch } = looks[id].skins
     if (rock) {
@@ -364,6 +439,7 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
   // Pool only the objects within the view window, including the start of the next lap.
   const models = new T.Group()
   const crossing = causeway(models, kit, maps, trail)
+  const sets = createCrossings(models, street, trail, maps.detail)
   const valley = createValley(models, kit, templates.mango, maps)
   const ward = jewels.find(gem => gem.name === 'guard')!.clone()
   const shine = new T.Sprite(new T.SpriteMaterial({
@@ -378,13 +454,20 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
   for (const key of [...Object.keys(templates), ...skins.keys()]) pools.set(key, [])
   function take(run: Run, item: Thing, kind: keyof typeof templates, place: Biome) {
     const skin = `${kind}:${place}`
-    const key = skins.has(skin) ? skin : kind
+    const key = item.train ? 'coach' : item.vehicle ? place === 'highway' ? 'truck' : item.s % 2 ? 'tuk' : 'ambassador'
+      : skins.has(skin) ? skin : kind
     const model = pools.get(key)!.pop() ?? (skins.get(key) ?? templates[kind]).clone()
     model.userData.pool = key
     if (!model.parent) models.add(model)
     model.position.set(bend(item.s) + item.x, run.ground(item.s, item.x), -item.s)
     model.rotation.y = obstacleYaw(item.s)
     if (item.kind === 'gate') model.scale.x = item.half / 2.87
+    if (item.train || item.vehicle) {
+      model.children[0].matrix.copy(skins.get(key)!.children[0].matrix)
+        .premultiply(new T.Matrix4().makeScale(item.half * 2, 1, 1))
+      if (item.train) model.children[1].scale.x = item.half * 2
+      model.children[0].matrixWorldNeedsUpdate = true
+    }
     model.visible = true
     if (item.kind === 'brush') {
       model.scale.copy(brush.scale)
@@ -401,9 +484,10 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
     active.set(item, model)
     return model
   }
-  function update(run: Run, t: number, idle: boolean) {
+  function update(run: Run, t: number, idle: boolean, reduced: boolean) {
     crossing(run)
-    valley(run, t)
+    sets(run, reduced ? 0 : t)
+    valley(run, t, idle)
     ward.visible = false
     gold.emissiveIntensity = 0.93 + 0.49 * Math.max(0, Math.sin(t * 6)) ** 6
     for (const model of active.values()) model.visible = false
@@ -415,8 +499,7 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
       const move = action(item)
       if (distance < (move ? -1.56 : -2.4) || item.deflected || (item.used && (!move || move === 'smash')) ||
         (item.kind === 'crown' && run.crowned)) continue
-      const model = active.get(item) ??
-        take(run, item, item.kind, placeAt(run, run.lap * length + item.s + (batch === run.next ? length : 0)))
+      const model = active.get(item) ?? take(run, item, item.kind, placeAt(run))
       model.visible = true
       model.position.z = -item.s - (batch === run.next ? length : 0)
       if (!ward.visible && !idle && !item.used && distance > 0 && distance < 52 && run.offersGuard(item)) {
@@ -426,7 +509,7 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
         ward.position.z += 1.48
         ward.rotation.y = obstacleYaw(item.s)
       }
-      if (item.sliding) {
+      if (item.sliding || item.train) {
         const x = obstacleX(item, distance)
         model.position.x = bend(item.s) + x
         model.position.y = run.ground(item.s, x)

@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Kit } from './materials'
-import { axle, bend, chute, ford, ground, heading, lip, pool, rampWidth, screens, surface, type Run } from './run'
+import { poolHeight } from './ground'
+import { axle, bend, bridge, chute, ford, ground, heading, length, lip, pool, rampWidth, screens, surface, terraces, type Run } from './run'
 
 function batch(parent: T.Group, material: T.Material, pieces: T.BufferGeometry[]) {
   const mesh = new T.Mesh(mergeGeometries(pieces), material)
@@ -185,6 +186,41 @@ function stamp(shape: T.BufferGeometry, s: number, x: number) {
   return shape
 }
 
+// A pair of turquoise chevrons sits just inside either verge of a clean downhill.
+// Use the same four-metre grade as a perfect landing, not the camera's smoothed pitch.
+function landings(models: T.Group) {
+  const arrows = new T.InstancedMesh(mergeGeometries([-1, 1].flatMap(side => [0, .52].map(z =>
+    new T.PlaneGeometry(.52, .145).rotateZ(-side * .66).translate(side * .18, z, 0).rotateX(-Math.PI / 2)))),
+  new T.MeshBasicMaterial({ color: 0x77ffe7, transparent: true, opacity: .8, depthWrite: false }), 16)
+  arrows.frustumCulled = false
+  models.add(arrows)
+  const matrix = new T.Matrix4()
+  return (run: Run, idle: boolean) => {
+    arrows.visible = !idle && (run.safar || run.ranked) && !run.hit && !run.finished && !run.swing && !run.diving
+    if (!arrows.visible) return
+    let n = 0
+    for (let at = Math.ceil(run.at / 6) * 6; at < run.at + 42; at += 6) {
+      const s = at % length
+      if ((run.fork && s >= bridge.entry - 2 && s <= bridge.exit + 2) ||
+        (run.terrain === 'steps' && s >= terraces[0] - 2 && s < pool + 12) ||
+        (run.terrain === 'chute' && s >= chute.lip - 2 && s < chute.stack + 4) ||
+        Math.abs(s - ford) < 12 || Math.abs(s - (run.kuan?.well.s ?? -20)) < 10 ||
+        (run.safar && run.distance + at - run.at >= run.levelEnd - 12)) continue
+      if (run.ground(s - 2, run.x) - run.ground(s + 2, run.x) <= .38) continue
+      for (const x of [-4.14, 4.14]) {
+        const slope = run.ground(s - .5, x) - run.ground(s + .5, x)
+        const bank = run.ground(s, x + .5) - run.ground(s, x - .5)
+        matrix.set(1, 0, bend(s - .5) - bend(s + .5), bend(s) + x,
+          bank, 1, slope, run.ground(s, x) + .084, 0, 0, 1, -at, 0, 0, 0, 1)
+        arrows.setMatrixAt(n++, matrix)
+      }
+    }
+    arrows.count = n
+    arrows.visible = n > 0
+    if (n) arrows.instanceMatrix.needsUpdate = true
+  }
+}
+
 function mahseer(scales: T.Texture) {
   const fish = new T.Group()
   const body = new T.SphereGeometry(1, 24, 14)
@@ -236,6 +272,7 @@ function mahseer(scales: T.Texture) {
 }
 
 export function createValley(models: T.Group, kit: Kit, fruit: T.Group, maps: Record<string, T.Texture>) {
+  const downhill = landings(models)
   const paint = new T.MeshBasicMaterial({ color: 0xffce4b, transparent: true, opacity: 0.92, depthWrite: false })
   const lines = []
   for (const side of [-1, 1]) {
@@ -248,6 +285,8 @@ export function createValley(models: T.Group, kit: Kit, fruit: T.Group, maps: Re
   const ramp = new T.Mesh(mergeGeometries(lines), paint)
   const ring = new T.Mesh(new T.RingGeometry(0.94, 1, 48), paint.clone())
   const aim = new T.Mesh(new T.RingGeometry(0.83, 1, 40), paint.clone())
+  const stomp = new T.Mesh(new T.PlaneGeometry(2.15, 1.4).rotateZ(Math.PI),
+    new T.MeshBasicMaterial({ map: maps.arrows, color: 0xffc931, alphaTest: .32 }))
   const wheel = cartwheel(kit)
   const log = timber(kit, new T.MeshStandardMaterial({ map: maps.bark }), .72, 4.8)
   batch(log, new T.MeshBasicMaterial({ color: 0xffc04a }), [-1, 1].map(side =>
@@ -273,14 +312,15 @@ export function createValley(models: T.Group, kit: Kit, fruit: T.Group, maps: Re
     prints.setMatrixAt(i, print.matrix)
   }
   const { fish, swim } = mahseer(maps.freckles)
-  models.add(ramp, ring, aim, wheel, log, prize, footprint, prints, fish)
+  models.add(ramp, ring, aim, stomp, wheel, log, prize, footprint, prints, fish)
   function at(mesh: T.Object3D, s: number, x: number) {
     mesh.position.set(bend(s) + x, ground(s, x) + 0.12, -s)
     const tilt = Math.atan(ground(s + 0.5, x) - ground(s - 0.5, x))
     mesh.rotation.set(-Math.PI / 2 + tilt, heading(s), 0, 'YXZ')
   }
-  return (run: Run, t: number) => {
+  return (run: Run, t: number, idle: boolean) => {
     const s = run.at
+    downhill(run, idle)
     prints.visible = run.newYear && s > 225
     swim(run, t)
     log.visible = !!run.log
@@ -290,33 +330,45 @@ export function createValley(models: T.Group, kit: Kit, fruit: T.Group, maps: Re
       log.position.set(bend(s) + x, run.ground(s, x) + .72 + 2.2 * rise, -s)
       log.rotation.set(-(s - chute.wagon) / .72, heading(s), .05 * Math.sin(s), 'YXZ')
     }
-    ramp.visible = s > 12 && s < lip + 8
+    const launch = run.segment?.ramp ?? true
+    ramp.visible = launch && s > 12 && s < lip + 8
     const landing = run.terrain === 'steps' && s > 205 && s < pool + 2 ? pool
       : run.log && s > 209 && s < chute.stack + 2 ? chute.stack : 0
-    ring.visible = !!landing || s > 38 && s < axle + 2 && !run.cart.used
+    ring.visible = !!landing || launch && s > 38 && s < axle + 2 && !run.cart.used
+    stomp.visible = !!(run.fork && run.segment && !landing && ring.visible)
     if (ring.visible) {
       const targetX = landing ? run.log?.x ?? 0 : run.cart.x
       at(ring, landing || axle, targetX)
+      if (stomp.visible) {
+        stomp.position.copy(ring.position)
+        stomp.position.y += 2.35
+      }
       if (landing) {
-        ring.position.y = run.ground(landing, targetX) + .19
+        ring.position.y = run.safar && landing === pool ? poolHeight(run) + .14 : run.ground(landing, targetX) + .19
         ring.rotation.x = -Math.PI / 2
       }
       ring.scale.set(2.19, 2.8, 1)
       ring.material.opacity = 0.77 + 0.21 * Math.cos(t * 8)
     }
-    aim.visible = run.launched && !run.diving && (run.finisher || (!run.cart.used && s < axle))
+    aim.visible = run.launched && !run.diving && (run.finisher || (launch && !run.cart.used && s < axle))
     if (aim.visible) {
       const targetS = run.landingTarget - run.landingGap
       at(aim, targetS, run.x)
       if (run.finisher) {
         aim.position.y = run.ground(targetS, run.x) + .23
+        if (run.safar && landing === pool) aim.position.y = Math.max(aim.position.y, poolHeight(run) + .16)
         aim.rotation.x = -Math.PI / 2 + Math.atan(run.ground(targetS + .5, run.x) - run.ground(targetS - .5, run.x))
       }
       aim.material.color.setHex(run.onTarget ? 0xffde37 : 0xfff8d4)
       aim.scale.setScalar(run.onTarget ? 1.22 : 0.84)
     }
-    footprint.visible = !!run.lastLanding && s > 43 && s < run.lastLanding.s + 2
-    if (footprint.visible) at(footprint, run.lastLanding!.s, run.lastLanding!.x)
+    footprint.visible = launch && !!run.lastLanding && s > 43 && s < run.lastLanding.s + 2
+    if (footprint.visible) {
+      const { s, x } = run.lastLanding!
+      at(footprint, s, x)
+      if (run.safar) footprint.position.y = run.ground(s, x) + .13
+      if (run.safar && run.inPool) footprint.position.y = poolHeight(run) + .095
+    }
     const w = run.wheel
     wheel.visible = !!w
     if (w) {

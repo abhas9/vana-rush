@@ -1,4 +1,4 @@
-import { checkpointAt, edge, length, titanSize, type Checkpoint } from './run'
+import { checkpointAt, edge, length, step, titanSize, type Checkpoint } from './run.ts'
 
 // Older saves predate lapStart and smash refills. Run.resume maps their pickup indices.
 const key = 'vana.checkpoint.1'
@@ -16,6 +16,11 @@ export function loadCheckpoint(): Checkpoint | undefined {
     const s: Checkpoint = JSON.parse(localStorage.getItem(key) ?? 'null')
     if (!s || !count(s.distance, Number.MAX_SAFE_INTEGER) || !count(s.seed, 0xffffff)) return
     if (s.jugaad !== undefined && !['empty', 'ready', 'spent'].includes(s.jugaad)) return
+    if (s.score !== undefined && (!count(s.score, Number.MAX_SAFE_INTEGER) ||
+      !count(s.combo, 5) || !s.combo || !count(s.bestCombo, 5) || s.bestCombo < s.combo ||
+      !between(s.streakAt, -10, s.ticks * step) || !between(s.powerTime, 0, 6) ||
+      !between(s.powerReady, 0, s.ticks * step + 30) || typeof s.routeOpen !== 'boolean' ||
+      !between(s.perfect, 0, 1.5))) return
     const lap = Math.floor(s.distance / length)
     const marker = checkpointAt(lap)
     if (!marker || s.distance !== lap * length + marker || !count(s.ticks, s.distance * 6) ||

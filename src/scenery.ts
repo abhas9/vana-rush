@@ -1,9 +1,8 @@
 import * as T from 'three'
-import { bend, ford, length, pool, type Run } from './run'
+import { bend, bridge, ford, length, pool, type Run } from './run'
 import type { Atmosphere } from './atmosphere'
 import { looks } from './biome'
-import { chapterLength, journeyEnd } from './safar'
-import { random, shoulder } from './ground'
+import { openSpan, poolHeight, random, shoulder } from './ground'
 
 const { smoothstep } = T.MathUtils
 const tau = Math.PI * 2
@@ -35,13 +34,13 @@ function flowerBanks(group: T.Group, air: Atmosphere) {
   const dummy = new T.Object3D()
   return (run: Run, t: number) => {
     bank.visible = air.flowers > .02
-    const look = looks[air.blend > .5 ? air.ahead : air.here]
+    const look = looks[air.here]
     ;(bank.material as T.MeshBasicMaterial).color.setHex(look.tint)
     if (!bank.visible) return
     let n = 0
     for (let i = 0; i < length / 4; i++) {
       const s = i * 4, ahead = (s - run.at + length + 8) % length - 8
-      if (ahead > 58 || Math.abs(s - ford) < 12) continue
+      if (ahead > 58 || Math.abs(s - ford) < 12 || (openSpan(run) && s >= bridge.entry && s <= bridge.exit)) continue
       const fade = 1 - smoothstep(ahead, 38, 58)
       for (const side of [-1, 1]) {
         const off = side * (6.52 + Math.cos(i * 31 + side) * .56)
@@ -105,6 +104,50 @@ function valleyMist(group: T.Group, air: Atmosphere, powder: T.Texture) {
   }
 }
 
+function risingPool(group: T.Group, air: Atmosphere, noise: T.Texture) {
+  const bed = new T.PlaneGeometry(12.6, 23, 24, 36).rotateX(-Math.PI / 2)
+  const p = bed.attributes.position
+  for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + bend(pool - p.getZ(i)))
+  const tide = { value: 0 }, splash = { value: 10 }
+  const surface = new T.Mesh(bed, new T.ShaderMaterial({
+    uniforms: { clock: air.uniforms.time, tide, splash, noise: { value: noise } },
+    transparent: true, depthWrite: false,
+    vertexShader: `uniform float clock, tide, splash;
+      varying vec2 flow; varying float crest;
+      void main(){
+        vec3 q=position;
+        flow=(uv-.5)*vec2(12.6,23.);
+        float chop=sin(flow.y*1.7-clock*5.+flow.x)+.5*sin(flow.x*4.+clock*2.7);
+        float edge=abs(flow.x)-5.+.25*chop;
+        float wake=length(flow)-splash*13.;
+        crest=exp(-edge*edge*2.)*tide+exp(-wake*wake*3.)*max(0.,1.-splash);
+        q.y+=.03*chop+crest*(1.21+.21*chop);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(q,1.);
+      }`,
+    fragmentShader: `uniform sampler2D noise; uniform float clock, tide; varying vec2 flow; varying float crest;
+      void main(){
+        vec2 a=texture2D(noise,flow*.085+vec2(.02,-.45)*clock).rg-.5;
+        float b=texture2D(noise,flow.yx*.16+a*.32+vec2(clock*.19,.0)).g;
+        float glint=smoothstep(.64,.82,b+a.r*.6);
+        float shore=1.-smoothstep(8.4,11.42,abs(flow.y)+a.y*1.12);
+        float spray=smoothstep(.46,1.08,crest+b*.55);
+        vec3 colour=mix(vec3(.012,.146,.19),vec3(.055,.49,.51),b+.18*tide)+.18*glint;
+        colour=mix(colour,vec3(.8,1.,1.),spray);
+        float alpha=(.36+.28*tide+spray*.55+.24*glint)*shore*(1.-smoothstep(5.46,6.28,abs(flow.x)));
+        gl_FragColor=vec4(colour,min(alpha,.95));
+        #include <colorspace_fragment>
+      }`,
+  }))
+  group.add(surface)
+  return (run: Run) => {
+    surface.visible = run.safar && run.terrain === 'steps' && run.at > pool - 76 && run.at < pool + 24
+    if (!surface.visible) return
+    tide.value = run.tide
+    splash.value = air.splash
+    surface.position.set(0, poolHeight(run), -pool)
+  }
+}
+
 function rainShower(group: T.Group, air: Atmosphere) {
   const rand = random(56)
   const plane = new T.PlaneGeometry()
@@ -156,10 +199,11 @@ function rainShower(group: T.Group, air: Atmosphere) {
   group.add(drops, circles, splash)
   const dummy = new T.Object3D()
   return (run: Run, t: number, low: boolean) => {
-    drops.visible = circles.visible = splash.visible = air.rain > .02 && air.motion && !run.swing
+    const shower = Math.max(air.rain, run.powerName === 'Monsoon' ? .82 : 0)
+    drops.visible = circles.visible = splash.visible = shower > .02 && air.motion && !run.swing
     if (!drops.visible) return
     time.value = t
-    rain.value = air.rain * (1 - air.focus * .54)
+    rain.value = shower * (1 - air.focus * .54)
     geo.instanceCount = low ? 670 : 1100
     const atFord = Math.abs(run.at - ford) < 34
     const atPool = run.terrain === 'steps' && Math.abs(run.at - pool) < 34
@@ -172,7 +216,7 @@ function rainShower(group: T.Group, air: Atmosphere) {
       const s = atPool || atFord ? (atFord ? ford : pool) + seeds[i * 4 + 2] * 16 - 8
         : run.at + ((seeds[i * 4 + 2] * 34 - run.distance % 34 + 34) % 34) - 6
       if (run.kuan && Math.abs(s - run.kuan.well.s) < 5) continue
-      const y = run.ground(s, x) + (atFord ? .26 : atPool ? .11 : .055)
+      const y = atPool && run.safar ? poolHeight(run) + .055 : run.ground(s, x) + (atFord ? .26 : atPool ? .11 : .055)
       const center = bend(s) + x
       if (phase < .48) {
         for (const sign of [-1, 1]) {
@@ -251,8 +295,7 @@ function mustard(group: T.Group, air: Atmosphere) {
   const dummy = new T.Object3D()
   let previous = -1
   return (run: Run, low: boolean) => {
-    const amount = (air.here === 'highway' ? 1 - air.blend : 0) + (air.ahead === 'highway' && air.here !== 'highway' ? air.blend : 0)
-    field.visible = run.safar && amount > .02
+    field.visible = run.safar && air.here === 'highway'
     const step = Math.floor(run.distance / 2.4)
     if (!field.visible || step === previous) return
     previous = step
@@ -266,7 +309,7 @@ function mustard(group: T.Group, air: Atmosphere) {
         const rise = run.lift(s, side * 6, Math.floor(distance / length) !== run.lap)
         dummy.position.set(bend(s) + x, shoulder(s, x, 'highway') + rise - .05, -(distance - run.lap * length))
         dummy.rotation.y = i * 2.3 + j
-        dummy.scale.setScalar(amount * (1 + .3 * Math.sin(i * 1.9 + j * 2.7)))
+        dummy.scale.setScalar(1 + .3 * Math.sin(i * 1.9 + j * 2.7))
         dummy.updateMatrix()
         field.setMatrixAt(n++, dummy.matrix)
       }
@@ -413,8 +456,7 @@ function fireworks(group: T.Group, air: Atmosphere) {
   sparks.frustumCulled = false
   group.add(sparks)
   return (run: Run, height: number, low: boolean) => {
-    // In the story the shells keep coming: all night in Indore, over each new chapter, and for the last climb.
-    const into = run.distance % chapterLength, show = run.safar && (air.festival > .5 || into < 178 || run.distance > journeyEnd - 270)
+    const show = air.festival > .5 || run.levelDistance < 178 || run.distance > run.levelEnd - 270
     phase.value = run.safar ? 206 + run.distance % 89 : run.at
     sparks.visible = air.motion && !run.swing && (run.safar ? show : air.festival > .9 && run.at > 197 && run.at < 288)
     brightness.value = (run.lantern ? .63 : run.safar && air.night < .5 ? 1.7 : 1) * (1 - .58 * air.focus)
@@ -423,12 +465,13 @@ function fireworks(group: T.Group, air: Atmosphere) {
   }
 }
 
-export function scenery(scene: T.Scene, air: Atmosphere, powder: T.Texture, halo: T.Texture) {
+export function scenery(scene: T.Scene, air: Atmosphere, powder: T.Texture, halo: T.Texture, noise: T.Texture) {
   const group = new T.Group()
   scene.add(group)
   const flowers = flowerBanks(group, air)
   const clouds = valleyMist(group, air, powder)
   const rain = rainShower(group, air)
+  const tide = risingPool(group, air, noise)
   const flies = jugnu(group, air, halo)
   const crop = mustard(group, air)
   const spark = fireworks(group, air)
@@ -440,6 +483,7 @@ export function scenery(scene: T.Scene, air: Atmosphere, powder: T.Texture, halo
     flowers(run, t)
     clouds(run, t, low)
     rain(run, t, low)
+    tide(run)
     flies(run, t, low)
     crop(run, low)
     spark(run, height, low)

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { bend, ground, heading, length, type Run } from './run'
-import { portalAt } from './safar'
+import { Tutorial } from './tutorial'
 
 const { smoothstep } = T.MathUtils
 export const arrival = 1.2
@@ -53,8 +53,9 @@ export function createPortal(scene: T.Scene, glow: T.Texture, view: T.Texture) {
   return {
     // Light that the portal throws on the runner, 0 to 1.
     update(run: Run, clock: number, reduced: boolean, idle: boolean) {
-      const entry = run.chapter === 0 && run.distance < 60
-      const at = entry ? arrival : portalAt
+      // The camera stops inside the arrival disc while waiting for the first drag.
+      const entry = run.chapter === 0 && run.distance < 60 && !(run instanceof Tutorial)
+      const at = entry ? arrival : run.levelEnd + 4
       const ahead = at - run.distance
       group.visible = run.safar && (entry || ahead < 95)
       if (!group.visible) return 0
