@@ -45,7 +45,11 @@ After an ordinary crash, **Beat my move** challenges a friend to repeat the last
 
 ## Aaj Ka Raasta
 
-Choose **Aaj Ka Raasta** on the Endless menu, or open `#raasta`. Seven short challenges rotate at midnight in India. Each uses the same layout, starting size, pace and goal for everyone. Read the objective: simply surviving may not be enough. Retry as often as you like for one local stamp per day. **Share route** sends a dated link that remains playable after the day ends, but old routes don't award today's stamp.
+Choose **Aaj Ka Raasta** on the Endless menu, or open `#raasta`. A new route opens at midnight in India: 716 m and four wells, about 30 seconds from start to finish. The layout, pace and goal are the same for everyone, and there is no sprint.
+
+Every route has a goal, such as jumping two wells, crossing on a log bridge or collecting 32 mangoes. Finish the run with the goal done to earn one local stamp per day; the counter under the distance shows how far you've got. Retry as often as you like. Seven goals take turns and the layout changes every week, so 42 days pass before a route comes back.
+
+**Share route** sends a dated link that stays playable, but old routes don't award today's stamp. Links shared before the longer routes still open their original single well.
 
 Practice, friend challenges, daily runs and 12 Grapes don't use Endless checkpoints, consume Jugaad or change distance records, Trials or mastery stamps.
 
@@ -152,7 +156,7 @@ npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite. `npm test` has a bot play every Safar chapter, and checks that old links and saves still lead to the same courses. For the production build, run `npm run build` followed by `npm run preview`. Serve `dist/` over HTTP rather than opening its HTML directly. There is no application backend, account, analytics, external asset service or API key.
+Open the URL printed by Vite. `npm test` has a bot play every Safar chapter and a week of daily routes, and checks that old links and saves still lead to the same courses. For the production build, run `npm run build` followed by `npm run preview`. Serve `dist/` over HTTP rather than opening its HTML directly. There is no application backend, account, analytics, external asset service or API key.
 
 ## GitHub Pages
 

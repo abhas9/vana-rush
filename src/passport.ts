@@ -66,7 +66,7 @@ export class Passport {
     const k = run.kuan!
     if (run.ranked && k.fate === 'well' && this.lesson === 'new') this.lesson = 'pending'
     if (run.ranked && k.fate !== 'clear') this.misses.set(k.number, (this.misses.get(k.number) ?? 0) + 1)
-    const day = k.invite?.day
+    const day = k.day
     if (day && day === indiaDay() && k.fate === 'clear' && !k.missed) this.days.add(day)
     this.save()
   }

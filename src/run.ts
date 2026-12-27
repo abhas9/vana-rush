@@ -1,4 +1,4 @@
-import { firstGate, Kuan, milestoneBell, recurringWell, wagon, type Invite, type Move } from './kuan.ts'
+import { firstGate, Kuan, milestoneBell, raastaEnd, recurringWell, wagon, type Invite, type Move, type Raasta } from './kuan.ts'
 import { chapterAt, chapterLength, journeyEnd, journeyLaps, lapsPerChapter, profileFor, timeGates } from './safar.ts'
 
 export const step = 1 / 60
@@ -435,17 +435,23 @@ function midnightCourse(lap: number) {
   return things.sort((a, b) => a.s - b.s)
 }
 
+// Remove what only a reflex could beat: walls that slide, and walls right behind a duck or a jump.
+function fair(things: Thing[]) {
+  for (const o of things) o.sliding = false
+  return things.filter(wall => wall.kind !== 'rock' ||
+    !things.some(o => (o.kind === 'arch' || o.kind === 'low') && o.s < wall.s && wall.s - o.s < 34))
+}
+
+// The daily route's second lap, with a clear run to the line.
+function raastaCourse({ profile, seed }: Raasta) {
+  return fair(course(profile, seed)).filter(o => o.s < 338 || !isHazard(o))
+}
+
 // The same courses as Endless, reordered. Each chapter hides one tape on a fruit line that is
 // already safe to follow, and the last stretch is left clear for the portal.
 function journeyCourse(lap: number, seed: number, start: number) {
   if (lap >= journeyLaps) return []
-  const things = course(profileFor(lap), seed + lap * 7, start)
-  // Sliding walls are an Endless trick. In the story what you see is where it will be.
-  for (const o of things) o.sliding = false
-  // Nor should a wall stand so close behind a duck or a jump that only a reflex could save you.
-  for (const wall of things.filter(o => o.kind === 'rock')) {
-    if (things.some(o => (o.kind === 'arch' || o.kind === 'low') && o.s < wall.s && wall.s - o.s < 34)) things.splice(things.indexOf(wall), 1)
-  }
+  const things = fair(course(profileFor(lap), seed + lap * 7, start))
   if (lap % lapsPerChapter) {
     const spot = things.find(o => o.s > 196 && !o.lift && (o.kind === 'mango' || o.kind === 'guava'))
     if (spot) {
@@ -462,6 +468,9 @@ export class Run {
   readonly routeSeed: number
   safar = false
   tapes = 0
+  raasta?: Raasta
+  // How each well was passed, for the daily goals.
+  readonly crossings = { steered: 0, jumped: 0, bridged: 0, right: 0 }
   continuedFrom = 0
   marker = 0
   kuan?: Kuan = new Kuan()
@@ -574,6 +583,15 @@ export class Run {
     return run
   }
 
+  static today(route: Raasta) {
+    const run = new Run(route.seed)
+    run.raasta = route
+    run.kuan = new Kuan(undefined, 0, route)
+    run.next = raastaCourse(route)
+    run.marker = 0
+    return run
+  }
+
   // Chapters start on their own lap, already grown to suit that part of the journey.
   static journey(chapter = 0) {
     const run = new Run(0x5afa2)
@@ -590,13 +608,13 @@ export class Run {
   }
 
   private enterLap(things: Thing[]) {
-    if (this.endless) this.kuan = new Kuan(undefined, this.profile)
+    if (this.endless) this.kuan = new Kuan(undefined, this.profile, this.raasta)
     this.things = things
     this.fork = things.find(o => o.kind === 'fork')
     this.cart = things.find(o => o.kind === 'cart')!
-    this.next = this.newYear ? (this.lap ? [] : midnightCourse(1)) : this.safar
+    this.next = this.raasta ? [] : this.newYear ? (this.lap ? [] : midnightCourse(1)) : this.safar
       ? journeyCourse(this.lap + 1, this.routeSeed, this.lapStart) : course(this.lap + 1, this.routeSeed, this.lapStart)
-    this.marker = this.newYear || this.safar ? 0 : checkpointAt(this.lap)
+    this.marker = this.newYear || this.safar || this.raasta ? 0 : checkpointAt(this.lap)
   }
 
   private snapshot() {
@@ -654,7 +672,19 @@ export class Run {
   get time() { return this.ticks * step }
   get endless() { return !this.newYear && !this.kuan?.invite }
   // Records, checkpoints, trials and stamps belong to Endless alone.
-  get ranked() { return this.endless && !this.safar }
+  get ranked() { return this.endless && !this.safar && !this.raasta }
+  get goalCount() {
+    switch (this.raasta?.goal) {
+      case 'tilt': return this.crossings.steered + this.crossings.bridged
+      case 'jump': return this.crossings.jumped
+      case 'right': return this.crossings.right
+      case 'bridge': return this.crossings.bridged
+      case 'combo': return this.cascades
+      case 'fruit': case 'feast': return this.fruit
+      default: return 0
+    }
+  }
+  get goalMet() { return !!this.raasta && this.goalCount >= this.raasta.target }
   get chapter() { return this.safar ? chapterAt(this.distance) : 0 }
   get arrived() { return this.safar && this.distance >= journeyEnd }
   get finished() { return this.arrived ? true : this.kuan ? !!this.kuan.fate : this.newYear && this.distance >= 700 }
@@ -665,7 +695,7 @@ export class Run {
   get at() { return this.distance % length }
   get lap() { return Math.floor(this.distance / length) }
   // Lap number in the Endless rotation. The journey visits those laps in its own order.
-  get profile() { return this.safar ? profileFor(this.lap) : this.lap }
+  get profile() { return this.safar ? profileFor(this.lap) : this.raasta && this.lap ? this.raasta.profile : this.lap }
   get terrain() { return this.newYear ? 'ridge' : landscape(this.kuan?.invite?.lap ?? this.profile) }
   // Height this run adds to the shared ridge. The start of the following lap is level but for the swell.
   lift(s: number, x: number, ahead = false) {
@@ -712,6 +742,8 @@ export class Run {
 
   choice(s: number, left: boolean): Power {
     const index = this.lap + Number(s < this.at - 18)
+    // Wind only helps sprinting, which the daily route doesn't have.
+    if (this.raasta) return (index % 2 === 0) === left ? 'lotus' : 'guard'
     const key = this.deck[(index + (left ? 0 : 1)) % 3]
     if (key !== 'guard' || (!this.ranks.guard && !this.guardReady)) return key
     return this.deck[(index + 2) % 3]
@@ -1081,7 +1113,8 @@ export class Run {
   step(steer: number, down: boolean, sprint = false) {
     this.events.length = 0
     if (this.hit || this.finished) return
-    if (this.kuan?.invite) sprint = false
+    // One pace for everyone: dares and the daily route have no sprint.
+    if (this.kuan?.invite || this.raasta) sprint = false
     this.ticks++
     if (this.guardReady && this.time >= this.guardReady &&
       !this.things.some(o => o.kind === 'blessing' && !o.used && o.s >= this.at && o.s - this.at < 28)) {
@@ -1158,6 +1191,12 @@ export class Run {
       }
       if (!passed && challenge.passed) {
         this.events.push({ cue: 'pass' })
+        if (challenge.passed === 'jump') this.crossings.jumped += challenge.flewWide ? 0 : 1
+        else if (challenge.passed === 'bridge') this.crossings.bridged++
+        else {
+          this.crossings.steered++
+          if (challenge.side > 0) this.crossings.right++
+        }
         if (!challenge.invite) {
           this.lead = Math.min(maxLead, this.lead + 2)
           if (!challenge.flewWide) this.lastMove = { number: challenge.number, move: challenge.passed }
@@ -1202,7 +1241,7 @@ export class Run {
       this.lastLanding = this.landing ?? this.lastLanding
       this.landing = undefined
       this.lapStart = this.time
-      this.enterLap(this.newYear ? this.next : this.safar ? journeyCourse(this.lap, this.routeSeed, this.lapStart)
+      this.enterLap(this.newYear || this.raasta ? this.next : this.safar ? journeyCourse(this.lap, this.routeSeed, this.lapStart)
         : course(this.lap, this.routeSeed, this.lapStart))
       if (this.safar && this.lap % lapsPerChapter === 0) {
         // A new chapter is a breather: full energy, a clear lead and one shield.
@@ -1378,6 +1417,10 @@ export class Run {
     }
     if (this.newYear && this.distance >= firstWall) this.starter = false
     if (challenge?.invite && this.at >= challenge.finish) challenge.complete(this.fruit, this.cascades)
+    if (this.raasta && !this.hit && this.distance >= raastaEnd) {
+      this.kuan!.fate = 'clear'
+      this.kuan!.missed = !this.goalMet
+    }
     if (!this.hit && last < this.marker && this.at >= this.marker) return this.snapshot()
   }
 }

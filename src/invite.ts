@@ -5,7 +5,7 @@ export function shareMove({ number, move }: { number: number; move: Move }) {
 }
 
 export function shareWell(k: Kuan, hide: number) {
-  const title = k.route ? `Aaj Ka Raasta / ${k.invite!.day}` : `Vana Rush / Well ${k.number} / ${k.outcome}`
+  const title = k.route ? `Aaj Ka Raasta / ${k.day}` : `Vana Rush / Well ${k.number} / ${k.outcome}`
   return send(k.link(hide), title, k.instruction ? `${title}: ${k.instruction}` : question)
 }
 
@@ -48,9 +48,9 @@ export function saveWellCard(k: Kuan, game: HTMLCanvasElement, framed: boolean) 
   ctx.textAlign = 'center'
   ctx.fillStyle = '#ffe096'
   ctx.font = '700 48px "Barlow Condensed", sans-serif'
-  ctx.fillText(k.route ? `AAJ KA RAASTA    /    ${k.invite!.day}` : 'VANA RUSH    /    AAGE KUAN, PEECHE KHAI', 540, 88)
+  ctx.fillText(k.route ? `AAJ KA RAASTA    /    ${k.day}` : 'VANA RUSH    /    AAGE KUAN, PEECHE KHAI', 540, 88)
   ctx.fillStyle = '#8fe4c1'
-  ctx.fillText(`WELL ${String(k.number).padStart(2, '0')}    /    ${k.outcome.toUpperCase()}`, 540, 868)
+  ctx.fillText(`${k.today ? k.today.title.toUpperCase() : `WELL ${String(k.number).padStart(2, '0')}`}    /    ${k.outcome.toUpperCase()}`, 540, 868)
   const split = k.caption.indexOf(' ', Math.floor(k.caption.length / 2) - 3)
   const lines = k.caption.length > 19 && split > 0 ? [k.caption.slice(0, split), k.caption.slice(split + 1)] : [k.caption]
   ctx.font = 'italic 900 108px "Barlow Condensed", sans-serif'

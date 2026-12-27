@@ -73,3 +73,7 @@ body:not([data-mode="play"]) :is(#radio,#card) { display: none; }
   #radio:not([hidden]) { padding-block: .4em; }
 }
 @media (prefers-reduced-motion: reduce) { #radio:not([hidden]),#card:not([hidden]) { animation: none; } }
+
+/* Aaj Ka Raasta runs at one pace for everyone: no sprint, so no sprint controls either. */
+.raasta :is(#challenge,#charge,#sprint),.raasta #controls span:nth-child(2) { display: none; }
+.raasta #wellHud:not([hidden]) { white-space: nowrap; }

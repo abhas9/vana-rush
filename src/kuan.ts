@@ -40,6 +40,35 @@ export function daily(day = indiaDay()): Invite {
   return { day, index: routeFor(day).index, fate: 'clear', hide: 0 }
 }
 
+// Aaj Ka Raasta: two full laps with four wells and one goal, the same for everyone that day. The goal
+// follows the weekday rotation above; the layout changes every week, so 42 days pass before one returns.
+// Links carry version 2. Version 1 links still open the single-well routes they were shared as.
+const goals = [
+  { goal: 'tilt', title: 'Bina jump ke', target: 3, unit: 'wells', instruction: 'Pass 3 wells without jumping them' },
+  { goal: 'fruit', title: 'Aam ka raasta', target: 20, unit: 'mangoes', instruction: 'Collect 20 mangoes' },
+  { goal: 'bridge', title: 'Lakdi ka pul', target: 1, unit: 'bridge', instruction: 'Smash a wagon, then cross a well on its logs' },
+  { goal: 'combo', title: 'Chakka jam', target: 1, unit: 'combo', instruction: 'Stomp a cart axle so its wheel breaks both screens' },
+  { goal: 'right', title: 'Daayein se', target: 2, unit: 'wells', instruction: 'Steer past 2 wells on their right side' },
+  { goal: 'jump', title: 'Lambi chhalaang', target: 2, unit: 'wells', instruction: 'Jump clean over 2 wells' },
+  { goal: 'feast', title: 'Aam hi aam', target: 32, unit: 'mangoes', instruction: 'Collect 32 mangoes' },
+] as const
+export type Raasta = typeof goals[number] & { day: string; seed: number; profile: number }
+export const raastaEnd = 716
+
+export function raasta(day = indiaDay()): Raasta {
+  const date = Date.parse(day) / 86400000, turn = date % goals.length, layout = Math.floor(date / goals.length) % 6
+  const goal = goals[turn]
+  // The second lap borrows an Endless profile. The market has another log bridge, and the chute has
+  // the well with room to pass on its right.
+  const profile = goal.goal === 'bridge' ? 4 : goal.goal === 'right' ? 3 : 1 + (layout + turn) % 4
+  return { ...goal, day, profile, seed: 4001 + layout * 131 + turn * 17 }
+}
+
+export function parseRaasta(hash: string) {
+  const day = /^#raasta\/2\/(20\d\d-\d\d-\d\d)$/.exec(hash)?.[1]
+  if (day && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().startsWith(day) && day <= indiaDay()) return raasta(day)
+}
+
 // Keep the ford, bridge, and landing zones clear. The chute trades its bridge
 // for the second well; the market ends with the timber trick.
 export function recurringWell(lap: number) {
@@ -101,12 +130,13 @@ export class Kuan {
   readonly finish: number
   index: number
   readonly lap: number
-  readonly route?: typeof routes[number]
+  readonly route?: typeof routes[number] | Raasta
+  readonly today?: Raasta
   passed?: Move
   rescued = false
   jumped = false
   flewWide = false
-  private side = 0
+  side = 0
   missed = false
   fate?: Fate
   built = false
@@ -114,15 +144,17 @@ export class Kuan {
   grazed = false
   private crossed?: Move
 
-  constructor(invite?: Invite, lap = invite?.lap ?? 0) {
+  constructor(invite?: Invite, lap = invite?.lap ?? 0, today?: Raasta) {
+    this.today = today
     this.invite = invite
     this.lap = lap
     this.index = invite?.index ?? (lap ? recurringWell(lap) : 0)
     this.start = wells[this.index].s - 48
-    if (invite?.day) this.route = routeFor(invite.day)
-    this.finish = this.route?.goal === 'combo' ? 129 : invite ? wells[this.index].s + 14 : Infinity
+    this.route = today ?? (invite?.day ? routeFor(invite.day) : undefined)
+    this.finish = invite && this.route?.goal === 'combo' ? 129 : invite ? wells[this.index].s + 14 : Infinity
   }
 
+  get day() { return this.today?.day ?? this.invite?.day }
   get goal() { return this.route?.goal ?? this.invite?.move }
   get instruction() { return this.route?.instruction ?? (this.invite?.move && moves[this.invite.move]) }
   get drill() { return !!(this.goal || this.invite?.practice) }
@@ -151,7 +183,7 @@ export class Kuan {
   }
 
   link(hide: number) {
-    if (this.invite?.day) return `#raasta/1/${this.invite.day}`
+    if (this.day) return `#raasta/${this.today ? 2 : 1}/${this.day}`
     if (this.invite?.move) return `#move/1/${this.number}/${this.invite.move}`
     const path = `#kuan/${this.lap ? 2 : 1}/${this.number}`
     const sender = this.invite ? `/${this.invite.fate}/${this.invite.hide}` : ''

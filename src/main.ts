@@ -8,7 +8,7 @@ import { Run, action, apex, apexSize, approachLead, axle, bridge, grapes, length
 import { createWorld } from './world'
 import { celestial, hides, Trials } from './trials'
 import { fortune, shareWish } from './wish'
-import { daily, indiaDay, parseInvite, question, routeFor, safeWidth, wellAt, type Invite } from './kuan'
+import { indiaDay, parseInvite, parseRaasta, question, raasta, raastaEnd, safeWidth, wellAt, type Invite, type Raasta } from './kuan'
 import { saveWellCard, shareMove, shareWell } from './invite'
 import { collections, Passport } from './passport'
 import { chapterAt, chapterLength, chapters, loadJourney, storeJourney } from './safar'
@@ -57,6 +57,7 @@ let pick = journey.home ? 0 : journey.reached
 let spoken = 0
 let radioUntil = 0
 let cardUntil = 0
+let goalShown = false
 type Path = typeof paths[number]
 let teachWell = true
 let record = false
@@ -74,7 +75,7 @@ let skippable = false
 
 function refreshDaily() {
   today = indiaDay()
-  text('todayName', passport.today ? 'Stamped' : routeFor(today).title)
+  text('todayName', passport.today ? 'Stamped' : raasta(today).title)
 }
 
 function previewHide(i: number) {
@@ -299,16 +300,17 @@ function finishJourney() {
   })
 }
 
-function choosePath(path: Path, invite?: Invite) {
+function choosePath(path: Path, invite?: Invite, route?: Raasta) {
   if (preparing || !scene || journal.open) return
   const newYear = path === 'midnight', safar = path === 'safar'
-  run = newYear ? Run.midnight() : safar ? Run.journey(pick) : Run.wells(invite)
+  run = newYear ? Run.midnight() : safar ? Run.journey(pick) : route ? Run.today(route) : Run.wells(invite)
   const k = safar ? undefined : run.kuan
   hush()
   ending = sinceHit = 0
   document.body.classList.toggle('midnight', newYear)
   document.body.classList.toggle('endless', run.endless)
   document.body.classList.toggle('safar', safar)
+  document.body.classList.toggle('raasta', !!route)
   document.body.classList.remove('reunited')
   for (const id of paths) el(id).setAttribute('aria-pressed', String(path === id))
   text('title', '')
@@ -328,7 +330,15 @@ function choosePath(path: Path, invite?: Invite) {
     text('result', reply ? `${k.outcome}  /  Your turn at well ${k.number}` : k.rescue ? 'Clear the rim to pull them out.'
       : 'Follow the mangoes or jump. Stay off the broken edges.')
     text('action', invite ? 'Play this well' : 'Start run')
-    if (!invite) {
+    if (route) {
+      text('eyebrow', `Aaj Ka Raasta  /  ${route.day}`)
+      text('topLine', 'Aaj Ka')
+      text('bottomLine', 'Raasta')
+      text('tagline', `${route.title}: ${route.instruction}.`)
+      text('result', route.day !== indiaDay() ? 'Replay only. No daily stamp.' : passport.today ? 'Already stamped today. Play again!'
+        : 'Reach the finish with the goal done. New route at midnight IST.')
+      text('action', 'Take the dare')
+    } else if (!invite) {
       refreshDaily()
       text('result', passport.pending ? 'Jugaad ready: one automatic well save.' : passport.next ?
         `Next stamp: ${passport.next}` : 'Follow the mangoes or jump. Avoid the broken edges.')
@@ -385,9 +395,11 @@ function equipPlayer(hide: number) {
 
 function openPath() {
   const hash = location.hash
-  if (hash === '#grapes') choosePath('midnight')
+  const route = hash === '#raasta' ? raasta() : parseRaasta(hash)
+  if (route) choosePath('kuan', undefined, route)
+  else if (hash === '#grapes') choosePath('midnight')
   else if (!hash || hash === '#safar') choosePath('safar')
-  else choosePath('kuan', hash === '#raasta' ? daily() : parseInvite(hash, hides.length))
+  else choosePath('kuan', parseInvite(hash, hides.length))
 }
 window.addEventListener('hashchange', openPath)
 
@@ -403,7 +415,7 @@ for (const id of paths) {
 el('today').onclick = () => {
   if (preparing) return
   history.replaceState(history.state, '', '#raasta')
-  choosePath('kuan', daily())
+  choosePath('kuan', undefined, raasta())
 }
 el('practice').onclick = () => {
   const k = run.kuan
@@ -416,7 +428,7 @@ el('share').onclick = async () => {
   const current = run
   paint()
   try {
-    const message = current.kuan?.fate ? await shareWell(current.kuan, trials.selected)
+    const message = current.kuan && (current.kuan.fate || current.raasta) ? await shareWell(current.kuan, trials.selected)
       : current.lastMove ? await shareMove(current.lastMove) : await shareWish(current, canvas)
     if (run === current && message) text('share', message)
   } catch { text('share', 'Try sharing again') }
@@ -482,7 +494,7 @@ function change(next: Mode) {
     el('continue').hidden = el('checkpointNote').hidden = !checkpoint || mode === 'pause' || !run.ranked
     const k = run.kuan
     el('saveCard').hidden = run.safar || !k?.fate || mode !== 'lost' || !!k.invite?.practice
-    el('share').hidden = run.safar || mode !== 'lost' || !!k?.invite?.practice || (!k?.fate && !run.lastMove && (!run.newYear || !run.picked))
+    el('share').hidden = run.safar || mode !== 'lost' || !!k?.invite?.practice || (!k?.fate && !run.raasta && !run.lastMove && (!run.newYear || !run.picked))
     if (checkpoint && mode !== 'pause' && run.ranked) {
       text('continueLabel', `Continue ${checkpoint.distance} m`)
       text('action', mode === 'lost' ? 'Retry' : 'Fresh run')
@@ -548,7 +560,8 @@ async function play(resumeCheckpoint = false) {
     trials.newHide = ''
     for (const a of el('trialUpdate').getAnimations()) a.cancel()
     const footprint = run.landing ?? run.lastLanding
-    const invite = run.kuan?.invite
+    const invite = run.kuan?.invite, route = run.raasta
+    goalShown = false
     if (run.safar) {
       const before = run
       if (mode === 'lost' && !run.arrived) pick = run.chapter
@@ -562,7 +575,7 @@ async function play(resumeCheckpoint = false) {
       if (run !== before || document.hidden) return
     }
     const story = run.safar
-    run = story ? Run.journey(pick) : invite ? Run.wells(invite.reply ? { index: invite.index, lap: invite.lap, ...invite.reply } : invite)
+    run = story ? Run.journey(pick) : route ? Run.today(route) : invite ? Run.wells(invite.reply ? { index: invite.index, lap: invite.lap, ...invite.reply } : invite)
       : run.newYear ? Run.midnight() : resumeCheckpoint && checkpoint ? Run.resume(checkpoint) : new Run(undefined, firstRun)
     passport.start(run)
     if (story) run.tapes = journey.tapes
@@ -604,7 +617,10 @@ function pause() {
   phoneMenu()
   stats()
   if (run.newYear) text('tagline', `${run.picked}/12 grapes  \u00b7  ${grapes[run.bells]?.[2] ?? 'Midnight'}`)
-  if (run.kuan?.invite) {
+  if (run.raasta) {
+    text('eyebrow', `Aaj Ka Raasta  /  ${run.raasta.day}`)
+    text('tagline', `${run.raasta.instruction}  \u00b7  ${goalText()}`)
+  } else if (run.kuan?.invite) {
     text('tagline', run.kuan.instruction ?? `Aage Kuan, Peeche Khai  /  Well ${run.kuan.number}`)
     if (!mobile) text('result', run.kuan.goal ? 'Resume to continue your attempt.' : 'Steer around the well or jump over it.')
   }
@@ -679,7 +695,24 @@ function loseChapter(reason: string) {
   text('action', 'Try again')
 }
 
+function goalText() {
+  const { target, unit } = run.raasta!
+  return run.goalMet ? 'Goal done' : `${Math.min(run.goalCount, target)} of ${target} ${unit}`
+}
+
+function loseRaasta() {
+  const route = run.raasta!
+  change('lost')
+  text('eyebrow', `Aaj Ka Raasta  /  ${Math.floor(run.distance)} of ${raastaEnd} m`)
+  text('title', 'So close!')
+  text('tagline', `${message(run.hit!)} ${run.hit!.kind === 'rock' ? 'at the red X' : ''}`.trim())
+  text('result', `${route.title}: ${goalText()}`)
+  text('share', 'Share route')
+  text('action', 'Retry')
+}
+
 function lose() {
+  if (run.raasta) return loseRaasta()
   if (run.newYear) return wishResult()
   if (run.safar) return loseChapter(`${message(run.hit!)} ${run.hit!.kind === 'rock' ? 'at the red X' : ''}`.trim())
   const distance = saveDistance()
@@ -698,16 +731,17 @@ function wellHud() {
   const k = run.kuan!
   const gap = k.well.s - run.at
   const edge = Math.abs(run.x) > Math.min(safeWidth(run.at, run.x), safeWidth(run.at + 10, run.x)) - .08
-  const direction = k.index === 1 || k.goal === 'right' ? 'right' : 'left'
+  const direction = k.index === 1 || (k.goal === 'right' && !run.raasta) ? 'right' : 'left'
   const steering = mobile?.gestures ? mobile.steering : 'Steer'
   const jump = mobile?.gestures ? 'Swipe up' : 'Jump'
   run.teachingTurn = teachWell && !!mobile && (!k.lap || !!k.invite)
   if (run.at - k.start >= 30) teachWell = false
   lesson.hidden = true
   el('wellHud').hidden = false
-  const fruitTarget = k.goal === 'fruit' ? 6 : k.goal === 'feast' ? 8 : 0
+  const fruitTarget = k.goal === 'fruit' || k.goal === 'feast' ? run.raasta?.target ?? (k.goal === 'fruit' ? 6 : 8) : 0
   const name = k.route?.title ?? (k.invite?.practice ? 'Practice' : k.rescue ? 'Rescue' : 'Dare')
-  text('wellHud', fruitTarget ? `${name}  /  ${run.fruit} of ${fruitTarget}` :
+  if (run.raasta) text('wellHud', `${name}  /  ${goalText()}`)
+  else text('wellHud', fruitTarget ? `${name}  /  ${run.fruit} of ${fruitTarget}` :
     `Well ${String(k.number).padStart(2, '0')}` + (k.invite ? `  /  ${name}` : ''))
   if (k.invite) {
     choice.hidden = fork.hidden = chase.hidden = true
@@ -717,7 +751,7 @@ function wellHud() {
   }
   let label = ''
   let move = ''
-  if (k.goal === 'combo' && gap < -4) {
+  if (k.goal === 'combo' && gap < -4 && run.at < axle) {
     if (run.at < lip) label = 'Aim for the gold ramp'
     else if (run.launched && !run.diving && !run.cart.used) {
       label = run.onTarget ? (mobile?.gestures ? 'Swipe down!' : 'Stomp now!') : 'Aim for the cart'
@@ -729,13 +763,13 @@ function wellHud() {
     if (k.goal === 'jump') {
       label = gap < run.speed * .72 ? `${jump} now!` : 'Jump over the well'
       move = 'jump'
-    } else if (k.goal === 'bridge' && !k.built) {
+    } else if (k.goal === 'bridge' && k.index === 2 && !k.built) {
       label = gap > 27 ? 'Smash the wagon' : 'Missed the wagon'
       if (gap > 27 && run.x > -1.5) move = 'left'
     } else if (k.built && k.goal !== 'right') {
       label = 'Cross the logs'
       move = run.x < -1 ? 'right' : run.x > 1 ? 'left' : ''
-    } else if (k.goal === 'right' || k.goal === 'tilt' || fruitTarget) {
+    } else if ((k.goal === 'right' && (!run.raasta || k.index === 1)) || k.goal === 'tilt' || fruitTarget) {
       label = fruitTarget ? 'Follow the mangoes' : `${steering} ${direction}`
       move = direction
     } else if (gap < run.speed * .72 && Math.abs(run.x - k.well.x) < k.well.radius + .18) {
@@ -785,8 +819,9 @@ function wellEnding(before: number) {
     tip = k.instruction ?? (k.fate === 'clear' ? 'Ready for Endless. Choose Kuan above.' : 'Follow the fruit or jump over the opening.')
     if (k.route) {
       const success = k.fate === 'clear' && !k.missed
-      text('eyebrow', `Aaj Ka Raasta / ${k.invite!.day}`)
-      if (success) tip = k.invite!.day === indiaDay()
+      text('eyebrow', `Aaj Ka Raasta / ${k.day}`)
+      if (k.today && !success) tip = `${k.today.instruction}  /  ${goalText()}`
+      if (success) tip = k.day === indiaDay()
         ? `Stamped! ${k.route.title} / ${passport.dailyCount} day${passport.dailyCount === 1 ? '' : 's'} collected`
         : 'Replay complete. Only today\u2019s route earns a stamp.'
     }
@@ -799,7 +834,15 @@ function wellEnding(before: number) {
 
 function hud() {
   if (run.kuan?.invite) return wellHud()
-  el('wellHud').hidden = true
+  el('wellHud').hidden = !run.raasta
+  if (run.raasta) {
+    text('wellHud', `${run.raasta.title}  /  ${goalText()}`)
+    if (run.goalMet && !goalShown) {
+      goalShown = true
+      flash('Goal done! Reach the finish', true)
+      sound?.checkpoint()
+    }
+  }
   el('tapeHud').hidden = !run.safar
   if (run.safar) {
     narrate()
@@ -904,7 +947,7 @@ function hud() {
     }
     label = ''
   }
-  if (!next && !run.newYear && !run.chasing && !run.y && !run.lantern && !run.sprinting &&
+  if (!next && !run.newYear && !run.raasta && !run.chasing && !run.y && !run.lantern && !run.sprinting &&
     torches.some(s => s > run.at && s - run.at < run.speed * 1.28)) {
     label = touch.matches ? 'Hold Rush to light' : 'Hold Shift to light'
   }
@@ -973,7 +1016,7 @@ function frame(now: number) {
   last = now
   if (mode === 'ready' && !preparing && !journal.open) {
     if (run.ranked && today !== indiaDay()) refreshDaily()
-    if (location.hash === '#raasta' && run.kuan?.invite?.day !== indiaDay()) {
+    if (location.hash === '#raasta' && run.raasta?.day !== indiaDay()) {
       openPath()
       return
     }
@@ -1013,7 +1056,7 @@ function frame(now: number) {
         scene.cue(run, event)
         sound?.cue(run, event)
         if (event.cue === 'span') flash('Timber bridge!', true)
-        if (event.cue === 'pass' && run.kuan && run.endless) flash(run.safar ? 'Bach gaya!' : `Well ${run.kuan.number} clear!`)
+        if (event.cue === 'pass' && run.kuan && run.endless && !run.goalMet) flash(run.safar || run.raasta ? 'Bach gaya!' : `Well ${run.kuan.number} clear!`)
         if (event.cue === 'chapter') {
           const i = run.chapter
           pick = i
