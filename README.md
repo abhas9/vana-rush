@@ -6,7 +6,7 @@ Vana Rush is a 3D browser game about a T-rex loose in a beautiful, empty India. 
 
 [Play Vana Rush](https://abhas9.github.io/vana-rush/) · [Watch the Safar trailer](media/safar.mp4)
 
-[![The Rex running through a ring of split light in the Chambal rail yard](media/safar.jpg)](media/safar.mp4)
+[![Safar trailer: the Rex leaps through a time portal into an empty Delhi, then runs south through six chapters to the Narmada](media/safar.gif)](media/safar.mp4)
 
 ## Safar
 
