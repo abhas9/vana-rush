@@ -3,6 +3,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { buildTrail } from './ground'
 import type { Kit } from './materials'
 import { createValley, valleyProps } from './valley'
+import { looks } from './biome'
+import { chapters, type Biome } from './safar'
+import { placeAt, type Street } from './street'
 import { action, bend, bridge, bridgeEdge, ford, length, lip, obstacleX, obstacleYaw, powers, surface,
   type Power, type Run, type Thing } from './run'
 
@@ -255,8 +258,48 @@ function causeway(models: T.Group, kit: Kit, maps: Record<string, T.Texture>, tr
   }
 }
 
+// A radio cassette. The label is drawn once on a small canvas.
+function cassette(glow: T.Texture) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 256
+  canvas.height = 160
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#1c2730'
+  ctx.fillRect(0, 0, 256, 160)
+  ctx.fillStyle = '#f3e3bd'
+  ctx.fillRect(16, 14, 224, 98)
+  for (const [i, c] of ['#e2553a', '#f0a431', '#2f9c93'].entries()) {
+    ctx.fillStyle = c
+    ctx.fillRect(16, 46 + i * 7, 224, 6)
+  }
+  ctx.fillStyle = '#1c2730'
+  ctx.font = 'italic 700 23px "Barlow Condensed", sans-serif'
+  ctx.fillText('RADIO RAASTA', 27, 39)
+  ctx.fillRect(58, 72, 140, 34)
+  ctx.fillStyle = '#f3e3bd'
+  for (const x of [82, 174]) {
+    ctx.beginPath()
+    ctx.arc(x, 89, 12, 0, 7)
+    ctx.fill()
+  }
+  const label = new T.CanvasTexture(canvas)
+  label.colorSpace = T.SRGBColorSpace
+  const group = new T.Group()
+  const shell = new T.MeshStandardMaterial({ color: 0x1c2730, roughness: .5, emissive: 0x0a2a2c })
+  const face = new T.MeshStandardMaterial({ map: label, emissiveMap: label, emissive: 0x777777, roughness: .55 })
+  const body = new T.Mesh(new T.BoxGeometry(1.5, .94, .22), [shell, shell, shell, shell, face, face])
+  body.castShadow = true
+  const aura = new T.Sprite(new T.SpriteMaterial({
+    map: glow, color: 0x4df0e2, transparent: true, opacity: .62, depthWrite: false, blending: T.AdditiveBlending,
+  }))
+  aura.scale.setScalar(4.2)
+  aura.position.z = -.3
+  group.add(body, aura)
+  return group
+}
+
 export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.Texture,
-  kit: Kit, maps: Record<string, T.Texture>) {
+  kit: Kit, maps: Record<string, T.Texture>, street: Street) {
   const gold = pigment(maps.goldleaf, 0xffed55, maps.grain)
   const red = pigment(maps.vermilion, 0xf66147, maps.stoneNormal)
   const arrows = pigment(maps.arrows, 0xff6248, maps.stoneNormal)
@@ -278,13 +321,35 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
     ...valleyProps(kit, maps, gold),
     gate: kit.piece('Timber'), brush, low: kit.piece('Thorns'), arch: kit.piece('Lintel'),
     rock: kit.piece('Barricade'), blessing: new T.Group(), moon: lotus(true), crown: bell,
-    guava: fruit(true, glow, maps.freckles), mango: fruit(false, glow, maps.freckles), grape: wishGrape(glow, maps.freckles),
+    guava: fruit(true, glow, maps.freckles), mango: fruit(false, glow, maps.freckles), grape: wishGrape(glow, maps.freckles), tape: cassette(glow),
   }
   templates.gate.add(mark('smash', gold, red, arrows))
   templates.low.add(mark('jump', gold, red, arrows))
   templates.low.scale.x = 5.9 / 3.06
   templates.arch.add(mark('duck', gold, red, arrows))
   templates.rock.add(mark('left', gold, red, arrows))
+  // The journey blocks the road with whatever each place left behind. The sizes match the stone originals.
+  const skins = new Map<string, T.Object3D>()
+  for (const { id } of chapters) {
+    const { rock, arch } = looks[id].skins
+    if (rock) {
+      const block = new T.Group(), wreck = street.model(rock)
+      if (rock === 'boat') wreck.rotation.set(.95, 0, .04)
+      else if (rock === 'paan') wreck.rotation.set(0, .12, -.07)
+      else if (rock !== 'divider') wreck.rotation.set(0, 1.48, .05)
+      wreck.scale.setScalar({ tuk: 1.42, ambassador: 1.02, paan: 1.4, boat: .7 }[rock] ?? 1.12)
+      if (rock === 'boat') wreck.position.y = .62
+      const cross = mark('left', gold, red, arrows)
+      cross.position.set(0, .1, rock === 'paan' ? .85 : .5)
+      block.add(wreck, cross)
+      skins.set(`rock:${id}`, block)
+    }
+    if (arch) {
+      const beam = new T.Group()
+      beam.add(street.model(arch), mark('duck', gold, red, arrows))
+      skins.set(`arch:${id}`, beam)
+    }
+  }
   const chain = new T.Mesh(new T.CylinderGeometry(0.034, 0.034, 1, 6).translate(0, 0.5, 0), kit.Brass)
   chain.position.y = 0.55
   bell.add(chain)
@@ -308,11 +373,14 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
   shine.position.z = -0.3
   ward.add(shine)
   models.add(ward)
-  const pools = new Map<Thing['kind'], T.Object3D[]>()
+  const pools = new Map<string, T.Object3D[]>()
   const active = new Map<Thing, T.Object3D>()
-  for (const kind of Object.keys(templates) as Thing['kind'][]) pools.set(kind, [])
-  function take(run: Run, item: Thing, kind: keyof typeof templates) {
-    const model = pools.get(kind)!.pop() ?? templates[kind].clone()
+  for (const key of [...Object.keys(templates), ...skins.keys()]) pools.set(key, [])
+  function take(run: Run, item: Thing, kind: keyof typeof templates, place: Biome) {
+    const skin = `${kind}:${place}`
+    const key = skins.has(skin) ? skin : kind
+    const model = pools.get(key)!.pop() ?? (skins.get(key) ?? templates[kind]).clone()
+    model.userData.pool = key
     if (!model.parent) models.add(model)
     model.position.set(bend(item.s) + item.x, run.ground(item.s, item.x), -item.s)
     model.rotation.y = obstacleYaw(item.s)
@@ -347,7 +415,8 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
       const move = action(item)
       if (distance < (move ? -1.56 : -2.4) || item.deflected || (item.used && (!move || move === 'smash')) ||
         (item.kind === 'crown' && run.crowned)) continue
-      const model = active.get(item) ?? take(run, item, item.kind)
+      const model = active.get(item) ??
+        take(run, item, item.kind, placeAt(run, run.lap * length + item.s + (batch === run.next ? length : 0)))
       model.visible = true
       model.position.z = -item.s - (batch === run.next ? length : 0)
       if (!ward.visible && !idle && !item.used && distance > 0 && distance < 52 && run.offersGuard(item)) {
@@ -379,6 +448,10 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
           socket.rotation.y = 0.37 * Math.sin(t * 2.7 + socket.position.x)
           for (const gem of socket.children) gem.visible = gem.name === key
         }
+      } else if (item.kind === 'tape') {
+        model.position.y = run.ground(item.s, item.x) + 1.35 * Math.sqrt(run.size) + .14 * Math.sin(t * 3)
+        model.rotation.y = .55 * Math.sin(t * 1.9)
+        model.scale.setScalar(.8 + .25 * run.size)
       } else if (item.kind === 'moon') {
         model.rotation.y = t * 0.55
         model.position.y = surface + 0.23 + Math.sin(t * 3.5) * 0.018
@@ -414,11 +487,11 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
       }
     }
     for (const [item, model] of active) if (!model.visible) {
-      pools.get(item.kind)!.push(model)
+      pools.get(model.userData.pool)!.push(model)
       active.delete(item)
     }
   }
   const library = new T.Group()
-  library.add(...Object.values(templates))
+  library.add(...Object.values(templates), ...skins.values())
   return { models, library, update }
 }

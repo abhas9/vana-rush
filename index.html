@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#162824">
-  <title>Vana Rush | Aage Kuan, Peeche Khai</title>
-  <meta name="description" content="Outrun the collapsing trail in Aage Kuan, Peeche Khai, rescue a friend from a well or make a wish in 12 Grapes.">
-  <meta property="og:title" content="Vana Rush | Aage Kuan, Peeche Khai">
-  <meta property="og:description" content="Tera dost kuen mein koodega, toh tu bhi koodega?">
+  <title>Vana Rush | Safar</title>
+  <meta name="description" content="A T-rex falls through time into a beautiful, empty India. Run from Delhi to the Narmada, outlast Endless or make a wish in 12 Grapes.">
+  <meta property="og:title" content="Vana Rush | Safar">
+  <meta property="og:description" content="Dilli khaali hai. Radio abhi bhi baj raha hai.">
   <link rel="icon" href="./mango.svg">
 </head>
 <body data-mode="loading">
@@ -39,7 +39,8 @@
     </div>
     <div id="record"><span class="claws"></span> Personal best &nbsp;<strong id="best">0 M</strong></div>
     <div id="paths" role="group" aria-label="Game mode">
-      <button id="kuan" aria-label="Aage Kuan, Peeche Khai: Endless">Kuan &middot; Endless</button>
+      <button id="safar" aria-label="Safar: the story">Safar</button>
+      <button id="kuan" aria-label="Aage Kuan, Peeche Khai: Endless"><span class="wide">Kuan &middot; </span>Endless</button>
       <button id="midnight"><svg><use href="#grapes"/></svg>12 Grapes</button>
     </div>
     <div id="tools">
@@ -49,11 +50,12 @@
       <button id="pause" title="Pause (Esc)" aria-label="Pause"><svg><use href="#pauseIcon"/></svg></button>
     </div>
     <div id="panel">
-      <span id="eyebrow">Diwali &nbsp; / &nbsp; Forest of Shivalik</span>
+      <span id="eyebrow">Vana Rush &nbsp; / &nbsp; Safar</span>
       <h1><span id="topLine">Vana</span><br><em id="bottomLine">Rush</em></h1>
       <h2 id="title"></h2>
-      <p id="tagline">Ride the drop. Stomp the gold cart.</p>
+      <p id="tagline">He fell out of his time and into ours.</p>
       <p id="result"></p>
+      <div id="chapters" role="group" aria-label="Chapters" hidden></div>
       <div id="rules"><span><i class="claws"></i>Smash gold</span><span><i class="danger"></i>Avoid red</span></div>
       <div id="actions">
         <button id="today" hidden><svg><use href="#sunIcon"/></svg>Aaj Ka Raasta <span id="todayName"></span></button>
@@ -75,7 +77,9 @@
         <button data-page="trialsPage">Trials</button>
         <button data-page="passport">Passport</button>
         <button data-page="skins">Hides</button>
+        <button data-page="tapes">Tapes</button>
         <button data-page="guide">Guide</button>
+        <button data-page="credits">Credits</button>
       </div>
       <section id="trialsPage">
         <div id="extras">
@@ -95,6 +99,19 @@
         <canvas id="portrait" width="640" height="264" aria-label="Selected Rex preview"></canvas>
         <div id="hides"></div>
         <p class="journalNote">Tap to preview. Unlocked hides equip automatically.</p>
+      </section>
+      <section id="tapes" hidden>
+        <p id="tapeCount"></p>
+        <div id="tapeList"></div>
+        <p class="journalNote">One tape is hidden in every chapter of Safar.</p>
+      </section>
+      <section id="credits" hidden>
+        <h3>3D models, CC BY 4.0</h3>
+        <p>Reduced, weathered and re-textured for this game.</p>
+        <p id="makers"></p>
+        <h3>Also used</h3>
+        <p>Surfaces from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0). Moon by NASA's Scientific Visualization Studio. Three.js (MIT). Barlow (OFL). Rex made with Tripo; paintings with FLUX.2; films with MiniMax H3. Places are real, but this future and its businesses are fiction.</p>
+        <p><a href="./credits.txt" target="_blank" rel="noopener">Full credits and licences</a></p>
       </section>
       <section id="guide" hidden>
         <div id="phoneSettings">
@@ -122,6 +139,8 @@
       <button id="drag" title="Drag to steer"><svg><use href="#hand"/></svg>Touch</button>
       <button id="buttons" title="Use the joystick and action buttons"><svg><use href="#pad"/></svg>Buttons</button>
     </div>
+    <div id="radio" aria-live="polite" hidden><i></i><div><b></b><span></span></div></div>
+    <div id="card" aria-live="polite" hidden><span></span><strong></strong><em></em></div>
     <div id="answer" aria-live="polite"></div>
     <button id="fastRetry" hidden>Retry</button>
     <div id="hud">
@@ -131,6 +150,7 @@
       </div>
       <div id="distance"><span id="meters">0</span><small>m</small><span id="continued" hidden>Continued</span></div>
       <div id="wellHud" hidden></div>
+      <div id="tapeHud" hidden></div>
       <div id="level"><img src="./mango.svg" alt="Fruit"><b id="count">0</b><div><span id="stage">Young Rex</span><div id="meter"><i></i></div></div></div>
       <div id="powers"><span id="lotus"></span><span id="wind"></span><span id="shield" hidden><svg><use href="#shieldIcon"/></svg><b id="guard"></b></span><span id="pail" hidden><svg><use href="#bucketIcon"/></svg>Jugaad</span></div>
       <div id="challenge">

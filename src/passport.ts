@@ -55,7 +55,7 @@ export class Passport {
     this.earned = ''
     run.petals = this.unlocked(1)
     run.ceremonial = this.unlocked(2)
-    if (this.pending && run.endless && !run.continuedFrom) {
+    if (this.pending && run.ranked && !run.continuedFrom) {
       run.jugaad = 'ready'
       this.lesson = 'used'
       this.save()
@@ -64,8 +64,8 @@ export class Passport {
 
   finish(run: Run) {
     const k = run.kuan!
-    if (run.endless && k.fate === 'well' && this.lesson === 'new') this.lesson = 'pending'
-    if (run.endless && k.fate !== 'clear') this.misses.set(k.number, (this.misses.get(k.number) ?? 0) + 1)
+    if (run.ranked && k.fate === 'well' && this.lesson === 'new') this.lesson = 'pending'
+    if (run.ranked && k.fate !== 'clear') this.misses.set(k.number, (this.misses.get(k.number) ?? 0) + 1)
     const day = k.invite?.day
     if (day && day === indiaDay() && k.fate === 'clear' && !k.missed) this.days.add(day)
     this.save()
@@ -87,7 +87,7 @@ export class Passport {
   }
 
   update(run: Run) {
-    if (!run.endless || run.continuedFrom || !run.events.length) return
+    if (!run.ranked || run.continuedFrom || !run.events.length) return
     for (const { cue } of run.events) {
       if (cue === 'cascade') this.stamp(3)
       if (cue === 'shatter') this.stamp(run.terrain === 'steps' ? 4 : 5)

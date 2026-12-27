@@ -26,7 +26,7 @@ button:active { scale: .94; }
 [hidden], #loader, #tools #pause, #title, #hud, #touch, #touchHelp { display: none; }
 #loader {
   z-index: 5; text-align: center; flex-direction: column; align-items: center; justify-content: center;
-  background: linear-gradient(#0c201ed9,#0a1919e8), url('/start/vana.webp') center/cover;
+  background: linear-gradient(#0c201ed9,#0a1919e8), url('/start/sky-delhi.webp') center/cover;
 }
 [data-mode="loading"] #loader { display: flex; }
 #loader strong { font: var(--heavy); font-size: clamp(42px,6vw,78px); margin: .26em 0; }

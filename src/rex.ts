@@ -48,18 +48,21 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
     map: color, normalMap: normal, roughnessMap: roughness, roughness: 0.9,
     normalScale: new T.Vector2(0.72, 0.72),
   })
+  const soak = { value: 0 }, dust = { value: 0 }
   const pattern = { value: 0 }, base = new T.Color(), accent = new T.Color()
   // Three side profiles, painted in bind space so they follow the same muscles on both LODs.
   markings.flipY = false
   material.onBeforeCompile = shader => {
     shader.uniforms.hideKind = pattern
+    shader.uniforms.soak = soak
+    shader.uniforms.dust = dust
     shader.uniforms.hideBase = { value: base }
     shader.uniforms.hideAccent = { value: accent }
     shader.uniforms.markings = { value: markings }
     shader.vertexShader = 'varying vec3 hidePosition;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nhidePosition = position;')
     shader.fragmentShader = `varying vec3 hidePosition;
-      uniform float hideKind;
+      uniform float hideKind, soak, dust;
       uniform sampler2D markings;
       uniform vec3 hideBase, hideAccent;
     ` + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
@@ -102,7 +105,13 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
           float enamel = smoothstep(.36,.62,grain)*smoothstep(.34,.39,p.x);
           diffuseColor.rgb = mix(shade*(.24+3.05*grain),diffuseColor.rgb,enamel);
         }
-      }`)
+      }
+      // Rain darkens and polishes the hide; dry roads leave dust that thickens towards the feet.
+      diffuseColor.rgb *= 1.-.3*soak;
+      float settled = dust*(.25+.75*(1.-smoothstep(.03,.26,hidePosition.y)))*smoothstep(.2,.75,.5+.5*sin(hidePosition.x*61.+sin(hidePosition.y*47.+hidePosition.z*33.)*2.));
+      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.4,.27,.14),settled*.62);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      roughnessFactor = mix(roughnessFactor,.27,soak*.85);`)
   }
   function equip(i: number) {
     pattern.value = i
@@ -114,11 +123,54 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
   for (const map of [color, normal, roughness]) map.flipY = false
   root.traverse(obj => {
     if (obj instanceof T.SkinnedMesh) {
+      obj.name = 'Rex'
       obj.material = material
       obj.castShadow = obj.receiveShadow = true
       obj.frustumCulled = false
     }
   })
+  // Echoes: the same skeleton drawn again a moment out of place, for when time is stretched thin.
+  const echoes = [0x19e3ff, 0xff3fae].map((color, i) => {
+    const offset = { value: new T.Vector3() }
+    const ghost = new T.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, fog: false })
+    ghost.onBeforeCompile = shader => {
+      shader.uniforms.offset = offset
+      shader.vertexShader = 'uniform vec3 offset;\nvarying float rim;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+        #include <project_vertex>
+        mvPosition.xyz += (viewMatrix*vec4(offset,0.)).xyz;
+        gl_Position = projectionMatrix*mvPosition;
+        vec3 facing = objectNormal;
+        rim = 1.-abs(dot(normalize(normalMatrix*facing),normalize(mvPosition.xyz)));`)
+        .replace('#include <beginnormal_vertex>', '').replace('#include <skinnormal_vertex>', '')
+        .replace('#include <skinbase_vertex>', '#include <skinbase_vertex>\n#include <beginnormal_vertex>\n#include <skinnormal_vertex>')
+      shader.fragmentShader = 'varying float rim;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight *= .25+1.5*rim*rim;\n#include <opaque_fragment>')
+    }
+    const meshes: T.SkinnedMesh[] = []
+    root.traverse(obj => {
+      if (!(obj instanceof T.SkinnedMesh)) return
+      const mesh = new T.SkinnedMesh(obj.geometry, ghost)
+      mesh.name = 'Echo'
+      mesh.bind(obj.skeleton, obj.bindMatrix)
+      mesh.frustumCulled = false
+      mesh.visible = false
+      mesh.renderOrder = 3 + i
+      meshes.push(mesh)
+    })
+    return { ghost, offset, meshes }
+  })
+  const solid = root.getObjectByName('Rex')!
+  for (const { meshes } of echoes) for (const mesh of meshes) solid.parent!.add(mesh)
+  function echo(strength: number, clock: number, yaw: number) {
+    echoes.forEach(({ ghost, offset, meshes }, i) => {
+      const side = i ? 1 : -1, lag = (.75 + .35 * i) * strength * bodyLength * .32
+      ghost.opacity = strength * .42
+      offset.value.set(Math.sin(yaw) * lag + side * strength * (.24 + .1 * Math.sin(clock * 21 + i)), .05 * Math.sin(clock * 27 + i * 2) * strength, Math.cos(yaw) * lag)
+      for (const mesh of meshes) mesh.visible = strength > .03
+    })
+  }
+  function reshape(geometry: T.BufferGeometry) {
+    for (const { meshes } of echoes) for (const mesh of meshes) mesh.geometry = geometry
+  }
   const bone = (name: string) => root.getObjectByName(name) as T.Bone
   const hips = bone('hips'), chest = bone('chest'), neck = bone('neck'), skull = bone('skull')
   const tail = ['tailA', 'tailB', 'tailC'].map(bone)
@@ -182,5 +234,9 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
       toes.rotation.z = -bind[3] - (heel - bind[2]) - 0.52 * lift - 0.37 * jump
     })
   }
-  return { root, pose, equip, crown }
+  function weather(rain: number, dirt: number) {
+    soak.value = rain
+    dust.value = dirt
+  }
+  return { root, pose, equip, weather, echo, reshape, crown }
 }

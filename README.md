@@ -1,14 +1,39 @@
 # Vana Rush
 
-**Tera dost kuen mein koodega, toh tu bhi koodega?**
+**Dilli khaali hai. Radio abhi bhi baj raha hai.**
 
-Vana Rush is a 3D browser game set in the lost forest of Shivalik. [**Aage Kuan, Peeche Khai**](https://abhas9.github.io/vana-rush/#kuan) is the main endless run. [**12 Grapes**](https://abhas9.github.io/vana-rush/#grapes) is a separate New Year story. Both play locally with WebGL 2.
+Vana Rush is a 3D browser game about a T-rex loose in a beautiful, empty India. [**Safar**](https://abhas9.github.io/vana-rush/) is the story. [**Aage Kuan, Peeche Khai**](https://abhas9.github.io/vana-rush/#kuan) is the endless run. [**12 Grapes**](https://abhas9.github.io/vana-rush/#grapes) is a separate New Year story. All three run locally with WebGL 2.
 
-[Play Vana Rush](https://abhas9.github.io/vana-rush/) · [Watch the 8-second Kuan dare](media/aage-kuan.mp4) · [Watch the 18-second One More Roar teaser](media/one-more-roar.mp4) · [Watch the Endless demo](media/vana-rush.mp4)
+[Play Vana Rush](https://abhas9.github.io/vana-rush/) · [Watch the Safar trailer](media/safar.mp4)
+
+[![The Rex running through a ring of split light in the Chambal rail yard](media/safar.jpg)](media/safar.mp4)
+
+## Safar
+
+Sixty-six million years ago the sky fell. He ran, something opened, and he landed on the Ring Road in Delhi, a hundred years from now.
+
+The cities had drunk the ground dry. Then three years of rain hollowed it out, and everyone walked up to the hills together. That is why there is a kuan ahead and a khai behind. One radio station is still playing a tape. Under the static, something small is roaring back.
+
+Follow the signal south through six chapters:
+
+1. **Dilli:** flooded roads, a broken metro line, flats wrapped in peepal
+2. **Purani Highway:** painted trucks and mustard gone wild on the Agra road
+3. **Baoli:** a stepwell in the monsoon
+4. **Aakhri Train:** a rail yard at sunset in the Chambal ravines
+5. **Raat ka Bazaar:** Indore's night food market, still lit by solar bulbs
+6. **Narmada:** Bagh in Madhya Pradesh, where a [real dinosaur nursery](https://pmc.ncbi.nlm.nih.gov/articles/PMC9848018/) of 92 nests was found
+
+**The portals have broken space and time.** The sky is cracked glass, and some of the panes look onto the Cretaceous. Autos, boats and slabs of road fall out of it or hang in the air. Run through a ring of split light and the horizon slips 66 million years for a moment. It is all scenery: everything lands beside the road, and nothing that falls can hit you.
+
+The road rolls, dips and banks between ravines, mustard hills and marble cliffs. Obstacles never slide in Safar, and a wall never stands right behind a jump or a duck.
+
+It takes about three minutes if you never fall. The game saves each chapter when you reach it, and you can replay any chapter you have opened. Every chapter hides one **radio tape**; read them under **Tapes & more**. Finish the journey to unlock the **Samay Rex** hide.
+
+Safar uses the same controls and powers as Endless. It never touches your Endless records, checkpoints, Trials or stamps.
 
 ## Aage Kuan, Peeche Khai
 
-The game opens on **Kuan · Endless**. Both `#kuan` and the old `#endless` link lead here. Follow the mangoes or jump over the openings. Cracks are a warning; missing ground is a fall. The stone rim is safe. Hit the timber wagon before the third well squarely and steer back to the middle to cross on its logs.
+Choose **Endless**, or open `#kuan` or the old `#endless` link. Follow the mangoes or jump over the openings. Cracks are a warning; missing ground is a fall. The stone rim is safe. Hit the timber wagon before the third well squarely and steer back to the middle to cross on its logs.
 
 The **348 m bell** refills your sprint energy and gives you a temporary crown. Keep running: more wells replace walls on the ridges, the bridge before Timber Chute and the end of the market. Your distance, growth, Guard and Forest Trials carry on through the bell.
 
@@ -34,7 +59,7 @@ Steer through the **purple grapes in gold rings** on a fixed 700 m trail. Each o
 
 Catch all twelve in one run to see the ending and unlock **Celestial Rex** in Forest Trials. Even a partial run earns a playful 2027 fortune based on your catches. Share the illustrated card on a supported phone or save it as a PNG. Add `#grapes` to the game's URL to invite someone straight to the challenge.
 
-**Endless** keeps its own records, checkpoints, secrets and trials. A story attempt never consumes your first Endless shield or overwrites a checkpoint. Use `#endless` to link directly to the runner.
+**Endless** keeps its own records, checkpoints, secrets and trials. A 12 Grapes attempt never consumes your first Endless shield or overwrites a checkpoint. Use `#endless` to link directly to the runner.
 
 ## Play
 
@@ -64,8 +89,6 @@ Choose **Buttons** on the menu or while paused for the original left-thumb steer
 Pause and open **Guide** to review powers, replay lessons or adjust tilt sensitivity. **Gentle** needs more lean for a turn and **Quick** needs less. Resume to recenter.
 
 ## Valley Stomp
-
-[![A run through the Shivalik foothills](media/vana-rush.gif)](media/vana-rush.mp4)
 
 Follow the gold chevrons down the first ridge. The ramp launches you automatically; the outside lanes stay on the ground. Steer in the air to line up with the cart. The action briefly slows on your first descent when the landing marker turns gold. **Swipe down, press Down or tap Stomp** to dive. Holding Duck before takeoff will not trigger a stomp.
 
@@ -129,11 +152,11 @@ npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite. For the production build, run `npm run build` followed by `npm run preview`. Serve `dist/` over HTTP rather than opening its HTML directly. There is no application backend, account, analytics, external asset service or API key.
+Open the URL printed by Vite. `npm test` has a bot play every Safar chapter, and checks that old links and saves still lead to the same courses. For the production build, run `npm run build` followed by `npm run preview`. Serve `dist/` over HTTP rather than opening its HTML directly. There is no application backend, account, analytics, external asset service or API key.
 
 ## GitHub Pages
 
-Keep the six optimized `public/rex-*` files and the compact textures in `public/start/` with the game. Vite generates compressed copies of the two startup meshes in `dist/start/` during the build. The original high-resolution model, private generation assets and credentials are not needed.
+Keep the six optimized `public/rex-*` files and the compact textures in `public/start/` with the game. Vite generates compressed copies of the three startup meshes in `dist/start/` during the build. The original high-resolution model, private generation assets and credentials are not needed.
 
 The first push builds the game but skips publishing if Pages is off. In **Settings → Pages → Build and deployment → Source**, select **GitHub Actions**. Then open **Actions → Publish Vana Rush → Run workflow**, choose `main` and run it. No additional workflow or commit is needed.
 
@@ -141,8 +164,12 @@ Once Pages is enabled, the [workflow](.github/workflows/pages.yml) publishes onl
 
 ## How it works
 
-The entire route is playable with the initial, lower-detail art. After startup, the game progressively upgrades textures and the Rex on capable devices, with a lighter water path for slower devices. It skips optional downloads on connections reporting data saver or 2G.
+The first chapter and every other mode are playable with the initial, lower-detail art. Each later chapter's sky and road load during the one before it. After startup, the game progressively upgrades textures and the Rex on capable devices, with a lighter water path for slower devices. It skips optional downloads on connections reporting data saver or 2G.
 
 The TypeScript simulation advances at 60 fixed steps per second. Three.js renders the skinned dinosaur, curved terrain, pickups and hazards. The legs use inverse kinematics to plant each foot as the ground moves. Web Audio synthesizes the percussion, footsteps, air and pickup notes locally.
 
-The MP4 and GIF live outside the game bundle. See [asset credits](public/credits.txt) for source material and licenses. The Rex is adapted from an AI-generated Tripo model. Preserve the embedded AI-origin metadata when processing the GLBs. Publication of the game does not grant a separate open-source license for the artwork.
+Desktop browsers add glow and light shafts over the finished frame. Phones and slower devices skip them. Phones also get fewer falling objects and a lighter version of the cracked sky. The reduced-motion preference turns off falling objects, time slips, colour waves and camera kicks. The two short story films load only when they are about to play. You can skip them, and data saver leaves them out.
+
+The street kit is built with Blender. See [how to rebuild it](tools/art/README.md).
+
+The trailers and GIF live outside the game bundle. See [asset credits](public/credits.txt) for source material and licenses. The Rex is adapted from an AI-generated Tripo model. Preserve the embedded AI-origin metadata when processing the GLBs. Publication of the game does not grant a separate open-source license for the artwork.

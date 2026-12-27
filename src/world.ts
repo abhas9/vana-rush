@@ -7,29 +7,77 @@ import { buildTrail } from './ground'
 import { createEncounters, halo } from './encounters'
 import { createEffects } from './impact'
 import { axle, bend, ford, ground, heading, lampX, lip, powers, riverLamps, surface, wet, type Event, Run } from './run'
-import { sacredGrove } from './forest'
+import { createForest } from './forest'
 import { horizon, prepareKit } from './materials'
 import { createWells } from './wells'
 import { Atmosphere, valleyShader } from './atmosphere'
 import { scenery } from './scenery'
+import { createStreet } from './street'
+import { createPortal } from './portal'
+import { createBloom } from './bloom'
+import { createRifts } from './rift'
+import { looks } from './biome'
+import { chapters, type Biome } from './safar'
 
 const { lerp, damp, smoothstep, clamp } = T.MathUtils
 
-function mountain(map: T.Texture, air: Atmosphere) {
+function mountain(air: Atmosphere, low: boolean) {
   const sky = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
-    uniforms: { ...air.uniforms, peaks: { value: map }, view: { value: new T.Vector3() }, moon: { value: 0 }, dusk: { value: 0 } },
+    uniforms: { ...air.uniforms, view: { value: new T.Vector3() }, moon: { value: 0 }, dusk: { value: 0 } },
     depthWrite: false,
+    defines: low ? { LITE: '' } : {},
     vertexShader: `varying vec2 coord;
       void main() { coord = uv; gl_Position = vec4(position.xy, 1., 1.); }`,
     fragmentShader: `${valleyShader}
-      uniform sampler2D peaks;
       uniform vec3 view;
       uniform float moon, dusk;
       varying vec2 coord;
+      vec3 valleyWindow = vec3(0.);
       void main() {
         vec2 uv=vec2(.5+view.x,.53+view.y)+(coord-.5)*vec2(view.z,.91);
-        vec3 valley = texture2D(peaks,uv).rgb;
-        valley = mix(valley,vec3(.15,.38,.67),smoothstep(.92,1.15,uv.y));
+        vec3 light = vec3(0.);
+        if (rift > 0.) {
+          // The sky is cracked glass. Each pane sits slightly out of true, and a few look onto another age.
+          float height = smoothstep(.63,.93,uv.y+.035*sin(uv.x*11.+time*.23));
+          vec2 q = vec2((uv.x-.5)*2.33,uv.y)*4.6;
+          vec2 cell = floor(q), part = fract(q), pane = vec2(0.), found = vec2(0.);
+          float near = 9., second = 9., edge = 9.;
+          for (int j=-1;j<=1;j++) for (int i=-1;i<=1;i++) {
+            vec2 o = vec2(float(i),float(j)), h = fract(sin(vec2(dot(cell+o,vec2(127.1,311.7)),dot(cell+o,vec2(269.5,183.3))))*43758.5);
+            vec2 d = o+h-part; float l = dot(d,d);
+            #ifdef LITE
+              if (l < near) { second = near; near = l; found = cell+o; } else second = min(second,l);
+            #else
+              if (l < near) { near = l; pane = d; found = cell+o; }
+            #endif
+          }
+          #ifdef LITE
+            // Phones take the cheaper of the two ways to find a crack.
+            edge = (sqrt(second)-sqrt(near))*.6;
+          #else
+          for (int j=-1;j<=1;j++) for (int i=-1;i<=1;i++) {
+            vec2 o = vec2(float(i),float(j)), h = fract(sin(vec2(dot(cell+o,vec2(127.1,311.7)),dot(cell+o,vec2(269.5,183.3))))*43758.5);
+            vec2 d = o+h-part;
+            if (dot(pane-d,pane-d) > .0001) edge = min(edge,dot(.5*(pane+d),normalize(d-pane)));
+          }
+          #endif
+          float id = fract(sin(dot(found,vec2(41.3,89.1)))*9731.);
+          float amount = rift*height;
+          uv += (vec2(id,fract(id*7.3))-.5)*.05*amount;
+          float window = step(.8-.16*rift,id)*smoothstep(.25,.6,amount);
+          float pulse = .65+.35*sin(time*1.7+id*19.);
+          vec3 tint = prism(id+time*.045+edge*.6);
+          light = amount*(vec3(.92,1.,1.)*exp(-edge*62.)*pulse+tint*exp(-edge*9.)*.42*pulse);
+          // Curtains of light hang below the cracks.
+          float hang = sin(uv.x*17.+sin(uv.x*6.-time*.4)*2.4+time*.5);
+          float curtain = pow(max(0.,hang),3.)*smoothstep(.5,.66,uv.y)*(1.-smoothstep(.7,.97,uv.y));
+          light += rift*curtain*prism(uv.x*1.6-time*.06+.45)*.34;
+          valleyWindow = vec3(window,uv);
+        }
+        vec3 valley = panorama(uv);
+        if (valleyWindow.x > 0.) valley = mix(valley,texture2D(bygone,fract(valleyWindow.yz*vec2(1.9,1.3))).rgb*1.2,.86);
+        valley += light;
+        valley = mix(valley,vec3(.15,.38,.67),smoothstep(.92,1.15,uv.y)*(1.-painted));
         valley = paintValley(valley,uv,coord);
         valley *= mix(vec3(1.), vec3(.77,1.03,1.17), moon);
         valley *= mix(vec3(1.),vec3(.18,.2,.55),dusk);
@@ -49,14 +97,14 @@ function mountain(map: T.Texture, air: Atmosphere) {
   return sky
 }
 
-function stream(detail: T.Texture, sky: T.Texture, reflect: boolean, air: Atmosphere) {
+function stream(detail: T.Texture, reflect: boolean, air: Atmosphere) {
   const geometry = new T.PlaneGeometry(24, 22, reflect ? 128 : 88, reflect ? 80 : 54)
   const shader = {
     uniforms: {
       clock: { value: 0 }, moon: { value: 0 }, tDiffuse: { value: null },
       runner: { value: new T.Vector2() }, surge: { value: new T.Vector3() },
       textureMatrix: { value: new T.Matrix4() }, color: { value: new T.Color() },
-      detail: { value: null }, sky: { value: null },
+      detail: { value: null },
       rings: { value: Array.from({ length: 6 }, () => new T.Vector4(0, 0, 2, 0)) },
     },
     vertexShader: `uniform mat4 textureMatrix;
@@ -84,7 +132,7 @@ function stream(detail: T.Texture, sky: T.Texture, reflect: boolean, air: Atmosp
         gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
       }`,
     fragmentShader: `${valleyShader}
-      uniform sampler2D detail, sky, tDiffuse;
+      uniform sampler2D detail, tDiffuse;
       uniform float clock, moon;
       uniform vec2 runner;
       uniform vec4 rings[6];
@@ -115,7 +163,7 @@ function stream(detail: T.Texture, sky: T.Texture, reflect: boolean, air: Atmosp
         float fresnel=pow(1.-max(0.,dot(eye,normal)),3.);
         vec2 skyUV=vec2(.5,.61)+reflect(-eye,normal).xy*.32+n*.12;
         vec3 reflected=${reflect ? 'texture2D(tDiffuse,clamp(mirrored.xy/mirrored.w+n*.18,.002,.998)).rgb'
-          : 'paintValley(texture2D(sky,skyUV).rgb,skyUV,skyUV)'};
+          : 'paintValley(panorama(skyUV),skyUV,skyUV)'};
         float highlight=pow(max(0.,dot(reflect(-eye,normal),normalize(vec3(.41,.68,-.61)))),95.);
         float shore=abs(p.y+108.)+.7*sin(p.x*1.27+n.y*4.)+n.x*3.;
         float foam=smoothstep(7.2,9.8,shore)*smoothstep(.09,.18,length(n));
@@ -158,7 +206,6 @@ function stream(detail: T.Texture, sky: T.Texture, reflect: boolean, air: Atmosp
   mat.transparent = true
   mat.depthWrite = false
   mat.uniforms.detail.value = detail
-  mat.uniforms.sky.value = sky
   water.rotation.x = -Math.PI / 2
   water.position.set(bend(ford), surface, -ford)
   const rings: T.Vector4[] = mat.uniforms.rings.value
@@ -291,11 +338,13 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     }
     return true
   }
-  const [{ model, carvings, maps, upgrade }, capped] = await Promise.all([starter(low, progress), cappedClock()])
+  const [{ model, carvings, street: streetModels, maps, upgrade, want }, capped] = await Promise.all([starter(low, progress), cappedClock()])
   await yieldFrame()
   const buildStart = performance.now()
   const air = new Atmosphere()
-  const sky = mountain(maps.peaks, air)
+  air.uniforms.bygone.value = maps.past
+  air.sky = place => maps[`sky-${place}`] ?? maps['sky-shivalik']
+  const sky = mountain(air, low)
   const glow = halo()
   const ambient = new T.HemisphereLight(0xe6f7ff, 0xffd19a, 1.53)
   const sun = new T.DirectionalLight(0xffeed1, 3.55)
@@ -323,12 +372,17 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   const trail = buildTrail(maps, low, air)
   const constrained = low || performance.now() - buildStart > 85
   await yieldFrame()
-  const river = stream(maps.detail, maps.peaks, !constrained && renderer.extensions.has('EXT_color_buffer_float'), air)
+  const river = stream(maps.detail, !constrained && renderer.extensions.has('EXT_color_buffer_float'), air)
   const falls = waterfall(trail.stone, trail.rockMat, glow, maps.creeper, air)
   const kit = prepareKit(carvings, maps)
   await yieldFrame()
-  const forest = sacredGrove(scene, maps, kit, glow, air)
-  const props = createEncounters(trail, glow, kit, maps)
+  const street = createStreet(streetModels, maps, low)
+  scene.add(street.group)
+  await yieldFrame()
+  const forest = createForest(scene, maps, kit, glow, air, street)
+  const props = createEncounters(trail, glow, kit, maps, street)
+  const portal = createPortal(scene, glow, maps.past)
+  const rifts = createRifts(scene, street, glow, air, low)
   const wells = createWells(scene, kit, maps, rex, hatchling)
   const landscape = scenery(scene, air, maps.powder, glow)
   const effects = createEffects(scene, glow, kit.Wood, air, maps.powder)
@@ -347,6 +401,8 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   }
   props.library.visible = false
   horizon(scene, sky.material, air)
+  const bloom = low ? undefined : createBloom(renderer)
+  const light = new T.Vector3()
   let quality = constrained ? 0.84 : 0.94
   let steadyWindows = 0
   function resize() {
@@ -363,13 +419,14 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   let clock = 0, landing = 0, bite = 0, boost = 0, tremor = 0, crash = 0
   let follow = 0, chase = 0, frameCount = 0, elapsed = 0, lift = 0, framing = 1
   let centered = false
-  let intensity = 0, moon = 0, pulse = 0
-  const blessing = new T.Color()
+  let intensity = 0, moon = 0, pulse = 0, warp = 0
+  const blessing = new T.Color(), teal = new T.Color(0x5ff5ee)
   let replacement: T.Group | undefined
   let stable = 0
   function useReplacement() {
     if (!replacement) return
     const old = rex.root.getObjectByName('Rex') as T.SkinnedMesh
+    rex.reshape((replacement.getObjectByName('Rex') as T.SkinnedMesh).geometry)
     const fresh = replacement.getObjectByName('Rex') as T.SkinnedMesh
     // Both exports share the same bind skeleton, bone order and UV layout.
     old.geometry.dispose()
@@ -382,6 +439,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   }
   function cue(run: Run, event: Event) {
     air.cue(run, event)
+    rifts.cue(run, event)
     if (event.power) {
       blessing.set(powers[event.power].color)
       pulse = 1
@@ -393,6 +451,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
         blessing.set(0xe092ff)
         pulse = boost = bite = 1
         break
+      case 'slip': warp = 1; boost = 1; tremor = .12; break
       case 'sprint': case 'torch': tremor = 0.055; break
       case 'graze': tremor = .13; landing = 1; break
       case 'span': case 'pass': case 'milestone': case 'market': case 'jugaad': case 'pail':
@@ -424,6 +483,8 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   }
   function reset(skipIntro: boolean, size = 1) {
     air.reset()
+    rifts.reset()
+    warp = 0
     effects.clear()
     river.reset()
     useReplacement()
@@ -516,8 +577,11 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
       target.set(-0.6, y + 1.17, 0)
       camera.fov = 43
     }
+    if (warp > 0 && !reduced.matches) camera.fov += 13 * Math.sin(Math.PI * Math.min(1, warp * 1.3))
     camera.updateProjectionMatrix()
     camera.lookAt(target)
+    if (warp > 0 && !reduced.matches) camera.rotateZ(.075 * Math.sin(warp * 9) * warp)
+    warp = Math.max(0, warp - dt * .95)
     if (!reduced.matches) camera.rotateZ(run.vx * (run.branch ? -0.008 : -0.003) + shake * 0.033)
     sky.material.uniforms.view.value.set(-Math.sin(yaw + angle) * 0.106, mix * -0.102 + pitch * 0.31,
       clamp(camera.aspect * 0.39, 0.31, 0.75))
@@ -527,6 +591,11 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     pulse = Math.max(0, pulse - dt * 0.64)
     river.update(run, clock, sceneDt, moon, reduced.matches)
     falls.update(clock, run, sceneDt, reduced.matches)
+    if (run.safar && air.here !== 'baoli' && air.here !== 'narmada') falls.group.visible = false
+    street.update(run)
+    const tear = Math.max(portal.update(run, clock, reduced.matches, idle), warp * .8, rifts.flash * .5)
+    rifts.update(run, camera, clock, sceneDt, idle)
+    if (rifts.flash > .1) tremor = Math.max(tremor, .05 * rifts.flash)
     const shade = smoothstep(s, 46, 80) * (1 - smoothstep(s, 90, 113))
     sun.target.position.set(x, y, -s - 10)
     sun.position.set(x + 22, y + 38, -s - 26)
@@ -537,12 +606,19 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     ambient.color.setRGB(0.81 - moon * 0.14 - dusk * 0.42, 0.95 - dusk * 0.62, 1 - dusk * 0.24)
     fog.color.setRGB(0.42 - moon * 0.09 - dusk * 0.26, 0.38 + moon * 0.08 - dusk * 0.38, 0.31 + moon * 0.16 - dusk * 0.22)
     air.light(sun, rim, ambient, fog)
+    if (tear > 0) {
+      rim.color.lerp(teal, tear)
+      rim.intensity += 2.4 * tear
+    }
     const falling = run.hit?.kind === 'fork' || run.hit?.kind === 'gap' || run.hit?.kind === 'collapse'
     const retreat = falling ? 0 : crash * run.size * (reduced.matches ? 0.09 : 0.5)
     const drop = falling && !reduced.matches ? crash * crash * 7 : 0
     rex.root.visible = true
     rex.root.position.set(x + Math.sin(yaw) * retreat, y + run.y - drop, -s + Math.cos(yaw) * retreat)
     rex.root.rotation.set(0, Math.PI / 2 + yaw - run.vx * 0.024, run.launched ? (run.diving ? -0.16 : 0.04) : tilt, 'YXZ')
+    const echo = !run.safar || reduced.matches || idle || run.hit ? 0 : Math.max(warp, intensity * .75, smoothstep(run.rush, 0, 1) * .55)
+    rex.echo(echo, clock, yaw)
+    rex.weather(run.safar ? air.rain : 0, run.safar ? looks[air.here].dust * (1 - air.blend) + looks[air.ahead].dust * air.blend : 0)
     rex.pose(run, clock, idle || reunion, bite, landing, crash, boost, smoothstep(ending, 2.76, 3.9))
     shadow.position.set(x, y + 0.045, -s)
     shadow.rotation.set(-Math.PI / 2 + tilt, yaw, 0, 'YXZ')
@@ -568,7 +644,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     const tumble = !reduced.matches && run.kuan?.falling(ending)
     trail.move(run, tumble)
     props.update(run, clock, idle)
-    const tableau = !!run.kuan && (idle || (run.finished && !tumble))
+    const tableau = !!run.kuan && ((idle && !run.safar) || (run.finished && !tumble))
     shadow.visible = !tableau
     props.models.visible = !tableau
     wells(run, camera, clock, ending, reduced.matches, idle, shadow)
@@ -580,6 +656,16 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     landing = Math.max(0, landing - dt * 6.5)
     if (!renderer.shadowMap.autoUpdate && (idle || !(frameCount % 2))) renderer.shadowMap.needsUpdate = true
     renderer.render(scene, camera)
+    if (bloom && quality >= .8) {
+      const glare = run.safar ? looks[air.blend > .5 ? air.ahead : air.here].glare : undefined
+      if (glare) {
+        const view = sky.material.uniforms.view.value
+        light.set((glare[0] - .5 - view.x) / view.z + .5, (glare[1] - .53 - view.y) / .91 + .5,
+          glare[2] * (1 - .6 * air.focus) * Math.abs(1 - 2 * air.blend))
+        if (Math.abs(light.x - .5) > 1.1 || Math.abs(light.y - .5) > 1.1) light.z = 0
+      } else light.z = 0
+      bloom(light, run.safar ? .8 : .5)
+    }
   }
   // Frame the real mesh against the current forest without creating a second WebGL context.
   function portrait(target: HTMLCanvasElement, hide: number, restore: number) {
@@ -623,6 +709,13 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   await yieldFrame()
   return {
     draw, reset, cue, equip: rex.equip, portrait,
+    onSound: rifts.onSound,
+    // Fetch a chapter's sky and road, and the one after it.
+    async prepare(chapter: number) {
+      const places: Biome[] = [chapters[chapter].id, chapters[Math.min(chapter + 1, chapters.length - 1)].id]
+      await want(places[0])
+      void want(places[1])
+    },
     changeCamera() { centered = !centered; return centered },
   }
 }

@@ -1,4 +1,5 @@
 import { firstGate, Kuan, milestoneBell, recurringWell, wagon, type Invite, type Move } from './kuan.ts'
+import { chapterAt, chapterLength, journeyEnd, journeyLaps, lapsPerChapter, profileFor, timeGates } from './safar.ts'
 
 export const step = 1 / 60
 export const length = 360
@@ -106,6 +107,22 @@ export function relief(s: number, x: number, terrain: Terrain) {
   return (height - grade(s)) * rise * exit
 }
 
+// Only the journey's roads do this: crests, dips and banked bends between the fixed set pieces. The ramp,
+// the ford, the stream, the log run and the lap seam keep the heights their physics were tuned on. Laps that
+// already roll get only a touch more, and so does the last stretch, where jumps and ducks come in pairs.
+export function swell(s: number, x: number, terrain: Terrain) {
+  const span = (a: number, b: number, c: number, d: number) => ease((s - a) / (b - a)) * (1 - ease((s - c) / (d - c)))
+  const staged = terrain === 'steps' || terrain === 'chute'
+  const first = span(3, 17, 34, 51), bridge = span(128, 143, 178, 192), last = span(306, 317, 338, 356)
+  const middle = staged ? 0 : span(194, 207, 284, 302)
+  const crest = .95 * first * Math.sin((s - 3) * tau / 32) + 1.35 * bridge * Math.sin((s - 128) * tau / 46)
+    + (terrain === 'ridge' ? 2.1 : .32) * middle * Math.sin((s - 194) * tau / 54)
+    + .42 * last * Math.sin((s - 306) * tau / 46)
+  let bank = .085 * (first + bridge + middle + last) * Math.sin(s * tau / 60)
+  for (const well of [48, 166, 291]) bank *= 1 - Math.exp(-(((s - well) / 8) ** 2))
+  return crest + bank * clamp(x, -6, 6)
+}
+
 export function ground(s: number, x: number) {
   s = (s % length + length) % length
   const ramp = ease((s - lip + 8) / 8) * (1 - ease((s - lip) / 6))
@@ -133,7 +150,7 @@ export const powers = {
 export type Power = keyof typeof powers
 export type Secret = 'moon' | 'crown'
 type Prop = 'pots' | 'cane' | 'cart' | 'stall' | 'tower' | 'wagon' | 'stack' | 'jars' | 'barrow'
-type Kind = 'fork' | 'gap' | 'collapse' | Prop | 'gate' | 'rock' | 'low' | 'arch' | 'brush' | 'mango' | 'guava' | 'grape' | 'blessing' | Secret
+type Kind = 'fork' | 'gap' | 'collapse' | Prop | 'gate' | 'rock' | 'low' | 'arch' | 'brush' | 'mango' | 'guava' | 'grape' | 'blessing' | 'tape' | Secret
 function breakable(kind: Kind): kind is Prop {
   return kind === 'pots' || kind === 'cane' || kind === 'cart' || kind === 'stall' ||
     kind === 'tower' || kind === 'wagon' || kind === 'stack' || kind === 'jars' || kind === 'barrow'
@@ -154,7 +171,7 @@ export type Cue = 'bite' | 'smash' | 'jump' | 'duck' | 'land' | 'grow' | 'crash'
   | 'roar' | 'chime' | 'surge' | 'splinters' | 'shortcut' | 'rumble' | 'warning'
   | 'shield' | 'bound' | 'splash' | 'timber' | 'tumble' | 'shatter'
   | 'span' | 'pass' | 'graze' | 'milestone' | 'jugaad' | 'swing' | 'pail' | 'market'
-  | 'sprint' | 'blessing' | 'blocked' | 'torch' | 'lantern' | 'finish' | 'minute' | 'wish' | 'miss' | Secret
+  | 'sprint' | 'blessing' | 'blocked' | 'torch' | 'lantern' | 'finish' | 'minute' | 'wish' | 'miss' | 'chapter' | 'tape' | 'slip' | Secret
 export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; bell?: number }
 
 // This is the only obstacle classification, shared by collision, signs and HUD.
@@ -418,8 +435,33 @@ function midnightCourse(lap: number) {
   return things.sort((a, b) => a.s - b.s)
 }
 
+// The same courses as Endless, reordered. Each chapter hides one tape on a fruit line that is
+// already safe to follow, and the last stretch is left clear for the portal.
+function journeyCourse(lap: number, seed: number, start: number) {
+  if (lap >= journeyLaps) return []
+  const things = course(profileFor(lap), seed + lap * 7, start)
+  // Sliding walls are an Endless trick. In the story what you see is where it will be.
+  for (const o of things) o.sliding = false
+  // Nor should a wall stand so close behind a duck or a jump that only a reflex could save you.
+  for (const wall of things.filter(o => o.kind === 'rock')) {
+    if (things.some(o => (o.kind === 'arch' || o.kind === 'low') && o.s < wall.s && wall.s - o.s < 34)) things.splice(things.indexOf(wall), 1)
+  }
+  if (lap % lapsPerChapter) {
+    const spot = things.find(o => o.s > 196 && !o.lift && (o.kind === 'mango' || o.kind === 'guava'))
+    if (spot) {
+      spot.kind = 'tape'
+      spot.half = 1.5
+    }
+  }
+  // Every chapter can be started cold, so its first strides are clear.
+  const open = lap % lapsPerChapter ? things : things.filter(o => o.s > 34 || (o.kind !== 'arch' && o.kind !== 'low'))
+  return lap < journeyLaps - 1 ? open : open.filter(o => o.s < 290)
+}
+
 export class Run {
   readonly routeSeed: number
+  safar = false
+  tapes = 0
   continuedFrom = 0
   marker = 0
   kuan?: Kuan = new Kuan()
@@ -532,13 +574,29 @@ export class Run {
     return run
   }
 
+  // Chapters start on their own lap, already grown to suit that part of the journey.
+  static journey(chapter = 0) {
+    const run = new Run(0x5afa2)
+    run.safar = true
+    run.distance = run.continuedFrom = chapter * chapterLength
+    run.ticks = chapter * 27 * 60
+    run.lapStart = run.time
+    run.fruit = chapter * 10
+    run.size = run.build
+    run.ranks.guard = chapter ? 1 : 0
+    if (chapter) run.enterLap(journeyCourse(run.lap, run.routeSeed, run.lapStart))
+    else run.next = journeyCourse(1, run.routeSeed, 0)
+    return run
+  }
+
   private enterLap(things: Thing[]) {
-    if (this.endless) this.kuan = new Kuan(undefined, this.lap)
+    if (this.endless) this.kuan = new Kuan(undefined, this.profile)
     this.things = things
     this.fork = things.find(o => o.kind === 'fork')
     this.cart = things.find(o => o.kind === 'cart')!
-    this.next = this.newYear ? (this.lap ? [] : midnightCourse(1)) : course(this.lap + 1, this.routeSeed, this.lapStart)
-    this.marker = this.newYear ? 0 : checkpointAt(this.lap)
+    this.next = this.newYear ? (this.lap ? [] : midnightCourse(1)) : this.safar
+      ? journeyCourse(this.lap + 1, this.routeSeed, this.lapStart) : course(this.lap + 1, this.routeSeed, this.lapStart)
+    this.marker = this.newYear || this.safar ? 0 : checkpointAt(this.lap)
   }
 
   private snapshot() {
@@ -595,18 +653,31 @@ export class Run {
 
   get time() { return this.ticks * step }
   get endless() { return !this.newYear && !this.kuan?.invite }
-  get finished() { return this.kuan ? !!this.kuan.fate : this.newYear && this.distance >= 700 }
+  // Records, checkpoints, trials and stamps belong to Endless alone.
+  get ranked() { return this.endless && !this.safar }
+  get chapter() { return this.safar ? chapterAt(this.distance) : 0 }
+  get arrived() { return this.safar && this.distance >= journeyEnd }
+  get finished() { return this.arrived ? true : this.kuan ? !!this.kuan.fate : this.newYear && this.distance >= 700 }
   get won() { return this.newYear && this.finished && this.picked === grapes.length }
   get titan() { return this.time >= titanTime || !!(this.months & (1 << 9)) }
   get hunter() { return this.titan || this.fruit >= threshold }
   get apex() { return this.titan || this.fruit >= apex }
   get at() { return this.distance % length }
   get lap() { return Math.floor(this.distance / length) }
-  get terrain() { return this.newYear ? 'ridge' : landscape(this.kuan?.invite?.lap ?? this.lap) }
-  ground(s: number, x: number) { return ground(s, x) + relief(s, x, this.terrain) }
+  // Lap number in the Endless rotation. The journey visits those laps in its own order.
+  get profile() { return this.safar ? profileFor(this.lap) : this.lap }
+  get terrain() { return this.newYear ? 'ridge' : landscape(this.kuan?.invite?.lap ?? this.profile) }
+  // Height this run adds to the shared ridge. The start of the following lap is level but for the swell.
+  lift(s: number, x: number, ahead = false) {
+    const terrain = ahead ? 'ridge' : this.terrain
+    return relief(s, x, terrain) + (this.safar ? swell(s, x, terrain) : 0)
+  }
+  ground(s: number, x: number) { return ground(s, x) + this.lift(s, x) }
   get inPool() { return this.terrain === 'steps' && Math.abs(this.at - pool) < 10 }
   get finisher() { return this.bound === terraces[2] || this.bound === chute.lip }
   get landingTarget() { return this.finisher ? (this.terrain === 'steps' ? pool : chute.stack) : axle }
+  // He grows in the story too, but stays small enough for the cities to tower over him.
+  get build() { return this.titan ? 2 : this.apex ? 1.7 : this.hunter ? 1.32 : 1 + this.fruit * .026 }
   get rampage() { return !this.newYear && this.titan && this.time < titanTime + 4 }
   get guardSmash() {
     return !this.newYear && !this.ranks.guard && this.time < guardWindow && this.refill && this.time >= this.guardReady
@@ -1032,7 +1103,7 @@ export class Run {
     if (!this.y) this.momentum += (clamp(slope * 22, -1, 7) - this.momentum) * 0.038
     const sprintBoost = this.lantern && this.distance < this.boostEnd ? 9
       : sprint && active ? 8 - 5 * ease((this.sprintTime - 0.7) / 1.8) : 0
-    const pressure = this.newYear ? clamp((this.time - chaseStart) / 55, 0, 1)
+    const pressure = this.safar ? .45 * clamp((this.time - chaseStart) / 105, 0, 1) : this.newYear ? clamp((this.time - chaseStart) / 55, 0, 1)
       : 0.45 * clamp((this.time - chaseStart) / 105, 0, 1) + 0.55 * ease((this.time - guardWindow) / 30)
     const target = 17.5 + Math.min(4.5, this.distance / 16) + 2.6 * Math.min(1, this.rush * 2) + sprintBoost + this.momentum
     const pace = Math.min(31, target) + pressure * 5 + 4 * Math.min(1, this.shortcut * 2)
@@ -1055,7 +1126,7 @@ export class Run {
     if (Math.abs(this.x) === edge) this.vx = 0
     if (this.at >= bridge.exit || this.at < last) this.branch = 0
     if (this.branch) {
-      const inner = bridgeEdge(this.at, this.lap === 1 && !this.newYear && this.branch * this.fork!.x < 0)
+      const inner = bridgeEdge(this.at, !this.fork!.half && this.branch * this.fork!.x < 0)
       if (this.x * this.branch < inner) {
         this.x = this.branch * inner
         this.vx = 0
@@ -1131,9 +1202,20 @@ export class Run {
       this.lastLanding = this.landing ?? this.lastLanding
       this.landing = undefined
       this.lapStart = this.time
-      this.enterLap(this.newYear ? this.next : course(this.lap, this.routeSeed, this.lapStart))
+      this.enterLap(this.newYear ? this.next : this.safar ? journeyCourse(this.lap, this.routeSeed, this.lapStart)
+        : course(this.lap, this.routeSeed, this.lapStart))
+      if (this.safar && this.lap % lapsPerChapter === 0) {
+        // A new chapter is a breather: full energy, a clear lead and one shield.
+        this.energy = 1
+        this.lead = maxLead
+        this.ranks.guard = 1
+        this.events.push({ cue: 'chapter' })
+      }
     }
     if (last < axle + 4 && this.at >= axle + 4) this.events.push({ cue: 'surge' })
+    if (this.safar && timeGates.some(s => last < s && this.at >= s) && this.distance < journeyEnd - 60) {
+      this.events.push({ cue: 'slip' })
+    }
     if (this.endless && this.apex && this.roarAge === Infinity && last < 228 && this.at >= 228) {
       this.roarAge = 0
       this.events.push({ cue: 'roar' })
@@ -1170,7 +1252,7 @@ export class Run {
     if (this.ticks === titanTime / step) {
       this.events.push({ cue: 'minute' })
     }
-    const scale = this.titan ? titanSize : this.apex ? apexSize
+    const scale = this.safar ? this.build : this.titan ? titanSize : this.apex ? apexSize
       : this.hunter ? 1.46 + (this.fruit - threshold) * 0.009 : 1 + this.fruit * 0.026
     if (!challenge?.invite) this.size += (scale - this.size) * 0.065
     // The Titan's snout reaches past the old seven-metre collision window.
@@ -1231,6 +1313,11 @@ export class Run {
         if (power === 'guard') this.refill = false
         this.energy = Math.min(1, this.energy + 0.22)
         this.events.push({ cue: 'blessing', power })
+      } else if (o.kind === 'tape') {
+        if (this.y > 1.4) continue
+        o.used = true
+        this.tapes |= 1 << this.chapter
+        this.events.push({ cue: 'tape', item: o })
       } else if (o.kind === 'moon' || o.kind === 'crown') {
         if (o.kind === 'moon') {
           if (this.y > 0.24) continue

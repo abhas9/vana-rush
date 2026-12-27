@@ -1,5 +1,14 @@
 import { wet, type Event, type Run } from './run'
 
+const scores = [
+  { root: 65.41, scale: [1, 1.125, 1.2, 1.5, 1.6], drone: [1, 1.5, 2], pace: [0, 6, 10] },
+  { root: 73.42, scale: [1, 1.125, 1.25, 1.5, 1.6667], drone: [1, 1.5, 2], pace: [0, 3, 6, 8, 11, 14] },
+  { root: 58.27, scale: [1, 1.125, 1.3333, 1.5, 1.7778], drone: [1, 1.3333, 2], pace: [0, 5, 8, 13] },
+  { root: 55, scale: [1, 1.0667, 1.25, 1.5, 1.6], drone: [1, 1.5, 2], pace: [0, 2, 4, 6, 8, 10, 12, 14] },
+  { root: 69.3, scale: [1, 1.2, 1.3333, 1.5, 1.8], drone: [1, 1.5, 2.4], pace: [0, 3, 6, 8, 10, 13] },
+  { root: 65.41, scale: [1, 1.125, 1.25, 1.5, 1.6667], drone: [1, 1.5, 2, 2.5], pace: [0, 6, 8, 14] },
+]
+
 export class Sound {
   private ctx = new AudioContext()
   private mix = this.ctx.createGain()
@@ -111,6 +120,54 @@ export class Sound {
   checkpoint() {
     for (const [i, pitch] of [659, 988, 1318].entries()) {
       this.hit(pitch, pitch, 0.14, 0.92, false, i * 0.11)
+    }
+  }
+
+  // Someone turning a dial: a sweep of static, a whistle that settles, then the station.
+  tune() {
+    this.hit(900, 3900, .17, .5, true)
+    this.hit(3300, 1500, .1, .34, true, .2)
+    this.hit(2300, 690, .022, .42, false, .05)
+    for (const [i, note] of [587.33, 880].entries()) this.hit(note, note, .045, .5, false, .5 + i * .12)
+  }
+
+  // Running through a gate: the note bends the wrong way, then snaps back.
+  slip() {
+    this.hit(180, 1760, .2, .62)
+    this.hit(2640, 220, .15, .8, false, .08)
+    this.hit(420, 5200, .34, .7, true)
+    for (const [i, note] of [1318, 988, 1480, 1174].entries()) this.hit(note, note * 1.02, .05, .9, false, .3 + i * .07)
+  }
+
+  // Something coming down beside the road, and landing.
+  fall(landed: boolean) {
+    if (landed) {
+      this.hit(96, 30, .5, .42)
+      this.hit(900, 110, .34, .38, true)
+      this.hit(312, 240, .06, .3, false, .03)
+    } else this.hit(1500, 420, .055, 1.15)
+  }
+
+  // The journey's score. Each place has its own scale, pulse and lead, all plucked from oscillators.
+  private score(run: Run, beat: number) {
+    const { root, scale, drone, pace } = scores[run.chapter]
+    const bar = Math.floor(beat / 16), pulse = beat % 16
+    if (!(beat % 8)) for (const [i, ratio] of drone.entries()) {
+      this.hit(root * ratio, root * ratio * 1.002, .13 / (i + 1), 2.3, false, i * .21)
+    }
+    if (pace.includes(pulse)) {
+      this.hit(172, 62, .27, .3)
+      this.hit(236, 196, .07, .36)
+    }
+    if (pulse % 4 === 2 || (run.sprinting && pulse % 2)) this.hit(5400, 1900, .04, .1, true)
+    // A four-bar phrase that turns back on itself, so the melody has a shape rather than a pattern.
+    const phrase = [0, 2, 3, 2, 4, 3, 1, 0, 2, 4, 5, 4, 3, 1, 2, 0]
+    if ([0, 3, 6, 10, 12].includes(pulse) && bar % 4 !== 3) {
+      const step = phrase[(bar * 5 + pulse) % phrase.length]
+      const note = root * 4 * scale[step % scale.length] * (step >= scale.length ? 2 : 1)
+      this.hit(note * .985, note, .075, .74)
+      this.hit(note * 2, note * 2, .024, .4)
+      this.hit(note * 3.01, note * 3, .01, .2)
     }
   }
 
@@ -268,6 +325,10 @@ export class Sound {
     const beat = Math.floor(run.time * 4.5)
     if (this.beat === beat || run.launched || run.roarAge < 1.24) return
     this.beat = beat
+    if (run.safar) {
+      if (run.chasing && run.lead < 6 && !(beat % 2)) this.hit(160, 45, .5, .34, true)
+      return this.score(run, beat)
+    }
     if (run.chasing && run.lead < 6 && !(beat % 2)) this.hit(160, 45, 0.58, 0.34, true)
     const root = [55, 73.42, 65.41, 49][Math.floor(beat / 16) % 4]
     if (!(beat % 4)) {

@@ -195,7 +195,7 @@ export function createWells(scene: T.Scene, kit: Kit, maps: Record<string, T.Tex
     friend.root.visible = k.rescue
     if (k.invite) friend.equip(k.friendHide)
     bucket.scale.setScalar(1)
-    if (idle && !k.fate) {
+    if (idle && !k.fate && !run.safar) {
       const portrait = camera.aspect < 1
       camera.position.set(pos.x + 1.15, pos.y + 3.37, pos.z + Math.max(8, 6.15 / camera.aspect))
       camera.lookAt(pos.x - (portrait ? 0 : 2.1), pos.y + (portrait ? 2.03 : 1.04), pos.z)

@@ -1,0 +1,75 @@
+.safar :is(#record,#secrets,#rules,#starter,#wellHud,#challenge,#distance #continued) { display: none; }
+.safar h1 em { color: #63e6da; }
+.safar #eyebrow { color: #a9f3ea; }
+#paths #safar[aria-pressed=true] { color: #06211f; background: #63e6da; }
+.safar #go { background: linear-gradient(100deg,#7ff3e6,#2fb8b4); color: #04211f; }
+
+#chapters:not([hidden]) { display: flex; gap: 8px; margin: .2em 0 1.5em; }
+#chapters button {
+  position: relative; width: 46px; height: 46px; border-radius: 50%; border: 2px solid #ffffff5e; background: #0c1c20d4;
+  font: 700 20px var(--face);
+}
+#chapters button[aria-pressed=true] { background: #63e6da; border-color: #d9fffa; color: #06211f; }
+#chapters button:disabled { opacity: .45; cursor: default; border-style: dashed; }
+#chapters .taped::after {
+  content: ''; position: absolute; right: -4px; bottom: -2px; width: 17px; height: 11px; border-radius: 2px;
+  background: radial-gradient(circle at 30% 55%,#10191d 2px,transparent 2.6px),radial-gradient(circle at 70% 55%,#10191d 2px,transparent 2.6px),#ffc46b;
+}
+
+/* The well endings use a centred layout of their own. */
+.kuan #chapters:not([hidden]) { display: none; }
+
+#tapeHud:not([hidden]) {
+  width: fit-content; margin-top: .42em; padding: .34em .6em; border-radius: 3px; background: #0b2427e8; color: #a9f3ea;
+  font: 700 clamp(12px,1.85vh,18px) var(--face); letter-spacing: .05em; text-transform: uppercase;
+}
+
+#radio:not([hidden]) {
+  position: absolute; z-index: 2; left: var(--side); bottom: var(--base); display: flex; align-items: center; gap: .8em;
+  width: max-content; max-width: min(56vw,36em); padding: .62em 1.05em .7em .85em; border-radius: 6px; pointer-events: none;
+  background: #07171ce8; border-left: 4px solid #63e6da; animation: tuneIn .4s;
+}
+#radio b { display: block; font: 700 clamp(17px,2.6vh,25px)/1.16 var(--face); letter-spacing: .015em; }
+#radio span { display: block; margin-top: .18em; font-size: clamp(12.5px,1.7vh,16px); line-height: 1.25; color: #b9d8d4; }
+#radio i {
+  flex: none; width: 21px; height: 25px;
+  background: linear-gradient(#63e6da,#63e6da) 0 100%/4px 45% no-repeat,linear-gradient(#63e6da,#63e6da) 8px 100%/4px 100% no-repeat,
+    linear-gradient(#63e6da,#63e6da) 16px 100%/4px 65% no-repeat;
+}
+@keyframes tuneIn { 0% { opacity: 0; } 25% { opacity: .8; } 40% { opacity: .2; } 100% { opacity: 1; } }
+
+#card:not([hidden]) {
+  position: absolute; z-index: 2; left: 50%; top: 27%; transform: translateX(-50%); display: grid; justify-items: center; gap: .1em;
+  width: max-content; max-width: 92vw; text-align: center; pointer-events: none; text-shadow: 0 3px 12px #04110fd9; animation: cardIn 2.6s both;
+}
+#card span,#card em { font: 700 clamp(14px,2.2vh,21px) var(--face); letter-spacing: .1em; text-transform: uppercase; color: #a9f3ea; }
+#card em { color: var(--ivory); letter-spacing: .04em; text-transform: none; }
+#card strong { font: var(--heavy); font-size: clamp(42px,9.5vh,104px); text-transform: uppercase; letter-spacing: -.02em; }
+@keyframes cardIn { 0% { opacity: 0; } 14%,78% { opacity: 1; } 100% { opacity: 0; } }
+.safar[data-mode="play"]:has(#card:not([hidden])) :is(#notice,#trialUpdate) { visibility: hidden; }
+body:not([data-mode="play"]) :is(#radio,#card) { display: none; }
+
+#tapeList p,#credits p { margin: 0 0 11px; font-size: 14px; line-height: 1.45; user-select: text; -webkit-user-select: text; }
+#tapeList b { display: block; color: #a9f3ea; font: 700 18px var(--face); letter-spacing: .02em; }
+#tapeList .missing { color: #8fa8a3; }
+#tapeList .missing b { color: #a7bdb8; }
+#credits a { color: #a9f3ea; line-height: 1.75; }
+#pages { flex-wrap: wrap; }
+
+@media (orientation: portrait) {
+  #chapters:not([hidden]) { gap: 7px; margin-top: .9em; }
+  #chapters button { width: 44px; height: 44px; }
+  #radio:not([hidden]) { width: auto; max-width: calc(100vw - 2*var(--side) - 88px); padding: .5em .8em .55em .65em; }
+  #card:not([hidden]) { top: 29%; }
+  /* The control cue always wins: lift it clear of the radio. */
+  .safar:has(#radio:not([hidden])) :is(#hint,#choice,#fork:not([hidden]),#lesson:not([hidden])) { bottom: calc(var(--base) + 140px) !important; }
+  #tapeHud:not([hidden]) { white-space: nowrap; font-size: 12px; }
+  #paths .wide { display: none; }
+}
+@media (max-width: 960px) { #paths .wide { display: none; } }
+@media (max-height: 480px) {
+  #chapters button { width: 38px; height: 38px; font-size: 17px; }
+  #chapters:not([hidden]) { margin-bottom: .8em; }
+  #radio:not([hidden]) { padding-block: .4em; }
+}
+@media (prefers-reduced-motion: reduce) { #radio:not([hidden]),#card:not([hidden]) { animation: none; } }

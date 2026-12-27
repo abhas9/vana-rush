@@ -4,6 +4,7 @@ import { bellShape } from './encounters'
 import { fitSurface, random } from './ground'
 import type { Kit } from './materials'
 import type { Atmosphere } from './atmosphere'
+import type { Street } from './street'
 import { bend, checkpointAt, diyas, echoes, ford, ground, heading, lampX, length, screens, surface, torches, type Run } from './run'
 
 function torana(kit: Kit, maps: Record<string, T.Texture>, count: number) {
@@ -62,7 +63,14 @@ function standards(map: T.Texture, brass: T.Material) {
   const tip = new T.SphereGeometry(0.113, 8, 8).scale(1, 1.69, 1).translate(0, 5.39, 0)
   group.add(new T.Mesh(mergeGeometries([pole, tip]), brass))
   const cloth = new T.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 0.019,
-    emissiveMap: map, emissive: 0x87411c, side: T.DoubleSide, roughness: 0.8 })
+    emissive: 0x04070f, side: T.DoubleSide, roughness: 0.8 })
+  // Trail markers cut from old indigo cloth. Only the weave of the source silk is used.
+  cloth.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+      #include <map_fragment>
+      float weave = smoothstep(.3,1.1,diffuseColor.r*.5+diffuseColor.g);
+      diffuseColor.rgb = mix(vec3(.008,.024,.075),vec3(.035,.085,.17),weave);`)
+  }
   const geometry = new T.PlaneGeometry(1, 1, 16, 5)
   const flag = new T.Mesh(geometry, cloth)
   flag.position.y = 4.58
@@ -78,23 +86,6 @@ function standards(map: T.Texture, brass: T.Material) {
     position.needsUpdate = true
   }
   return { group, wave }
-}
-
-function landmark(map: T.Texture, h: number, flip: boolean, tower = false) {
-  const material = new T.MeshBasicMaterial({ map, alphaTest: 0.48, side: T.DoubleSide })
-  if (tower) {
-    material.userData.spire = true
-    material.onBeforeCompile = shader => {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', `
-        #include <alphatest_fragment>
-        float grain = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711,.00584))));
-        if (smoothstep(.015,.38,vMapUv.y) < grain) discard;
-      `)
-    }
-  }
-  const mesh = new T.Mesh(new T.PlaneGeometry(h * map.image.width / map.image.height, h).translate(0, h * 0.5, 0), material)
-  if (flip) mesh.scale.x = -1
-  return mesh
 }
 
 function marketPennants(scene: T.Scene) {
@@ -130,7 +121,7 @@ function marketPennants(scene: T.Scene) {
   }
 }
 
-export function sacredGrove(scene: T.Scene, maps: Record<string, T.Texture>, kit: Kit, halo: T.Texture, air: Atmosphere) {
+export function createForest(scene: T.Scene, maps: Record<string, T.Texture>, kit: Kit, halo: T.Texture, air: Atmosphere, street: Street) {
   const flag = standards(maps.silk, kit.Brass)
   const pennants = marketPennants(scene)
   const objects: { mesh: T.Object3D; s: number; x: number; y: number; arch: boolean }[] = []
@@ -188,60 +179,22 @@ export function sacredGrove(scene: T.Scene, maps: Record<string, T.Texture>, kit
   }))
   ribbon.scale.set(4.4, 1.8, 1)
   checkpoint.add(ribbon)
-  const guardians: { carving: ReturnType<typeof landmark>; s: number }[] = []
-  for (const [s, side] of [[4, -1], [30, 1], [116, 1], [149, 1], [215, 1], [320, -1]]) {
-    const h = s === 4 ? 5.8 : 7.4
-    const pedestal = new T.Group()
-    const carving = landmark(maps.elephant, h, side === 1)
-    guardians.push({ carving, s })
-    const platform = new T.Mesh(new T.BoxGeometry(h * 0.58, 5.3, 2.5), kit.Stone)
-    platform.position.y = -2.63
-    platform.receiveShadow = true
-    const shade = new T.Mesh(new T.PlaneGeometry(h * 0.69, 3.66), new T.MeshBasicMaterial({
-      map: halo, transparent: true, depthWrite: false, color: 0x251608,
-    }))
-    shade.rotation.x = -Math.PI / 2
-    shade.position.y = 0.052
-    pedestal.add(carving, platform, shade)
-    add(pedestal, s, side * 8.54, 0.15, -side * (s === 4 ? 1.03 : 0.36))
-  }
-  for (const [s, x, h] of [[6, -19, 18], [44, -16, 27], [83, 23, 29], [158, 32, 28], [183, -23, 31]]) {
-    add(landmark(maps.tower, h * 1.29, x < 0, true), s, x, -4 - h * 0.29, -Math.sign(x) * 0.7)
-  }
-  const bells = [[268, 12, 18], [285, -14, 22], [307, 14, 21]].map(([s, x, height]) => {
+  // Old public-address masts. They pick up his roar and pass it down the valley.
+  const masts = [[268, 12, .5], [285, -14, .62], [307, 14, .58]].map(([s, x, scale]) => {
     const tower = new T.Group()
-    const spire = landmark(maps.tower, height, x < 0, true)
-    spire.position.y = -height * 0.35
-    const bell = new T.Mesh(bellShape().translate(0, -0.65, 0), kit.Brass)
-    bell.scale.setScalar(1.5)
-    bell.position.set(0, height * 0.45, 0.83)
+    const mast = street.model('mast')
+    mast.scale.setScalar(scale)
     const shine = new T.Sprite(new T.SpriteMaterial({
-      map: halo, color: 0xffbf48, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+      map: halo, color: 0x63f2e4, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
     }))
-    shine.position.set(0, bell.position.y - 1, 1.46)
-    tower.add(spire, bell, shine)
-    add(tower, s, x, 0, -Math.sign(x) * 0.46)
-    return { bell, shine }
+    shine.position.set(0, 25 * scale, .9)
+    tower.add(mast, shine)
+    add(tower, s, x, -1.4, -Math.sign(x) * 0.46)
+    return { mast, shine }
   })
   const scatter = flock(scene)
   for (const s of [8, 22, 36, 77, 92, 122, 137, 197, 216, 253, 298, 340]) {
     for (const side of [-1, 1]) add(flag.group.clone(), s, 6.32 * side, -0.31, side < 0 ? 1.32 : Math.PI - 1.32)
-  }
-  const rangoli = new T.MeshBasicMaterial({
-    map: maps.rangoli, transparent: true, depthWrite: false, opacity: 0.84, polygonOffset: true, polygonOffsetFactor: -2,
-  })
-  for (const s of [0, 31, 95, 136, 223, 325]) {
-    for (const side of [-1, 1]) {
-      const decal = new T.PlaneGeometry(3.26, 3.26, 10, 10)
-      const { position } = decal.attributes
-      const offset = 4.04 * side
-      for (let i = 0; i < position.count; i++) {
-        const at = s + position.getY(i)
-        const x = offset + position.getX(i)
-        position.setXYZ(i, x - offset + bend(at) - bend(s), ground(at, x) - ground(s, offset) + 0.034, s - at)
-      }
-      add(new T.Mesh(decal, rangoli), s, offset)
-    }
   }
   const rand = random(728)
   const motes = new Float32Array(3 * 230)
@@ -259,17 +212,13 @@ export function sacredGrove(scene: T.Scene, maps: Record<string, T.Texture>, kit
   const lanterns = lanternFlight(scene, maps.silk, kit.Brass, halo, air)
   const petals = fallenPetals(scene, maps.petals)
   return (run: Run, t: number, moon: number, tint: T.Color, pulse: number, reduced: boolean) => {
-    const nextMarker = run.endless ? checkpointAt(run.lap + 1) : 0
+    const nextMarker = run.ranked ? checkpointAt(run.lap + 1) : 0
     for (const { mesh, s, x, y, arch } of objects) {
       const ahead = (s - run.at + length + 18) % length - 18
       mesh.position.z = -run.at - ahead
-      mesh.visible = ahead < 86 && ahead > (arch ? -7 : -9)
+      mesh.visible = !run.safar && ahead < 86 && ahead > (arch ? -7 : -9)
       if (mesh.visible && s > 128 && s < 306) {
         mesh.position.y = run.ground(s, x) + y
-        if (mesh instanceof T.Mesh && mesh.material === rangoli) {
-          const slope = (at: number) => run.ground(at, x) - ground(at, x)
-          mesh.rotation.x = Math.atan((slope(s + 1) - slope(s - 1)) / 2)
-        }
       }
       if (arch && mesh.visible) {
         const marker = run.at + ahead >= length ? nextMarker : run.marker
@@ -281,10 +230,6 @@ export function sacredGrove(scene: T.Scene, maps: Record<string, T.Texture>, kit
       ? T.MathUtils.smoothstep(run.at - marker, -32, -5) : 0
     ribbon.visible = gleam > 0 && gleam < 1
     ribbon.position.set(12.8 * gleam - 6.4, 7.42, 1.8)
-    for (const { carving, s } of guardians) {
-      const light = Math.sin(gleam * Math.PI) * (1 - T.MathUtils.smoothstep(Math.abs(s - marker), 7, 43))
-      carving.material.color.setRGB(1 + light, 1 + light * .91, 1 + light * .49)
-    }
     checkpoint.visible = !!marker && marker - run.at < 86
     if (checkpoint.visible) {
       const s = marker % length
@@ -295,10 +240,10 @@ export function sacredGrove(scene: T.Scene, maps: Record<string, T.Texture>, kit
     }
     flag.wave(reduced ? 0 : t, air.wind)
     pennants(run, air.market)
-    bells.forEach(({ bell, shine }, i) => {
+    masts.forEach(({ mast, shine }, i) => {
       const age = run.roarAge - echoes[i]
       const strength = age >= 0 ? 1 - T.MathUtils.smoothstep(age, 0, 0.94) : 0
-      bell.rotation.z = strength && !reduced ? Math.sin(age * 16) * 0.82 * strength : 0
+      mast.rotation.z = strength && !reduced ? Math.sin(age * 22) * 0.02 * strength : 0
       shine.visible = strength > 0
       shine.material.opacity = strength
       shine.scale.setScalar(6 + 6 * (1 - strength))
@@ -582,7 +527,7 @@ function mashaals(scene: T.Scene, maps: Record<string, T.Texture>, halo: T.Textu
       mesh.instanceMatrix.needsUpdate = true
     }
     let fires = 0
-    if (air.fire > .02) for (const s of bowls) {
+    if (air.fire > .02 && !run.safar) for (const s of bowls) {
       const ahead = s - run.at
       if (ahead < -7 || ahead > 64) continue
       const fade = T.MathUtils.smoothstep(ahead, -7, 2) * (1 - T.MathUtils.smoothstep(ahead, 47, 64))
@@ -656,7 +601,7 @@ function oilLamps(scene: T.Scene, maps: Record<string, T.Texture>, halo: T.Textu
   const cool = new T.Color(0x85ecff)
   return (run: Run, time: number, moon: number, tint: T.Color, pulse: number, reduced: boolean) => {
     let n = 0
-    for (const s of diyas) {
+    for (const s of run.safar ? [] : diyas) {
       const ahead = (s - run.at + length + 18) % length - 18
       if (ahead < -9 || ahead > 54) continue
       const cross = Math.abs(s - ford) <= 11

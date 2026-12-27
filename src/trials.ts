@@ -7,6 +7,7 @@ export const hides = [
   { name: 'Golden Maharaja', need: 3, base: 0x421920, accent: 0xffc858 },
   { name: 'Firestorm Rex', need: 5, base: 0x241e24, accent: 0xff6416 },
   { name: 'Celestial Rex', need: 'grapes' as const, base: 0x16143d, accent: 0x89fafe },
+  { name: 'Samay Rex', need: 'safar' as const, base: 0x0d2b33, accent: 0xffc46b },
 ]
 export const celestial = hides.findIndex(hide => hide.need === 'grapes')
 
@@ -27,6 +28,7 @@ export class Trials {
   earned = 0
   newHide = ''
   private wished = false
+  private home = false
 
   constructor(best: number) {
     try {
@@ -36,6 +38,7 @@ export class Trials {
         if (Number.isInteger(value) && value >= 0 && value <= target) this.progress[i] = value
       })
       this.wished = saved?.wished === true
+      this.home = saved?.home === true
       if (Number.isInteger(saved?.selected) && this.unlocked(saved.selected)) this.selected = saved.selected
     } catch { /* Private browsing: retain rewards in this session. */ }
     if (best > 0) this.advance(3, Math.floor(best))
@@ -72,7 +75,7 @@ export class Trials {
     const after = this.completed
     if (after === before) return
     this.earned += after - before
-    for (const hide of hides) if (hide.need !== 'grapes' && hide.need > before && hide.need <= after) this.newHide = hide.name
+    for (const hide of hides) if (typeof hide.need === 'number' && hide.need > before && hide.need <= after) this.newHide = hide.name
     this.save()
   }
 
@@ -83,9 +86,16 @@ export class Trials {
     this.save()
   }
 
+  grantJourney() {
+    if (this.home) return
+    this.home = true
+    this.dirty = true
+    this.save()
+  }
+
   unlocked(i: number) {
     const need = hides[i]?.need
-    return need === 'grapes' ? this.wished : need <= this.completed
+    return need === 'grapes' ? this.wished : need === 'safar' ? this.home : need <= this.completed
   }
 
   equip(i: number) {
@@ -98,7 +108,7 @@ export class Trials {
   save() {
     if (!this.dirty) return
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ progress: this.progress, selected: this.selected, wished: this.wished }))
+      localStorage.setItem(storageKey, JSON.stringify({ progress: this.progress, selected: this.selected, wished: this.wished, home: this.home }))
       this.dirty = false
     } catch { /* Keep playing when storage is blocked. */ }
   }

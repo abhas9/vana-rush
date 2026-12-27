@@ -50,7 +50,6 @@ export function horizon(scene: T.Scene, sky: T.ShaderMaterial, air: Atmosphere) 
     mat.onBeforeCompile = (shader: T.WebGLProgramParametersWithUniforms, renderer: T.WebGLRenderer) => {
       prepare(shader, renderer)
       Object.assign(shader.uniforms, air.uniforms)
-      shader.uniforms.backdrop = sky.uniforms.peaks
       shader.uniforms.horizonView = sky.uniforms.view
       shader.uniforms.daylight = sky.uniforms.moon
       shader.uniforms.dusk = sky.uniforms.dusk
@@ -58,7 +57,6 @@ export function horizon(scene: T.Scene, sky: T.ShaderMaterial, air: Atmosphere) 
         '#include <fog_vertex>', '#include <fog_vertex>\nprojected = gl_Position.xyw;')
       shader.fragmentShader = `
         ${valleyShader}
-        uniform sampler2D backdrop;
         uniform vec3 horizonView;
         uniform float daylight, dusk;
         varying vec3 projected;
@@ -75,21 +73,19 @@ export function horizon(scene: T.Scene, sky: T.ShaderMaterial, air: Atmosphere) 
           outgoingLight = mix(outgoingLight, outgoingLight*vec3(1.25,.83,.74)+vec3(.065,.029,.037),weather.w);
           outgoingLight = mix(outgoingLight, vec3(.004,.011,.038)+outgoingLight*vec3(.092,.15,.33)
             +glow*mix(vec3(.03,.056,.13),vec3(0.,.39,.34),scenery.z),weather.z);
-          ${mat.userData.spire ? `
-            vec2 stone = vMapUv - vec2(.5, .02);
-            vec2 beads = vec2(stone.x * 19., stone.y*12. + 2.5*stone.x*stone.x);
-            vec2 bulb = (fract(beads)-.5)/max(fwidth(beads),vec2(.065));
-            float band = 1. - smoothstep(.85,.91,stone.y);
-            float light = exp(-dot(bulb,bulb)*.69) + .16*exp(-dot(bulb,bulb)*.06);
-            outgoingLight += scenery.y * band * light * vec3(.92,.36,.061);
-          ` : ''}
         ` : ''}
         if (horizonFade > 0.) {
           vec2 screenUV = .5 * projected.xy / projected.z;
           vec2 uv = vec2(.5, .53) + horizonView.xy + screenUV * vec2(horizonView.z, .91);
-          vec3 distant = texture2D(backdrop, uv).rgb * mix(vec3(1.),vec3(.18,.2,.55),dusk);
+          vec3 distant = panorama(uv) * mix(vec3(1.),vec3(.18,.2,.55),dusk);
           distant = paintValley(distant,uv,screenUV+.5);
           outgoingLight = mix(outgoingLight, distant, horizonFade);
+        }
+        if (ripple.y > 0.) {
+          // A shell of colour runs outwards through everything it passes.
+          float shell = vFogDepth-ripple.x;
+          float band = exp(-shell*shell*(shell>0.?.35:.011))*ripple.y;
+          outgoingLight = mix(outgoingLight,dot(outgoingLight,vec3(.3,.55,.15))*prism(ripple.z+shell*.035)*2.3+prism(ripple.z+.2)*.07,band*.8);
         }
         outgoingLight *= mix(vec3(1.), vec3(.77,1.03,1.17), daylight);
         #include <opaque_fragment>

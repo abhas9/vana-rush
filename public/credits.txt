@@ -1,13 +1,38 @@
-Vana Rush - One More Roar & Endless | The Lost Forest of Shivalik
+Vana Rush - Safar, One More Roar & Endless
+
+3D MODELS, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Each was reduced, weathered, overgrown and baked to a new texture for this game.
+Autorikshaw - Indian Tuk Tuk, by bhagathartworks
+https://sketchfab.com/3d-models/5775d012693741008acff9dad410e92d
+Auto Rickshaw, by rSquare
+https://sketchfab.com/3d-models/44776bcb34e04c1a8b9c18a70376304e
+Hindustan Ambassador, by rSquare
+https://sketchfab.com/3d-models/a84ef7126b2b43adb7b4b28a4d42e5fb
+Indian Truck, by AFJAL ANSARI
+https://sketchfab.com/3d-models/8c7650b96d6846de8cc54391ab16cf20
+Exquisite 3D Indian LHB Train Model, by lakshya11x
+https://sketchfab.com/3d-models/606e200f28c448c289f42c10738c3995
+Indian House Old, by bhagathartworks
+https://sketchfab.com/3d-models/3beb064c1ae841c5beb556b5aa267036
+Indian street shop, by nayan pachori
+https://sketchfab.com/3d-models/a7476a895cb841709ccbd5d9d8b96f36
+Big banyan tree 3d model free, by iGauravRajput (rendered to an image)
+https://sketchfab.com/3d-models/730023dc312a45668e0734bf6c66c265
+
+Flats, bazaar, station, stepwell, metro, signs, pylons and other structures:
+original Blender models. Chapter skies, building fronts and story paintings:
+FLUX.2 Pro via Microsoft Foundry. Story films: MiniMax H3 Max via fal.
+Signs are set in Hind and Rozha One (SIL OFL 1.1, Indian Type Foundry).
+Real places, a fictional future. The radio station and businesses are invented.
 
 Rex: AI-generated with Tripo, adapted for this game with Blender mesh
 reduction, custom skinning, inverse kinematics and procedural animation.
 The original AI-origin label is retained in both GLBs under asset.extras.
 https://www.tripo3d.ai/terms (sections 3.2 and 5.2.2)
 
-Landscape, carvings, guardian, tower, plant studies, basalt, plank, silk,
-marigolds, roundel, shield face and feather: FLUX.2 Pro via Microsoft Foundry.
-Original Blender props, rangoli, paint masks, material maps and game effects.
+Carvings, plant studies, basalt, plank, silk, marigolds, roundel, shield face
+and feather: FLUX.2 Pro via Microsoft Foundry.
+Original Blender props, paint masks, material maps and game effects.
 Moon surface in valley-lights.webp: NASA's Scientific Visualization Studio,
 Ernie Wright, Moon Phase and Libration, 2024 (frame 0594, cropped and graded).
 https://svs.gsfc.nasa.gov/5187/
@@ -16,6 +41,18 @@ https://polyhaven.com/a/brown_mud_dry
 https://polyhaven.com/a/rock_face_03
 https://polyhaven.com/a/bark_brown_02
 https://polyhaven.com/a/ganges_river_pebbles
+https://polyhaven.com/a/asphalt_02
+https://polyhaven.com/a/brick_pavement_03
+https://polyhaven.com/a/brick_wall_10
+https://polyhaven.com/a/concrete_wall_004
+https://polyhaven.com/a/cracked_concrete
+https://polyhaven.com/a/damaged_plaster
+https://polyhaven.com/a/damp_sand
+https://polyhaven.com/a/gravel_floor_02
+https://polyhaven.com/a/gravel_road
+https://polyhaven.com/a/old_sandstone_02
+https://polyhaven.com/a/rusty_metal_02
+https://polyhaven.com/a/sandstone_blocks_05
 
 Three.js: MIT (licenses/three.txt).
 Barlow and Barlow Condensed: SIL OFL 1.1

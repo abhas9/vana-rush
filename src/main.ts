@@ -1,4 +1,5 @@
 import './style.css'
+import './safar.css'
 import { Sound } from './audio'
 import { loadCheckpoint, storeCheckpoint } from './checkpoint'
 import { MobileControls, type Scheme } from './mobile'
@@ -10,6 +11,9 @@ import { fortune, shareWish } from './wish'
 import { daily, indiaDay, parseInvite, question, routeFor, safeWidth, wellAt, type Invite } from './kuan'
 import { saveWellCard, shareMove, shareWell } from './invite'
 import { collections, Passport } from './passport'
+import { chapterAt, chapterLength, chapters, loadJourney, storeJourney } from './safar'
+import { makers } from './makers'
+import { playFilm } from './film'
 
 const el = (id: string) => document.getElementById(id)!
 const canvas = document.querySelector('canvas')!
@@ -47,7 +51,12 @@ let holdNoticeUntil = 0
 let ending = 0
 let lastBell = -1
 const months = grapes.map(() => el('months').appendChild(document.createElement('i')))
-const paths = ['kuan', 'midnight'] as const
+const paths = ['safar', 'kuan', 'midnight'] as const
+const journey = loadJourney()
+let pick = journey.home ? 0 : journey.reached
+let spoken = 0
+let radioUntil = 0
+let cardUntil = 0
 type Path = typeof paths[number]
 let teachWell = true
 let record = false
@@ -80,7 +89,7 @@ function showPage(page: string) {
     tab.setAttribute('aria-pressed', String(tab.dataset.page === page))
   }
   text('trialTitle', page === 'skins' ? 'Rex hides' : page === 'passport' ? 'Shivalik Passport'
-    : page === 'guide' ? 'Field guide' : 'Forest Trials')
+    : page === 'guide' ? 'Field guide' : page === 'tapes' ? 'Radio Raasta' : page === 'credits' ? 'Credits' : 'Forest Trials')
   if (page === 'skins') previewHide(trials.selected)
   journal.scrollTop = 0
 }
@@ -104,7 +113,7 @@ el('replay').onclick = () => {
 
 function showJournal() {
   const k = run.kuan
-  const practise = mode === 'lost' && run.endless && k?.fate && passport.canPractise(k.number)
+  const practise = mode === 'lost' && run.ranked && k?.fate && passport.canPractise(k.number)
   el('practice').hidden = !practise
   if (practise) text('practice', `Practise well ${k!.number}`)
   text('dailyCount', `Aaj Ka Raasta / ${passport.dailyCount} day${passport.dailyCount === 1 ? '' : 's'} stamped${passport.today ? ' / Today complete' : ''}`)
@@ -149,7 +158,7 @@ function showJournal() {
     button.setAttribute('aria-pressed', String(trials.selected === i))
     button.textContent = name
     const status = document.createElement('span')
-    status.textContent = locked ? need === 'grapes' ? '12 grapes' : `${need} trial${need === 1 ? '' : 's'}`
+    status.textContent = locked ? need === 'grapes' ? '12 grapes' : need === 'safar' ? 'Finish Safar' : `${need} trial${need === 1 ? '' : 's'}`
       : trials.selected === i ? 'Equipped' : 'Equip'
     button.append(status)
     button.onclick = () => {
@@ -167,8 +176,9 @@ function showJournal() {
     }
     return button
   }))
+  showTapes()
   if (!journal.open) journal.showModal()
-  showPage(mode === 'pause' ? 'guide' : 'trialsPage')
+  showPage(mode === 'pause' ? 'guide' : run.safar ? 'tapes' : 'trialsPage')
 }
 el('trials').onclick = showJournal
 el('closeJournal').onclick = () => journal.close()
@@ -184,14 +194,121 @@ function paint(dt = 0) {
   scene.draw(run, mode === 'ready', dt, false, ending)
 }
 
+function showTapes() {
+  const found = chapters.filter((_, i) => journey.tapes & (1 << i)).length
+  text('tapeCount', `${found} of ${chapters.length} tapes found`)
+  el('tapeList').replaceChildren(...chapters.map(({ tape, name }, i) => {
+    const row = document.createElement('p')
+    const title = document.createElement('b')
+    const have = !!(journey.tapes & (1 << i))
+    title.textContent = have ? tape.title : `Chapter ${i + 1}: ${i <= journey.reached ? name : '...'}`
+    row.classList.toggle('missing', !have)
+    row.append(title, have ? tape.text : 'Only static so far.')
+    return row
+  }))
+}
+
+el('makers').replaceChildren(...makers.flatMap(({ title, author, url }) => {
+  const link = document.createElement('a')
+  link.href = url
+  link.target = '_blank'
+  link.rel = 'noopener'
+  link.textContent = `${title} by ${author}`
+  return [link, document.createElement('br')]
+}))
+
+function showChapters() {
+  el('chapters').hidden = !run.safar || mode === 'pause'
+  if (!run.safar) return
+  el('chapters').replaceChildren(...chapters.map(({ name }, i) => {
+    const button = document.createElement('button')
+    const locked = i > journey.reached && !journey.home
+    button.disabled = locked
+    button.setAttribute('aria-pressed', String(i === pick))
+    button.setAttribute('aria-label', locked ? `Chapter ${i + 1}, locked` : `Chapter ${i + 1}, ${name}`)
+    button.textContent = String(i + 1)
+    button.classList.toggle('taped', !!(journey.tapes & (1 << i)))
+    button.onclick = () => {
+      if (preparing || i === pick && mode === 'ready') return
+      pick = i
+      choosePath('safar')
+    }
+    return button
+  }))
+}
+
+function say(words: string, meaning: string) {
+  const radio = el('radio')
+  radio.querySelector('b')!.textContent = words
+  radio.querySelector('span')!.textContent = meaning
+  radio.hidden = false
+  radioUntil = run.time + 4.6
+  sound?.tune()
+}
+
+function chapterCard(i: number) {
+  const card = el('card')
+  const [count, name, where] = card.children
+  count.textContent = `Chapter ${i + 1} of ${chapters.length}`
+  name.textContent = chapters[i].name
+  where.textContent = chapters[i].where
+  card.hidden = false
+  cardUntil = run.time + 2.6
+}
+
+function hush() {
+  el('radio').hidden = el('card').hidden = true
+  radioUntil = cardUntil = 0
+}
+
+function narrate() {
+  if (radioUntil && run.time > radioUntil) { el('radio').hidden = true; radioUntil = 0 }
+  if (cardUntil && run.time > cardUntil) { el('card').hidden = true; cardUntil = 0 }
+  for (const [at, words, meaning] of chapters[run.chapter].lines) {
+    if (run.distance >= at && spoken < at) {
+      spoken = at
+      if (run.distance < at + 40) say(words, meaning)
+    }
+  }
+}
+
+function finishJourney() {
+  const first = !journey.home
+  journey.home = true
+  journey.reached = chapters.length - 1
+  journey.tapes |= run.tapes
+  storeJourney(journey)
+  trials.grantJourney()
+  hush()
+  change('ending')
+  text('answer', '')
+  sound?.roar()
+  const finished = run
+  void playFilm('end', muted).then(() => {
+    if (run !== finished || mode !== 'ending') return
+    sound?.reply()
+    pick = 0
+    change('lost')
+    text('eyebrow', first ? 'Safar complete  /  Samay Rex unlocked' : 'Safar complete')
+    text('title', 'Akela nahi.')
+    const found = chapters.filter((_, i) => journey.tapes & (1 << i)).length
+    text('tagline', 'Not the last one after all.')
+    text('result', found === chapters.length ? 'All six tapes found. The whole story is in Tapes.'
+      : `${found} of ${chapters.length} tapes found. The rest are still out there.`)
+    text('action', 'Run it again')
+  })
+}
+
 function choosePath(path: Path, invite?: Invite) {
   if (preparing || !scene || journal.open) return
-  const newYear = path === 'midnight'
-  run = newYear ? Run.midnight() : Run.wells(invite)
-  const k = run.kuan
+  const newYear = path === 'midnight', safar = path === 'safar'
+  run = newYear ? Run.midnight() : safar ? Run.journey(pick) : Run.wells(invite)
+  const k = safar ? undefined : run.kuan
+  hush()
   ending = sinceHit = 0
   document.body.classList.toggle('midnight', newYear)
   document.body.classList.toggle('endless', run.endless)
+  document.body.classList.toggle('safar', safar)
   document.body.classList.remove('reunited')
   for (const id of paths) el(id).setAttribute('aria-pressed', String(path === id))
   text('title', '')
@@ -226,6 +343,22 @@ function choosePath(path: Path, invite?: Invite) {
         'Slow approach. No scores, stamps or saves.' : 'Match the move in one crossing. No power-ups.')
       text('action', invite.practice ? 'Practise' : 'Take the dare')
     }
+  } else if (safar) {
+    const { name, where } = chapters[pick]
+    // A clean stretch of the chapter for the portrait. Play starts a fresh run.
+    run.distance += 9
+    run.things = run.next = []
+    run.size = 1.12
+    run.ranks.guard = 0
+    text('eyebrow', `Vana Rush  /  Safar  /  Chapter ${pick + 1}`)
+    text('topLine', pick ? name.split(' ').slice(0, -1).join(' ') || 'Safar' : 'Samay Ke')
+    text('bottomLine', pick ? name.split(' ').at(-1)! : 'Us Paar')
+    text('tagline', pick ? where : 'He fell out of his time and into ours.')
+    text('result', journey.home ? 'Safar complete. Any chapter, any time.'
+      : pick ? 'The radio is still playing. Keep south.' : 'Delhi is empty. A radio is still playing. Follow it.')
+    text('action', pick || journey.reached ? `Play chapter ${pick + 1}` : 'Begin')
+    const current = run
+    scene.prepare(pick).then(() => { if (run === current && mode === 'ready') paint() })
   } else {
     text('eyebrow', 'Vana Rush  /  New Year 2027')
     text('topLine', 'One more')
@@ -237,7 +370,7 @@ function choosePath(path: Path, invite?: Invite) {
   trials.newHide = ''
   trials.earned = 0
   equipPlayer(invite?.reply?.hide ?? trials.selected)
-  scene.reset(reduced.matches)
+  scene.reset(reduced.matches, safar ? run.size : 1)
   change('ready')
   paint()
   cancelAnimationFrame(animation)
@@ -253,6 +386,7 @@ function equipPlayer(hide: number) {
 function openPath() {
   const hash = location.hash
   if (hash === '#grapes') choosePath('midnight')
+  else if (!hash || hash === '#safar') choosePath('safar')
   else choosePath('kuan', hash === '#raasta' ? daily() : parseInvite(hash, hides.length))
 }
 window.addEventListener('hashchange', openPath)
@@ -260,7 +394,7 @@ window.addEventListener('hashchange', openPath)
 for (const id of paths) {
   el(id).onclick = () => {
     if (preparing) return
-    history.replaceState(history.state, '', id === 'midnight' ? '#grapes' : '#kuan')
+    history.replaceState(history.state, '', id === 'midnight' ? '#grapes' : `#${id}`)
     choosePath(id)
     el('go').focus({ preventScroll: true })
   }
@@ -316,7 +450,8 @@ function phoneMenu() {
     text('result', tilt ? 'Hold your phone comfortably to set center.' : mobile.gestures
       ? 'Drag to steer. Swipe up to jump, down to duck or stomp.' : 'Drag left or right. Tap Jump or hold Duck.')
   } else if (mode === 'lost') text('action', run.newYear ? 'Try again' : 'Retry')
-  else if (!checkpoint || !run.endless) {
+  else if (run.safar) text('action', pick || journey.reached ? `Play chapter ${pick + 1}` : 'Begin')
+  else if (!checkpoint || !run.ranked) {
     text('action', tilt ? 'Play with tilt' : mobile.gestures ? 'Play with touch' : 'Play with buttons')
   } else text('action', 'Fresh run')
 }
@@ -335,7 +470,8 @@ function change(next: Mode) {
   document.body.dataset.mode = mode
   document.body.classList.toggle('kuan', !!run.kuan?.invite || !!run.kuan?.fate)
   el('fastRetry').hidden = true
-  el('today').hidden = mode !== 'ready' || !run.endless
+  el('today').hidden = mode !== 'ready' || !run.ranked
+  showChapters()
   resetControls()
   last = performance.now()
   accumulator = 0
@@ -343,26 +479,27 @@ function change(next: Mode) {
   if (mode !== 'play') {
     mobile?.reset()
     run.teachingTurn = false
-    el('continue').hidden = el('checkpointNote').hidden = !checkpoint || mode === 'pause' || !run.endless
+    el('continue').hidden = el('checkpointNote').hidden = !checkpoint || mode === 'pause' || !run.ranked
     const k = run.kuan
-    el('saveCard').hidden = !k?.fate || mode !== 'lost' || !!k.invite?.practice
-    el('share').hidden = mode !== 'lost' || !!k?.invite?.practice || (!k?.fate && !run.lastMove && (!run.newYear || !run.picked))
-    if (checkpoint && mode !== 'pause' && run.endless) {
+    el('saveCard').hidden = run.safar || !k?.fate || mode !== 'lost' || !!k.invite?.practice
+    el('share').hidden = run.safar || mode !== 'lost' || !!k?.invite?.practice || (!k?.fate && !run.lastMove && (!run.newYear || !run.picked))
+    if (checkpoint && mode !== 'pause' && run.ranked) {
       text('continueLabel', `Continue ${checkpoint.distance} m`)
       text('action', mode === 'lost' ? 'Retry' : 'Fresh run')
     }
     trials.save()
-    const more = k?.fate && run.endless && passport.canPractise(k.number) ? 'Practice +' : 'More'
-    text('trials', mode === 'pause' ? 'Guide' : mode === 'lost' && k ? more : `Forest Trials ${trials.completed}/${trials.total}`)
-    text('earned', run.endless && mode !== 'ready' ? trials.newHide ? `Unlocked: ${trials.newHide}` : passport.earned ||
+    const more = k?.fate && run.ranked && passport.canPractise(k.number) ? 'Practice +' : 'More'
+    text('trials', mode === 'pause' ? 'Guide' : run.safar ? 'Tapes & more' : mode === 'lost' && k ? more : `Forest Trials ${trials.completed}/${trials.total}`)
+    text('earned', run.ranked && mode !== 'ready' ? trials.newHide ? `Unlocked: ${trials.newHide}` : passport.earned ||
       (trials.earned ? 'Trial complete!' : '') : '')
     if (mode !== 'pause') phoneMenu()
   }
   document.body.classList.toggle('lantern', mode === 'play' && run.lantern)
   document.body.classList.remove('closing', 'pursued')
   const clue = !secrets.has('moon') ? 'Find the blue lotus at the falls' : 'Leap for the hanging bell'
-  text('secrets', `Forest secrets ${secrets.size}/2` + (secrets.size === 2 ? '  /  Lotus & crown' : next === 'ready' ? '' : '  /  ' + clue))
+  text('secrets', run.safar ? '' : `Forest secrets ${secrets.size}/2` + (secrets.size === 2 ? '  /  Lotus & crown' : next === 'ready' ? '' : '  /  ' + clue))
   if (mode !== 'play') sound?.stop()
+  if (mode === 'lost' || mode === 'ready') hush()
 }
 
 function prepareAudio() {
@@ -412,11 +549,26 @@ async function play(resumeCheckpoint = false) {
     for (const a of el('trialUpdate').getAnimations()) a.cancel()
     const footprint = run.landing ?? run.lastLanding
     const invite = run.kuan?.invite
-    run = invite ? Run.wells(invite.reply ? { index: invite.index, lap: invite.lap, ...invite.reply } : invite)
+    if (run.safar) {
+      const before = run
+      if (mode === 'lost' && !run.arrived) pick = run.chapter
+      preparing = true
+      if (!pick && !journey.reached && !journey.tapes && mode === 'ready') {
+        audio()
+        await playFilm('start', muted)
+      }
+      await scene.prepare(pick)
+      preparing = false
+      if (run !== before || document.hidden) return
+    }
+    const story = run.safar
+    run = story ? Run.journey(pick) : invite ? Run.wells(invite.reply ? { index: invite.index, lap: invite.lap, ...invite.reply } : invite)
       : run.newYear ? Run.midnight() : resumeCheckpoint && checkpoint ? Run.resume(checkpoint) : new Run(undefined, firstRun)
     passport.start(run)
-    if (!run.continuedFrom && run.endless) run.lastLanding = footprint
-    if (firstRun && run.endless) {
+    if (story) run.tapes = journey.tapes
+    spoken = run.distance - 1
+    if (!run.continuedFrom && run.ranked) run.lastLanding = footprint
+    if (firstRun && run.ranked) {
       firstRun = false
       try { localStorage.setItem('vana.started', '1') } catch { /* Session only. */ }
     }
@@ -425,13 +577,14 @@ async function play(resumeCheckpoint = false) {
     document.body.classList.remove('reunited')
     ending = 0
     lastBell = -1
-    el('continued').hidden = !run.continuedFrom
+    el('continued').hidden = !run.continuedFrom || run.safar
     skipIntro = true
     notice.textContent = ''
     holdNoticeUntil = 0
     sinceHit = 0
   }
   change('play')
+  if (run.safar && run.distance < pick * chapterLength + 5) chapterCard(run.chapter)
   cancelAnimationFrame(animation)
   animation = requestAnimationFrame(frame)
   audio()
@@ -443,7 +596,7 @@ async function play(resumeCheckpoint = false) {
 function pause() {
   if (mode !== 'play') return
   change('pause')
-  text('eyebrow', run.continuedFrom ? `Continued from ${run.continuedFrom} m` : 'Vana Rush')
+  text('eyebrow', run.safar ? `Safar  /  ${chapters[run.chapter].name}` : run.continuedFrom ? `Continued from ${run.continuedFrom} m` : 'Vana Rush')
   text('title', 'Paused')
   text('action', 'Resume')
   text('result', run.newYear ? 'Catch all twelve purple grapes in one run.' : run.chasing
@@ -516,8 +669,19 @@ function saveDistance() {
   return distance
 }
 
+function loseChapter(reason: string) {
+  change('lost')
+  const { name } = chapters[run.chapter]
+  text('eyebrow', `Chapter ${run.chapter + 1}  /  ${name}  /  ${Math.floor(run.distance - run.chapter * chapterLength)} of ${chapterLength} m`)
+  text('title', run.kuan?.fate ? run.kuan.caption : 'Ruko mat.')
+  text('tagline', reason)
+  text('result', run.kuan?.fate ? '' : 'You keep every tape you pick up.')
+  text('action', 'Try again')
+}
+
 function lose() {
   if (run.newYear) return wishResult()
+  if (run.safar) return loseChapter(`${message(run.hit!)} ${run.hit!.kind === 'rock' ? 'at the red X' : ''}`.trim())
   const distance = saveDistance()
   change('lost')
   text('share', 'Beat my move')
@@ -605,12 +769,13 @@ function wellEnding(before: number) {
   }
   if (ending < 2.85) return
   if (!k.drill && k.fate === 'well') passport.sawEnding()
+  if (run.safar) return loseChapter(k.fate === 'well' ? 'Follow the mangoes around the well, or jump it.' : 'Stay inside the cracks or jump across.')
   change('lost')
   const score = k.invite ? '' : `${record ? 'New best ' : run.continuedFrom ? 'Continued ' : ''}${Math.floor(run.distance)} m  /  `
   text('eyebrow', `${score}Well ${k.number}  /  ${k.outcome}`)
   text('title', k.caption)
   let tip = k.invite || k.fate === 'well' ? question : 'Stay inside the cracks or jump across.'
-  if (run.endless) {
+  if (run.ranked) {
     if (passport.pending) tip = 'Guard blocks hits. Jugaad saves one well on your next fresh run.'
     else if (run.jugaad === 'spent' && k.fate === 'well') tip = 'Jugaad already saved you once. Follow the mangoes.'
     else if (k.fate === 'well' && run.ranks.guard) tip = 'Guard blocks hits, not wells. Stomp the cart axle to earn Jugaad.'
@@ -635,6 +800,11 @@ function wellEnding(before: number) {
 function hud() {
   if (run.kuan?.invite) return wellHud()
   el('wellHud').hidden = true
+  el('tapeHud').hidden = !run.safar
+  if (run.safar) {
+    narrate()
+    text('tapeHud', `${chapters[run.chapter].name}  /  Tapes ${chapters.filter((_, i) => run.tapes & (1 << i)).length} of ${chapters.length}`)
+  }
   if (run.newYear) {
     if (lastBell !== run.bells) {
       lastBell = run.bells
@@ -666,7 +836,7 @@ function hud() {
   el('duck').classList.toggle('air', !!run.y)
   text('count', String(run.fruit))
   const remaining = Math.ceil(titanTime - run.time)
-  text('stage', run.titan ? `Titan ${titanSize}\u00d7` : run.apex ? `Apex / Titan ${remaining}s`
+  text('stage', run.titan ? run.safar ? 'Titan' : `Titan ${titanSize}\u00d7` : run.apex ? `Apex / Titan ${remaining}s`
     : run.hunter ? `Hunter / ${apex}` : `Young / ${threshold}`)
   text('speed', String(Math.round(run.speed * 3.6)))
   const progress = run.apex ? run.time / titanTime : run.fruit / (run.hunter ? apex : threshold)
@@ -802,7 +972,7 @@ function frame(now: number) {
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000))
   last = now
   if (mode === 'ready' && !preparing && !journal.open) {
-    if (run.endless && today !== indiaDay()) refreshDaily()
+    if (run.ranked && today !== indiaDay()) refreshDaily()
     if (location.hash === '#raasta' && run.kuan?.invite?.day !== indiaDay()) {
       openPath()
       return
@@ -818,7 +988,7 @@ function frame(now: number) {
       const gate = run.step(direction, duck || keys.has('KeyS') || keys.has('ArrowDown'),
         sprint || keys.has('ShiftLeft') || keys.has('ShiftRight'))
       const previousTrials = trials.earned
-      if (!run.continuedFrom && run.endless) {
+      if (!run.continuedFrom && run.ranked) {
         trials.update(run)
         passport.update(run)
       }
@@ -843,7 +1013,26 @@ function frame(now: number) {
         scene.cue(run, event)
         sound?.cue(run, event)
         if (event.cue === 'span') flash('Timber bridge!', true)
-        if (event.cue === 'pass' && run.kuan && run.endless) flash(`Well ${run.kuan.number} clear!`)
+        if (event.cue === 'pass' && run.kuan && run.endless) flash(run.safar ? 'Bach gaya!' : `Well ${run.kuan.number} clear!`)
+        if (event.cue === 'chapter') {
+          const i = run.chapter
+          pick = i
+          journey.reached = Math.max(journey.reached, i)
+          storeJourney(journey)
+          chapterCard(i)
+          void scene.prepare(i)
+        }
+        if (event.cue === 'slip') {
+          sound?.slip()
+          flash(['Samay phisla!', 'Kal? Ya aaj?', 'Ek pal, do zamaane!'][Math.floor(run.distance / 203) % 3], true)
+        }
+        if (event.cue === 'tape') {
+          const i = chapterAt(event.item!.s + run.lap * length)
+          const fresh = !(journey.tapes & (1 << i))
+          journey.tapes |= 1 << i
+          storeJourney(journey)
+          announce(fresh ? `Tape found \u00b7 ${chapters[i].tape.title}` : 'You already have this tape')
+        }
         if (event.cue === 'milestone') flash('Bell!  /  Rush refilled', true)
         if (event.cue === 'jugaad') announce('Jugaad ready \u00b7 One well save')
         if (event.cue === 'swing') {
@@ -862,7 +1051,7 @@ function frame(now: number) {
           flash(line || reward, true)
           if (run.picked === grapes.length) scene.equip(celestial)
         }
-        if (event.cue === 'grow') flash(run.apex ? `Apex ${apexSize}\u00d7` : 'Hunter!')
+        if (event.cue === 'grow') flash(run.apex ? run.safar ? 'Apex!' : `Apex ${apexSize}\u00d7` : 'Hunter!')
         if (event.cue === 'smash' && !run.lantern && !(event.item?.s === openingGate && !run.lap && run.hunter)) {
           flash(run.chain > 1 ? `${run.chain} smashed!` : 'Smashed!')
         }
@@ -894,8 +1083,9 @@ function frame(now: number) {
       }
       if (run.hit) { lose(); break }
       if (run.finished) {
-        if (run.kuan) {
-          if (run.endless) saveDistance()
+        if (run.arrived) finishJourney()
+        else if (run.kuan) {
+          if (run.ranked) saveDistance()
           skippable = passport.seen || run.kuan.drill || reduced.matches
           passport.finish(run)
           change('ending')
@@ -909,12 +1099,13 @@ function frame(now: number) {
   if (mode === 'ending') {
     const before = ending
     ending += dt
-    if (run.kuan) wellEnding(before)
+    if (run.arrived) { /* The film is playing; finishJourney takes it from here. */ }
+    else if (run.kuan) wellEnding(before)
     else if (before < 2.65 && ending >= 2.65) {
       sound?.reply()
       text('answer', 'Something answered.')
     }
-    if (!run.kuan && ending >= 4.4) wishResult()
+    if (!run.kuan && !run.arrived && ending >= 4.4) wishResult()
   }
   if (mode === 'lost') sinceHit += dt
   if (mode !== 'lost' || sinceHit < 0.8) paint(dt)
@@ -1000,7 +1191,7 @@ window.addEventListener('keydown', e => {
   if (e.repeat) return
   if (mode === 'play' && (k === 'KeyS' || k === 'ArrowDown')) run.stomp()
   keys.add(k)
-  if (k === 'KeyR' && run.endless && checkpoint && (mode === 'ready' || mode === 'lost')) play(true)
+  if (k === 'KeyR' && run.ranked && checkpoint && (mode === 'ready' || mode === 'lost')) play(true)
   else if (k === 'Space' || k === 'ArrowUp' || k === 'Enter') {
     if (mode === 'play') run.jump()
     else if (mode !== 'lost' || sinceHit > 0.24) play()
@@ -1040,6 +1231,7 @@ createWorld(canvas, run, ratio => {
   if (ratio === 1) text('status', 'Preparing the trail...')
 }).then(world => {
   scene = world
+  scene.onSound(kind => sound?.fall(kind === 'land'))
   openPath()
 }).catch(error => {
   console.error(error)

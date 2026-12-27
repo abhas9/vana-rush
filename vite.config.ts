@@ -8,7 +8,7 @@ export default defineConfig({
     name: 'starter-meshes',
     apply: 'build',
     buildStart() {
-      for (const file of ['rex-phone.glb', 'carvings.glb']) {
+      for (const file of ['rex-phone.glb', 'carvings.glb', 'street.glb']) {
         this.emitFile({
           type: 'asset', fileName: `start/${file}.gz`,
           source: gzipSync(readFileSync(`public/${file}`), { level: 9 }),

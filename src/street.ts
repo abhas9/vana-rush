@@ -1,0 +1,170 @@
+import * as T from 'three'
+import { looks, type Row } from './biome'
+import { shoulder } from './ground'
+import { bend, ford, ground, heading, length, type Run } from './run'
+import { chapterAt, chapters, type Biome } from './safar'
+
+// Bays that are modelled lengthwise along x. Everything else has its nose or front on +z.
+const lengthwise = new Set(['metro', 'track', 'kerb'])
+const capacity = 84
+
+export function placeAt(run: Run, distance: number): Biome {
+  return run.safar ? chapters[chapterAt(distance)].id : 'shivalik'
+}
+
+function dice(a: number, b: number, c: number) {
+  let h = Math.imul(a + 71, 374761393) ^ Math.imul(b + 13, 668265263) ^ Math.imul(c + 5, 2147483647)
+  h = Math.imul(h ^ (h >>> 13), 1274126177)
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+}
+
+export function createStreet(root: T.Group, maps: Record<string, T.Texture>, low: boolean) {
+  const surfaces = {
+    Props: maps['kit-props'], Walls: maps['kit-walls'], Signs: maps['kit-signs'], Concrete: maps['kit-concrete'],
+    Rust: maps['kit-rust'], Plaster: maps['kit-plaster'], Brick: maps['kit-brick'], Stone: maps['kit-stone'],
+  }
+  const materials: Record<string, T.Material> = {
+    Wood: new T.MeshLambertMaterial({ map: maps.plank, color: 0x8c6f58 }),
+    Dark: new T.MeshLambertMaterial({ color: 0x23211f }),
+    Yellow: new T.MeshLambertMaterial({ color: 0xc79a1c }),
+    Vine: new T.MeshLambertMaterial({ map: maps.creeper, alphaTest: .45, side: T.DoubleSide, color: 0xd6e2b8 }),
+  }
+  for (const [name, map] of Object.entries(surfaces)) {
+    map.flipY = false
+    if (name !== 'Props' && name !== 'Walls' && name !== 'Signs') map.wrapS = map.wrapT = T.RepeatWrapping
+    materials[name] = name === 'Props' && !low ? new T.MeshStandardMaterial({ map, roughness: .72, metalness: .08 })
+      : new T.MeshLambertMaterial({ map })
+  }
+  // After dark some windows still glow, a different set for each building.
+  materials.Walls.onBeforeCompile = shader => {
+    shader.vertexShader = 'varying float house;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      house = 0.;
+      #ifdef USE_INSTANCING
+        house = floor(instanceMatrix[3].z*.31+instanceMatrix[3].x);
+      #endif`)
+    shader.fragmentShader = 'varying float house;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+      #include <emissivemap_fragment>
+      // The atlas alpha numbers each window, so a whole window is lit or dark together.
+      float number = floor(sampledDiffuseColor.a*10.+.5);
+      if (scenery.y > 0. && number < 9.) {
+        float chosen = step(.42,fract(sin(number*17.31+house*4.7)*4375.5));
+        totalEmissiveRadiance += scenery.y*chosen*(.2+1.7*dot(sampledDiffuseColor.rgb,vec3(.4)))*vec3(1.35,.6,.17);
+      }`)
+  }
+  const overhead: Record<string, T.Material> = {}
+  for (const [name, material] of Object.entries(materials)) {
+    overhead[name] = material.clone()
+    overhead[name].onBeforeCompile = material.onBeforeCompile
+    overhead[name].userData.overhead = true
+  }
+  const parts = new Map<string, { geometry: T.BufferGeometry; name: string; matrix: T.Matrix4 }[]>()
+  root.updateMatrixWorld(true)
+  for (const node of root.children) {
+    const pieces: { geometry: T.BufferGeometry; name: string; matrix: T.Matrix4 }[] = []
+    node.traverse(child => {
+      if (!(child instanceof T.Mesh)) return
+      const name = (child.material as T.Material).name
+      if (name === 'Vine') {
+        const uv = child.geometry.attributes.uv
+        for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i))
+      }
+      pieces.push({ geometry: child.geometry, name, matrix: child.matrixWorld.clone() })
+    })
+    parts.set(node.name, pieces)
+  }
+  const leaf = new T.MeshBasicMaterial({ map: maps.banyan, alphaTest: .42, side: T.DoubleSide })
+  const card = new T.PlaneGeometry(14.2, 13.6).translate(0, 6.6, 0)
+  materials.Banyan = overhead.Banyan = leaf
+  parts.set('banyan', [0, Math.PI / 2].map(turn => ({ geometry: card, name: 'Banyan', matrix: new T.Matrix4().makeRotationY(turn) })))
+
+  // Whole models for obstacles, sharing the same geometry and materials.
+  function model(name: string) {
+    const group = new T.Group()
+    for (const piece of parts.get(name)!) {
+      const mesh = new T.Mesh(piece.geometry, materials[piece.name])
+      mesh.matrixAutoUpdate = false
+      mesh.matrix.copy(piece.matrix)
+      mesh.castShadow = mesh.receiveShadow = true
+      group.add(mesh)
+    }
+    return group
+  }
+
+  const group = new T.Group()
+  const batches = new Map<string, { meshes: T.InstancedMesh[]; offsets: T.Matrix4[]; count: number }>()
+  for (const look of Object.values(looks)) for (const row of look.rows) for (const name of row.models) {
+    const key = row.over ? `${name}/over` : name
+    if (batches.has(key)) continue
+    const pieces = parts.get(name)!
+    const meshes = pieces.map(piece => {
+      const mesh = new T.InstancedMesh(piece.geometry, (row.over ? overhead : materials)[piece.name], capacity)
+      mesh.frustumCulled = false
+      mesh.castShadow = !low && piece.name !== 'Banyan'
+      mesh.receiveShadow = piece.name !== 'Banyan'
+      mesh.count = 0
+      group.add(mesh)
+      return mesh
+    })
+    batches.set(key, { meshes, offsets: pieces.map(piece => piece.matrix), count: 0 })
+  }
+  const dummy = new T.Object3D(), matrix = new T.Matrix4()
+  let previous = ''
+
+  function put(run: Run, row: Row, index: number, slot: number, distance: number, side: number) {
+    const lap = Math.floor(distance / length), s = distance - lap * length
+    const roll = (n: number) => dice(slot * 2 + (side > 0 ? 1 : 0), index * 31 + lap * (row.at ? 1 : 0), n)
+    if (row.chance !== undefined && roll(1) > row.chance) return
+    const name = row.models[Math.floor(roll(2) * row.models.length)]
+    // The ford is a flooded crossing: buildings stand in the water, but the banks stay clear.
+    if (Math.abs(s - ford) < 13 && row.x[0] < 10.5 && row.x[0] > 8 && !row.over) return
+    const place = placeAt(run, distance)
+    const x = side * T.MathUtils.lerp(row.x[0], row.x[1], roll(3))
+    const batch = batches.get(row.over ? `${name}/over` : name)!
+    if (batch.count >= capacity) return
+    const y = row.over ? ground(s, 0) : shoulder(s, x, place)
+    const rise = run.lift(s, row.over ? 0 : T.MathUtils.clamp(x, -6, 6), lap !== run.lap)
+    dummy.position.set(bend(s) + x, y + rise - (row.sink ?? 0), -(distance - run.lap * length))
+    // Long vehicles stay roughly parallel to the road so nothing solid-looking juts into the lane.
+    const long = name === 'truck' || name === 'ambassador'
+    const turn = row.turn === 'road' ? -side * Math.PI / 2 : row.turn === 'any'
+      ? long ? (roll(4) > .5 ? Math.PI : 0) + (roll(8) - .5) * .7 : roll(4) * Math.PI * 2
+      : row.turn === 'along' && lengthwise.has(name) ? Math.PI / 2 : 0
+    const tip = row.turn === 'any' && name !== 'tank' && name !== 'mast' ? .07 : 0
+    dummy.rotation.set(tip * (roll(5) - .5) * 2, heading(s) + turn, tip * (roll(6) - .5) * 2, 'YXZ')
+    dummy.scale.setScalar(row.scale ? T.MathUtils.lerp(row.scale[0], row.scale[1], roll(7)) : 1)
+    dummy.updateMatrix()
+    batch.meshes.forEach((mesh, i) => mesh.setMatrixAt(batch.count, matrix.multiplyMatrices(dummy.matrix, batch.offsets[i])))
+    batch.count++
+  }
+
+  function update(run: Run) {
+    const key = `${Math.floor(run.distance / 5)}/${run.terrain}/${run.safar}`
+    if (key === previous) return
+    previous = key
+    for (const batch of batches.values()) batch.count = 0
+    const from = run.distance - 16, to = run.distance + 90
+    const places = new Set([placeAt(run, from), placeAt(run, to)])
+    for (const place of places) looks[place].rows.forEach((row, index) => {
+      for (const side of row.side ? [row.side] : [-1, 1]) {
+        const visit = (slot: number, distance: number) => {
+          if (distance >= from && distance <= to && placeAt(run, distance) === place) put(run, row, index, slot, distance, side)
+        }
+        if (row.at) for (let lap = Math.max(0, Math.floor(from / length)); lap <= Math.floor(to / length); lap++) {
+          for (const [i, s] of row.at.entries()) visit(lap * 100 + i, lap * length + s)
+        } else {
+          const every = row.every!, shift = every * (side > 0 ? .5 : 0)
+          for (let i = Math.ceil((from - shift) / every); i * every + shift <= to; i++) visit(i, i * every + shift)
+        }
+      }
+    })
+    for (const batch of batches.values()) for (const mesh of batch.meshes) {
+      mesh.count = batch.count
+      mesh.visible = batch.count > 0
+      if (batch.count) mesh.instanceMatrix.needsUpdate = true
+    }
+  }
+  return { group, update, model, materials }
+}
+
+export type Street = ReturnType<typeof createStreet>

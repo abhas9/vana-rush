@@ -1,8 +1,11 @@
 import * as T from 'three'
-import { approachLead, bend, bridge, clamp, ford, ground, length, pool, recoveryTime, relief, terraces, wet, type Run, type Terrain } from './run'
+import { approachLead, bend, bridge, clamp, ford, ground, length, pool, recoveryTime, relief, swell, terraces, wet, type Run, type Terrain } from './run'
+import { land } from './land'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { safeWidth } from './kuan'
 import type { Atmosphere } from './atmosphere'
+import { looks, type Look } from './biome'
+import { chapterAt, chapters, type Biome } from './safar'
 
 export function random(seed: number) {
   return () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296
@@ -42,10 +45,20 @@ function landscape(s: number, x: number) {
     - 7.3 * cliff - 0.065 * beyond ** 2
 }
 
+// Beside the road the hill falls away. Streets need level ground, so each place chooses how much of the
+// original slope to keep. The first six metres never change: the runner's footing is the same everywhere.
+export function shoulder(s: number, x: number, place: Biome) {
+  const hill = landscape(s, x), plain = looks[place].plain
+  if (!plain) return hill
+  const beyond = Math.max(0, Math.abs(x) - 5.7)
+  const flat = ground(s, clamp(x, -6, 6)) - .16 * Math.min(1, beyond) + .1 * Math.sin(s * .5 + x) * Math.min(1, beyond / 4)
+  return hill + (flat - hill) * plain + land(place, s, x) * (1 - clearing(s) * .35)
+}
+
 function terrain(start: number, dirt: T.MeshStandardMaterial) {
   const vertices = [], colors = [], tex = [], indices = [], offsets = [], widths = []
-  const columns = [-32, -21, -14, -10, -8, -7, -6.25, -5.8, -5.4, -5, -4.3, -3, -1.5, 0,
-    1.5, 3, 4.3, 5, 5.4, 5.8, 6.25, 7, 8, 10, 14, 21, 32]
+  const columns = [-64, -55, -47, -40, -34, -29, -25, -21, -17.5, -14.5, -12, -10, -8.6, -7.6, -6.9, -6.25, -5.8, -5.4, -5, -4.3, -3, -1.5, 0,
+    1.5, 3, 4.3, 5, 5.4, 5.8, 6.25, 6.9, 7.6, 8.6, 10, 12, 14.5, 17.5, 21, 25, 29, 34, 40, 47, 55, 64]
   for (let i = 0; i <= 48; i++) {
     const s = start + i * 0.75
     const left = safeWidth(s, -1), right = safeWidth(s, 1)
@@ -85,10 +98,12 @@ function terrain(start: number, dirt: T.MeshStandardMaterial) {
 export function fitSurface(geometry: T.BufferGeometry) {
   const p = geometry.getAttribute('position')
   const base = Float32Array.from({ length: p.count }, (_, i) => p.getY(i))
-  return (profile: Terrain) => {
+  return (profile: Terrain, place: Biome = 'shivalik') => {
     for (let i = 0; i < p.count; i++) {
-      const s = -p.getZ(i)
-      p.setY(i, base[i] + relief(s, p.getX(i) - bend(s), profile))
+      const s = -p.getZ(i), x = p.getX(i) - bend(s)
+      const journey = place !== 'shivalik'
+      const level = journey && Math.abs(x) > 5.7 ? shoulder(s, x, place) - landscape(s, x) : 0
+      p.setY(i, base[i] + level + relief(s, x, profile) + (journey ? swell(s, x, profile) : 0))
     }
     p.needsUpdate = true
     geometry.computeBoundingSphere()
@@ -182,6 +197,16 @@ function fissureMap() {
   return map
 }
 
+// Which plants survive in a place. A trunk and its canopy share a position, so they share the decision.
+function grows(look: Look, id: number, s: number, x: number) {
+  const off = Math.abs(x)
+  if (id === 8) return true
+  const tall = id === 0 || id === 1 || id === 6 || id === 4
+  if (tall && look.clear && off > look.clear[0] && off < look.clear[1]) return false
+  const chance = Math.abs(Math.sin(s * 91.7 + Math.sign(x) * 7.3) * 4375.5) % 1
+  return chance < (tall ? look.green : Math.min(1, look.green + (id === 5 ? .08 : .3)))
+}
+
 export function buildTrail(textures: Record<string, T.Texture>, low: boolean, air: Atmosphere) {
   const { mud, detail, rock, sal, palm, bloom, leaves, bark, leaf, tuft, pebbles } = textures
   for (const map of [mud, detail, rock, bark]) map.wrapS = map.wrapT = T.RepeatWrapping
@@ -196,13 +221,18 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
   const mouth = { value: new T.Vector3() }
   const cracks = { value: fissureMap() }
   const pressure = { value: new T.Vector4() }
+  // Two road surfaces: the one underfoot and the next chapter's, joined at `seam` metres along the trail.
+  const roadA = { value: null as T.Texture | null }, roadB = { value: null as T.Texture | null }
+  const seam = { value: 1e5 }, marking = { value: new T.Vector2() }
+  const fieldA = { value: new T.Vector4() }, fieldB = { value: new T.Vector4() }, ember = { value: 1 }
   function warnOnTrail(shader: T.WebGLProgramParametersWithUniforms, coordinates: string) {
     shader.uniforms.fissures = cracks
     shader.uniforms.pressure = pressure
+    shader.uniforms.ember = ember
     shader.vertexShader = 'varying vec3 road;\n' + shader.vertexShader.replace('#include <project_vertex>', `
       road = ${coordinates};
       #include <project_vertex>`)
-    shader.fragmentShader = 'varying vec3 road;\nuniform sampler2D fissures;\nuniform vec4 pressure;\n' +
+    shader.fragmentShader = 'varying vec3 road;\nuniform sampler2D fissures;\nuniform vec4 pressure;\nuniform float ember;\n' +
       shader.fragmentShader.replace('#include <opaque_fragment>', `
         float ahead = road.y - pressure.x;
         float danger = pressure.y;
@@ -216,10 +246,10 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
           float fade = smoothstep(0.,.06,danger) * spread * (1. - smoothstep(reach, reach + 8., ahead));
           float surge = pressure.w * (1. - smoothstep(2., 13., ahead));
           vec3 fire = mix(vec3(1.7,.39,.008), vec3(1.9,.046,.003), pressure.z);
-          vec3 ember = fire * (.25 * layer + smoothstep(.66 - grain.r * .4 - surge * .19,.87,layer));
-          ember += vec3(.72,.45,.09) * smoothstep(.84,1.,layer);
-          ember += vec3(1.,.93,.58) * surge * smoothstep(.55,.85,layer);
-          outgoingLight = mix(outgoingLight, outgoingLight * (1. - smoothstep(.08,.39,layer)) + ember, fade);
+          vec3 lava = fire * (.25 * layer + smoothstep(.66 - grain.r * .4 - surge * .19,.87,layer));
+          lava += vec3(.72,.45,.09) * smoothstep(.84,1.,layer);
+          lava += vec3(1.,.93,.58) * surge * smoothstep(.55,.85,layer);
+          outgoingLight = mix(outgoingLight, outgoingLight * (1. - smoothstep(.08,.39,layer)) + lava * ember, fade);
         }
         #include <opaque_fragment>`)
   }
@@ -232,7 +262,8 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
     shader.uniforms.splashAge = { get value() { return air.splash } }
     shader.uniforms.kuan = kuan
     shader.uniforms.mouth = mouth
-    shader.vertexShader = 'varying vec3 track;\nvarying float margin;\nattribute float trailOffset, shelf;\nuniform float collapse, crossing;\nuniform vec3 mouth;\n' + shader.vertexShader.replace(
+    Object.assign(shader.uniforms, { roadA, roadB, seam, marking, fieldA, fieldB })
+    shader.vertexShader = 'varying vec3 track;\nvarying float margin;\nvarying vec2 slope;\nattribute float trailOffset, shelf;\nuniform float collapse, crossing;\nuniform vec3 mouth;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', `#include <begin_vertex>
       track = position;
       float s = -position.z;
@@ -255,13 +286,94 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
       margin = nearMouth ? shelf - width : 5.6 - width;
       float drop = max(max(crumble, chasm),cliff)*(1.-smoothstep(5.35,6.25,abs(trailOffset)));
       transformed.y -= drop*12.;
-      track.y = drop;`)
+      track.y = drop;
+      slope = vec2(1.-normal.y,position.y);`)
     shader.fragmentShader = `varying vec3 track;
       varying float margin;
+      varying vec2 slope;
+      float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+      float grit(vec2 p) {
+        vec2 i = floor(p), f = fract(p); f *= f*(3.-2.*f);
+        return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
+      }
       uniform vec3 mouth;
-      uniform sampler2D riverBed, canopy;
+      uniform sampler2D riverBed, canopy, roadA, roadB;
+      uniform float seam;
+      uniform vec2 marking;
+      uniform vec4 fieldA, fieldB;
       uniform float stream, kuan, splashAge;\n` + shader.fragmentShader.replace(
       '#include <map_fragment>', `#include <map_fragment>
+      vec2 tile = road.xy/6.4;
+      vec3 lane = texture2D(roadA,tile).rgb;
+      float mark = marking.x;
+      if (seam < 9e4) {
+        float over = smoothstep(-1.4,1.4,road.y-seam+(diffuseColor.r-.3)*5.);
+        lane = mix(lane,texture2D(roadB,tile).rgb,over);
+        mark = road.y > seam ? marking.y : marking.x;
+      }
+      float hollow = 0.;
+      if (painted > .5) {
+        // Broken slabs: every pane of road has settled at its own height and aged its own way.
+        vec2 block = vec2(floor(road.x/2.6+.5),floor(road.y/4.1)), inside = vec2(fract(road.x/2.6+.5),fract(road.y/4.1));
+        float bump = grit(road.xy*.9)*.65+grit(road.xy*2.7)*.35;
+        vec2 gap = min(inside,1.-inside)*vec2(2.6,4.1);
+        float joint = 1.-smoothstep(.02,.075+.06*bump,min(gap.x,gap.y));
+        if (mark < 1.5) {
+          lane *= .8+.42*hash(block);
+          lane = mix(lane,vec3(.024,.03,.012)+vec3(.03,.055,.012)*bump,joint*.85);
+        }
+        // Potholes wear through to wet earth and hold the sky.
+        hollow = smoothstep(.665,.735,grit(road.xy*vec2(.42,.3)+17.)+.12*(bump-.5));
+        lane = mix(lane,vec3(.05,.036,.026)*(.5+bump),hollow);
+        lane *= 1.-.45*(smoothstep(.61,.665,grit(road.xy*vec2(.42,.3)+17.)+.12*(bump-.5))-hollow);
+        // Moss and grass creep in from the verges.
+        lane = mix(lane,vec3(.06,.085,.022)*(.5+bump),smoothstep(.52,.74,grit(road.xy*vec2(.6,.35)+3.)+.09*(abs(road.x)-3.))*.7);
+      }
+      float worn = smoothstep(.035,.16,diffuseColor.g+lane.g*.25)*(1.-hollow);
+      if (mark > .5 && mark < 1.5) {
+        float dash = step(fract(road.y/9.),.46)*(1.-smoothstep(.075,.1,abs(road.x)));
+        float verge = 1.-smoothstep(.05,.075,abs(abs(road.x)-3.8));
+        lane = mix(lane,vec3(.66,.63,.55),dash*worn*.86);
+        lane = mix(lane,vec3(.68,.4,.06),verge*worn*.8);
+      } else if (mark > 1.5) {
+        float tie = step(fract(road.y/.74),.38)*step(abs(road.x),1.5);
+        lane = mix(lane,vec3(.085,.06,.045)*(.7+3.*diffuseColor.r),tie*.92);
+        float rail = 1.-smoothstep(.05,.075,abs(abs(road.x)-.88));
+        lane = mix(lane,mix(vec3(.2,.1,.055),vec3(.5,.45,.4),smoothstep(.03,.0,abs(abs(road.x)-.88))),rail);
+      }
+      vec4 field = seam < 9e4 && road.y > seam ? fieldB : fieldA;
+      if (field.a > 0.) {
+        // Crops, grass or paving beyond the verge, broken up by two scales of the soil's own grain.
+        float clump = texture2D(roadA,tile*.37).g*2.6+diffuseColor.r*1.4;
+        float spread = field.a*smoothstep(5.6,8.5,abs(road.x)+clump);
+        diffuseColor.rgb = mix(diffuseColor.rgb,field.rgb*(.35+clump*.8)/max(vColor.rgb,vec3(.13))*(.55+.45*vColor.r),spread);
+        // Bare rock where the land is steep, laid down in bands.
+        float steep = smoothstep(.13,.34,slope.x+.09*(clump-.8))*smoothstep(6.4,8.,abs(road.x));
+        if (steep > 0.) {
+          vec3 rock = texture2D(riverBed,vec2(road.y*.09+road.x*.05,slope.y*.16)).rgb;
+          float strata = .74+.26*sin(slope.y*3.1+grit(road.xy*.16)*5.);
+          vec3 stone = mix(vec3(.5,.42,.35),field.rgb*2.6+.12,.55)*strata*(.55+1.1*rock.g);
+          diffuseColor.rgb = mix(diffuseColor.rgb,stone/max(vColor.rgb,vec3(.13))*(.5+.5*vColor.r),steep);
+        }
+      }
+      float broken = abs(road.x)+.34*sin(road.y*1.31+sign(road.x))+.21*sin(road.y*3.7)+(diffuseColor.r-.22)*2.4;
+      float paved = 1.-smoothstep(4.45,5.05,broken);
+      // The vertex tint is warm for soil. Keep its light and shade on the road, but not its colour.
+      diffuseColor.rgb = mix(diffuseColor.rgb,lane/max(vColor.rgb,vec3(.16))*(vColor.r/1.07),paved);
+      if (painted > .5) {
+        float glint = 1.-smoothstep(.1,.75,abs(normalize(vViewPosition).y));
+        // Still water: dark underfoot, and a mirror for the sky further off.
+        vec2 mirrored = vec2(.5+road.x*.02+.012*sin(road.y*.9+time*1.6),1.-.42*glint+.01*sin(road.x*3.+time*2.));
+        float pool = hollow*paved;
+        diffuseColor.rgb *= 1.-.75*pool;
+        vec3 above = panorama(mirrored);
+        totalEmissiveRadiance += pool*mix(above,above*vec3(.62,.8,.95),.7)*(.06+.36*glint*glint);
+        // Slicks of split light where time has leaked onto the road.
+        float leak = smoothstep(.6,.78,grit(road.xy*vec2(.2,.075)+41.))*paved*rift;
+        float swirl = grit(road.xy*.55+vec2(time*.24,-time*.17));
+        totalEmissiveRadiance += leak*prism(swirl*2.2+road.y*.03-time*.12)*(.05+.2*pow(swirl,3.));
+        totalEmissiveRadiance += leak*vec3(.55,1.,.95)*exp(-abs(fract(swirl*5.-time*.2)-.5)*26.)*.24;
+      }
       if (kuan > 0.) {
         if (distance(track.xz, mouth.xy) < mouth.z + .09) discard;
         float seam = 1.-smoothstep(.04,.22,abs(margin-.16+.07*sin(track.z*4.)));
@@ -325,7 +437,7 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
   ] as const
   const sections: T.Group[] = []
   const pebblesOnRoad: T.InstancedMesh[] = []
-  const refit: ((profile: Terrain) => void)[] = []
+  const refit: ((profile: Terrain, place: Biome) => void)[] = []
   const rand = random(192753)
   const dummy = new T.Object3D()
   for (let start = 0; start < length; start += 36) {
@@ -420,17 +532,24 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
       group.add(instances)
     })
     const fit = fitSurface(road.geometry)
-    let previous: Terrain = 'ridge'
-    refit.push(profile => {
-      if (start < 108 || start > 288 || profile === previous) return
-      previous = profile
-      fit(profile)
+    let previous = 'ridge/', grown = ''
+    refit.push((profile, place) => {
+      // Ends of the lap are level on every profile, so they only follow the place.
+      const shape = `${start < 108 || start > 288 ? 'ridge' : profile}/${place === 'shivalik' ? '' : place}`
+      if (shape === previous && grown === place) return
+      previous = shape
+      grown = place
+      const look = looks[place]
+      fit(profile, place)
       road.geometry.computeVertexNormals()
       batches.forEach((matrices, id) => {
         const mesh = group.children[id + 1] as T.InstancedMesh
         matrices.forEach(({ elements }, i) => {
-          const s = -elements[14]
-          mesh.instanceMatrix.array[i * 16 + 13] = elements[13] + relief(s, elements[12] - bend(s), profile)
+          const s = -elements[14], x = elements[12] - bend(s)
+          const array = mesh.instanceMatrix.array
+          const size = grows(look, id, s, x) ? 1 : 0
+          for (let j = 0; j < 11; j++) array[i * 16 + j] = elements[j] * size
+          array[i * 16 + 13] = elements[13] + relief(s, x, profile) + (place === 'shivalik' ? 0 : swell(s, x, profile) + shoulder(s, x, place) - landscape(s, x))
         })
         mesh.instanceMatrix.needsUpdate = true
         mesh.computeBoundingSphere()
@@ -440,6 +559,16 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
   }
   function move(run: Run, falling = false) {
     const at = run.at
+    roadA.value = textures[`road-${air.here}`] ?? textures['road-shivalik']
+    roadB.value = textures[`road-${air.ahead}`] ?? roadA.value
+    seam.value = air.line === Infinity ? 1e5 : air.line - run.lap * length
+    marking.value.set(looks[air.here].paint, looks[air.ahead].paint)
+    fieldA.value.set(...looks[air.here].field)
+    fieldB.value.set(...looks[air.ahead].field)
+    // The story keeps the warning but lets the road show through until the edge is really close.
+    ember.value = run.safar ? .42 + .5 * pressure.value.z : 1
+    fern.color.setHex(looks[air.here].leaf)
+    rockMat.color.setHex(air.here === 'narmada' ? 0xfff6ea : 0xffffff)
     const chase = run.nearWell && (!run.finished || falling)
     const w = run.kuan?.well
     if (w) mouth.value.set(bend(w.s) + w.x, -w.s, w.radius)
@@ -460,7 +589,10 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
       group.position.z = -shift
       group.visible = dz + shift < (low ? 87 : 113) && dz + shift > -54
       if (group.visible) pebblesOnRoad[i].visible = dz + shift < 48 && (!w || Math.abs(i * 36 + 18 - w.s) > 40)
-      if (group.visible) refit[i](run.terrain)
+      if (group.visible) {
+        const lap = run.lap + Math.sign(shift)
+        refit[i](run.terrain, run.safar ? chapters[chapterAt(Math.max(0, lap * length + i * 36))].id : 'shivalik')
+      }
     })
   }
   return { sections, move, rockMat, stone, fronds, fern, warnOnTrail }

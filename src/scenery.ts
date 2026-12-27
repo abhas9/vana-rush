@@ -1,7 +1,9 @@
 import * as T from 'three'
-import { random } from './ground'
 import { bend, ford, length, pool, type Run } from './run'
 import type { Atmosphere } from './atmosphere'
+import { looks } from './biome'
+import { chapterLength, journeyEnd } from './safar'
+import { random, shoulder } from './ground'
 
 const { smoothstep } = T.MathUtils
 const tau = Math.PI * 2
@@ -33,6 +35,8 @@ function flowerBanks(group: T.Group, air: Atmosphere) {
   const dummy = new T.Object3D()
   return (run: Run, t: number) => {
     bank.visible = air.flowers > .02
+    const look = looks[air.blend > .5 ? air.ahead : air.here]
+    ;(bank.material as T.MeshBasicMaterial).color.setHex(look.tint)
     if (!bank.visible) return
     let n = 0
     for (let i = 0; i < length / 4; i++) {
@@ -221,6 +225,57 @@ function jugnu(group: T.Group, air: Atmosphere, halo: T.Texture) {
   }
 }
 
+// Mustard gone wild: rows of flowering stems from the verge out to where the painted field takes over.
+function mustard(group: T.Group, air: Atmosphere) {
+  const rand = random(91)
+  const vertices: number[] = [], colors: number[] = [], tint = new T.Color()
+  for (let i = 0; i < 26; i++) {
+    const x = (rand() - .5) * 2.6, z = (rand() - .5) * 2.6, h = .75 + rand() * .55, lean = (rand() - .5) * .3
+    const turn = rand() * Math.PI, u = Math.cos(turn) * .035, v = Math.sin(turn) * .035
+    vertices.push(x - u, 0, z - v, x + u, 0, z + v, x + lean, h, z)
+    for (const c of [0x35421a, 0x35421a, 0x7d8c2c]) colors.push(...tint.setHex(c).toArray())
+    for (let j = 0; j < 7; j++) {
+      const a = rand() * 6.3, r = .05 + rand() * .2, y = h - .32 * rand() + .06
+      const cx = x + lean * (y / h) + Math.cos(a) * r, cz = z + Math.sin(a) * r, q = .075 + rand() * .05
+      vertices.push(cx - q, y, cz, cx + q, y, cz + q * .5, cx, y + q * 1.5, cz)
+      for (let k = 0; k < 3; k++) colors.push(...tint.setHex(j % 3 ? 0xffd21c : 0xf3b80d).toArray())
+    }
+  }
+  const clump = new T.BufferGeometry()
+  clump.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
+  clump.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  const field = new T.InstancedMesh(clump, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }), 420)
+  field.frustumCulled = false
+  field.visible = false
+  group.add(field)
+  const dummy = new T.Object3D()
+  let previous = -1
+  return (run: Run, low: boolean) => {
+    const amount = (air.here === 'highway' ? 1 - air.blend : 0) + (air.ahead === 'highway' && air.here !== 'highway' ? air.blend : 0)
+    field.visible = run.safar && amount > .02
+    const step = Math.floor(run.distance / 2.4)
+    if (!field.visible || step === previous) return
+    previous = step
+    let n = 0
+    for (let i = step - 3; i < step + (low ? 18 : 27); i++) {
+      const distance = i * 2.4, s = ((distance % length) + length) % length
+      if (Math.abs(s - ford) < 13) continue
+      for (let j = 0; j < 14 && n < field.instanceMatrix.count; j++) {
+        const side = j % 2 ? 1 : -1, x = side * (8.6 + (j >> 1) * 2.7 + Math.sin(i * 3.7 + j) * .7)
+        if (Math.abs(x) > 9 && Math.abs(x) < 12.5 && Math.sin(i * .33 + side) > .2) continue
+        const rise = run.lift(s, side * 6, Math.floor(distance / length) !== run.lap)
+        dummy.position.set(bend(s) + x, shoulder(s, x, 'highway') + rise - .05, -(distance - run.lap * length))
+        dummy.rotation.y = i * 2.3 + j
+        dummy.scale.setScalar(amount * (1 + .3 * Math.sin(i * 1.9 + j * 2.7)))
+        dummy.updateMatrix()
+        field.setMatrixAt(n++, dummy.matrix)
+      }
+    }
+    field.count = n
+    field.instanceMatrix.needsUpdate = true
+  }
+}
+
 // The sky layer sits behind the playable geometry. Use the same normalized
 // projection as the panorama so the flock crosses the moon in portrait too.
 function skyLife(group: T.Group, air: Atmosphere) {
@@ -358,10 +413,12 @@ function fireworks(group: T.Group, air: Atmosphere) {
   sparks.frustumCulled = false
   group.add(sparks)
   return (run: Run, height: number, low: boolean) => {
-    phase.value = run.at
-    sparks.visible = air.motion && !run.swing && air.festival > .9 && run.at > 197 && run.at < 288
-    brightness.value = (run.lantern ? .63 : 1) * (1 - .58 * air.focus)
-    scale.value = Math.max(5, height * .013)
+    // In the story the shells keep coming: all night in Indore, over each new chapter, and for the last climb.
+    const into = run.distance % chapterLength, show = run.safar && (air.festival > .5 || into < 178 || run.distance > journeyEnd - 270)
+    phase.value = run.safar ? 206 + run.distance % 89 : run.at
+    sparks.visible = air.motion && !run.swing && (run.safar ? show : air.festival > .9 && run.at > 197 && run.at < 288)
+    brightness.value = (run.lantern ? .63 : run.safar && air.night < .5 ? 1.7 : 1) * (1 - .58 * air.focus)
+    scale.value = Math.max(5, height * .013) * (run.safar ? 1.45 : 1)
     geometry.setDrawRange(0, low ? 3456 : seeds.length / 3)
   }
 }
@@ -373,6 +430,7 @@ export function scenery(scene: T.Scene, air: Atmosphere, powder: T.Texture, halo
   const clouds = valleyMist(group, air, powder)
   const rain = rainShower(group, air)
   const flies = jugnu(group, air, halo)
+  const crop = mustard(group, air)
   const spark = fireworks(group, air)
   const life = skyLife(group, air)
   return (run: Run, camera: T.PerspectiveCamera, height: number, low: boolean) => {
@@ -383,6 +441,7 @@ export function scenery(scene: T.Scene, air: Atmosphere, powder: T.Texture, halo
     clouds(run, t, low)
     rain(run, t, low)
     flies(run, t, low)
+    crop(run, low)
     spark(run, height, low)
     life(run, camera, t)
   }
