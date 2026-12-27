@@ -1,13 +1,14 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import type { buildTrail } from './ground'
+import { groundNormal, type buildTrail } from './ground'
 import type { Kit } from './materials'
 import { createValley, valleyProps } from './valley'
 import { createCrossings } from './crossings'
+import { smashProps } from './smashProps'
 import { looks } from './biome'
 import { chapters, type Biome } from './safar'
 import { placeAt, type Street } from './street'
-import { action, bend, bridge, bridgeEdge, ford, length, lip, obstacleX, obstacleYaw, powers, surface,
+import { action, bend, breakable, bridge, bridgeEdge, ford, length, lip, obstacleX, obstacleYaw, powers, surface,
   type Power, type Run, type Thing } from './run'
 
 export function halo() {
@@ -354,7 +355,7 @@ function cassette(glow: T.Texture) {
 }
 
 export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.Texture,
-  kit: Kit, maps: Record<string, T.Texture>, street: Street) {
+  kit: Kit, maps: Record<string, T.Texture>, street: Street, low: boolean) {
   const gold = pigment(maps.goldleaf, 0xffed55, maps.grain)
   const red = pigment(maps.vermilion, 0xf66147, maps.stoneNormal)
   const arrows = pigment(maps.arrows, 0xff6248, maps.stoneNormal)
@@ -438,9 +439,15 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
   }
   // Pool only the objects within the view window, including the start of the next lap.
   const models = new T.Group()
+  const footprints = new T.InstancedMesh(contact.geometry, contact.material, 32)
+  footprints.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  footprints.frustumCulled = false
+  models.add(footprints)
+  const pad = new T.Object3D()
   const crossing = causeway(models, kit, maps, trail)
   const sets = createCrossings(models, street, trail, maps.detail)
   const valley = createValley(models, kit, templates.mango, maps)
+  const smash = smashProps(models, glow, maps, low)
   const ward = jewels.find(gem => gem.name === 'guard')!.clone()
   const shine = new T.Sprite(new T.SpriteMaterial({
     map: glow, color: 0x54ffb1, opacity: 0.78, blending: T.AdditiveBlending, depthWrite: false,
@@ -451,6 +458,7 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
   models.add(ward)
   const pools = new Map<string, T.Object3D[]>()
   const active = new Map<Thing, T.Object3D>()
+  const up = new T.Vector3(0, 1, 0), bank = new T.Quaternion()
   for (const key of [...Object.keys(templates), ...skins.keys()]) pools.set(key, [])
   function take(run: Run, item: Thing, kind: keyof typeof templates, place: Biome) {
     const skin = `${kind}:${place}`
@@ -460,7 +468,15 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
     model.userData.pool = key
     if (!model.parent) models.add(model)
     model.position.set(bend(item.s) + item.x, run.ground(item.s, item.x), -item.s)
-    model.rotation.y = obstacleYaw(item.s)
+    if (breakable(kind)) {
+      model.rotation.set(0, obstacleYaw(item.s), 0, 'YXZ')
+      if (run.smash) {
+        bank.setFromUnitVectors(up, groundNormal(run, item.s, item.x, item.vehicle ? 1.2 : .55))
+        model.quaternion.premultiply(bank)
+        model.position.y -= item.vehicle ? .055 : .025
+      }
+      model.userData.bank = model.rotation.z
+    } else model.rotation.y = obstacleYaw(item.s)
     if (item.kind === 'gate') model.scale.x = item.half / 2.87
     if (item.train || item.vehicle) {
       model.children[0].matrix.copy(skins.get(key)!.children[0].matrix)
@@ -488,6 +504,8 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
     crossing(run)
     sets(run, reduced ? 0 : t)
     valley(run, t, idle)
+    smash(run, t, idle, reduced)
+    footprints.count = 0
     ward.visible = false
     gold.emissiveIntensity = 0.93 + 0.49 * Math.max(0, Math.sin(t * 6)) ** 6
     for (const model of active.values()) model.visible = false
@@ -502,6 +520,15 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
       const model = active.get(item) ?? take(run, item, item.kind, placeAt(run))
       model.visible = true
       model.position.z = -item.s - (batch === run.next ? length : 0)
+      if (run.smash && breakable(item.kind) && distance < 38) {
+        pad.position.copy(model.position)
+        pad.position.y += item.vehicle ? .14 : .093
+        pad.rotation.set(model.rotation.x, obstacleYaw(item.s), model.userData.bank, 'YXZ')
+        pad.rotateX(-Math.PI / 2)
+        pad.scale.set(item.half * 1.83, item.vehicle ? 2.46 : 1.84, 1)
+        pad.updateMatrix()
+        footprints.setMatrixAt(footprints.count++, pad.matrix)
+      }
       if (!ward.visible && !idle && !item.used && distance > 0 && distance < 52 && run.offersGuard(item)) {
         ward.visible = true
         ward.position.copy(model.position)
@@ -509,10 +536,20 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
         ward.position.z += 1.48
         ward.rotation.y = obstacleYaw(item.s)
       }
-      if (item.sliding || item.train) {
+      if (item.vehicle) {
+        const aligned = Math.abs(item.x - run.x) <= item.half + .38 * run.size
+        const weight = run.smash && !reduced && aligned && distance > 0 && run.y < 1.4 ?
+          1 - T.MathUtils.smoothstep(distance, 2, 7) : 0
+        model.scale.y = 1 - weight * .22
+        model.scale.z = 1 + weight * .18
+        model.rotation.z = model.userData.bank + weight * .09 * Math.sin(t * 25)
+      } else if (item.sliding || item.train) {
         const x = obstacleX(item, distance)
         model.position.x = bend(item.s) + x
         model.position.y = run.ground(item.s, x)
+      } else if (item.kind === 'pots' || item.kind === 'jars' || item.kind === 'tower' || item.kind === 'cane') {
+        model.rotation.z = model.userData.bank + (run.smash && run.titan && !reduced ? .055 * Math.sin(t * 38 + item.s) *
+          (1 - T.MathUtils.smoothstep(distance, 2, 15)) : 0)
       } else if (item.kind === 'gate') {
         const line = Math.abs(run.x - item.x)
         const buckle = run.apex ? (1 - T.MathUtils.smoothstep(distance, 4, 16)) *
@@ -569,6 +606,8 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
         model.scale.setScalar(scale * (0.9 - 0.63 * pull) * T.MathUtils.smoothstep(distance, -2.4, 0.4))
       }
     }
+    footprints.visible = footprints.count > 0
+    if (footprints.visible) footprints.instanceMatrix.needsUpdate = true
     for (const [item, model] of active) if (!model.visible) {
       pools.get(model.userData.pool)!.push(model)
       active.delete(item)

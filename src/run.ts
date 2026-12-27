@@ -1,6 +1,7 @@
 import { firstGate, Kuan, milestoneBell, raastaEnd, recurringWell, wagon, type Invite, type Move, type Raasta } from './kuan.ts'
 import { chapterAt, profileFor, timeGate } from './safar.ts'
 import { finishDistance, lapsPerLevel, levelLength, levels, levelsPerChapter, segmentAt } from './levels.ts'
+import { SmashLane, type Piece } from './smash.ts'
 
 export const step = 1 / 60
 export const length = 360
@@ -152,7 +153,7 @@ export type Power = keyof typeof powers
 export type Secret = 'moon' | 'crown'
 type Prop = 'pots' | 'cane' | 'cart' | 'stall' | 'tower' | 'wagon' | 'stack' | 'jars' | 'barrow'
 type Kind = 'fork' | 'gap' | 'collapse' | Prop | 'gate' | 'rock' | 'low' | 'arch' | 'brush' | 'mango' | 'guava' | 'grape' | 'blessing' | 'tape' | Secret
-function breakable(kind: Kind): kind is Prop {
+export function breakable(kind: Kind): kind is Prop {
   return kind === 'pots' || kind === 'cane' || kind === 'cart' || kind === 'stall' ||
     kind === 'tower' || kind === 'wagon' || kind === 'stack' || kind === 'jars' || kind === 'barrow'
 }
@@ -174,9 +175,9 @@ export type Cue = 'bite' | 'smash' | 'jump' | 'duck' | 'land' | 'grow' | 'crash'
   | 'roar' | 'chime' | 'surge' | 'splinters' | 'shortcut' | 'rumble' | 'warning'
   | 'shield' | 'bound' | 'splash' | 'timber' | 'tumble' | 'shatter'
   | 'span' | 'pass' | 'graze' | 'milestone' | 'jugaad' | 'swing' | 'pail' | 'market'
-  | 'perfect' | 'power' | 'route' | 'chain'
+  | 'perfect' | 'power' | 'route' | 'chain' | 'burst'
   | 'sprint' | 'blessing' | 'blocked' | 'torch' | 'lantern' | 'finish' | 'minute' | 'wish' | 'miss' | 'chapter' | 'tape' | 'slip' | Secret
-export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; bell?: number }
+export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; bell?: number; piece?: Piece }
 
 // This is the only obstacle classification, shared by collision, signs and HUD.
 export function action(o: Thing) {
@@ -574,6 +575,7 @@ export class Run {
   private streakAt = -10
   private skillProgress = 0
   private reaction?: { front: number; end: number; hit?: boolean }
+  smash?: SmashLane
   raasta?: Raasta
   // How each well was passed, for the daily goals.
   readonly crossings = { steered: 0, jumped: 0, bridged: 0, right: 0 }
@@ -716,6 +718,7 @@ export class Run {
     if (this.safar) {
       const slot = this.segment!.well
       this.kuan = slot === null ? undefined : new Kuan(undefined, this.lap + 1, undefined, slot)
+      this.smash = new SmashLane(this.lap, this.segment!, things.find(o => o.kind === 'cane' && o.s === screens[1]))
     } else if (this.endless) this.kuan = new Kuan(undefined, this.profile, this.raasta)
     this.things = things
     this.fork = things.find(o => o.kind === 'fork')
@@ -1675,6 +1678,7 @@ export class Run {
         } else this.caughtTicks++
       }
     }
+    if (!this.hit) this.smash?.update(this, step)
     if (this.starter && this.endless && this.distance >= firstGate + 2) {
       this.starter = false
       this.ranks.guard = 1

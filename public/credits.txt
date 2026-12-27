@@ -33,6 +33,8 @@ https://www.tripo3d.ai/terms (sections 3.2 and 5.2.2)
 Carvings, plant studies, basalt, plank, silk, marigolds, roundel, shield face
 and feather: FLUX.2 Pro via Microsoft Foundry.
 Original Blender props, paint masks, material maps and game effects.
+kit-smash.webp: original surface patterns with grain, wear and flower
+detail adapted from the existing plank, basalt, street and marigold maps.
 Moon surface in valley-lights.webp: NASA's Scientific Visualization Studio,
 Ernie Wright, Moon Phase and Libration, 2024 (frame 0594, cropped and graded).
 https://svs.gsfc.nasa.gov/5187/
@@ -53,6 +55,19 @@ https://polyhaven.com/a/gravel_road
 https://polyhaven.com/a/old_sandstone_02
 https://polyhaven.com/a/rusty_metal_02
 https://polyhaven.com/a/sandstone_blocks_05
+
+SAFAR IMPACT SOUNDS
+smash.mp3: edited, filtered and layered excerpts from the USC Cinema /
+Sunset Editorial sound effects collection (CS_USC), CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+Pottery fall and breaks: https://archive.org/details/SSE_Library_CERAMICS
+Tree chopping and wooden barrel drops: https://archive.org/details/SSE_Library_WOOD
+Two cars crash, Foley: https://archive.org/details/SSE_Library_METAL
+Swimming and steam: https://archive.org/details/SSE_Library_WATER
+Cork pop: https://archive.org/details/SSE_Library_FOOD_DRINK
+Heavy stone falling: https://archive.org/details/SSE_Library_ROCKS
+Shovel in dirt: https://archive.org/details/SSE_Library_DIRT_SAND
+Wooden building collapse: https://archive.org/details/SSE_Library_DESTRUCTION
 
 Three.js: MIT (licenses/three.txt).
 Barlow and Barlow Condensed: SIL OFL 1.1

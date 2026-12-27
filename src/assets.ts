@@ -13,8 +13,9 @@ const files = {
   stoneNormal: 'basalt-n', grain: 'plank-n', dhalNormal: 'dhal-n',
   roughness: 'rex-rough', freckles: 'freckles', rosette: 'rosette', petals: 'petals',
   vermilion: 'vermilion', arrows: 'arrows', goldleaf: 'goldleaf', markings: 'rex-markings', powder: 'gulal', past: 'past',
+  smash: 'kit-smash',
 }
-const full = new Set(['roughness', 'freckles', 'rosette', 'petals', 'vermilion', 'arrows', 'goldleaf', 'markings', 'powder', 'past'])
+const full = new Set(['roughness', 'freckles', 'rosette', 'petals', 'vermilion', 'arrows', 'goldleaf', 'markings', 'powder', 'past', 'smash'])
 
 function url(file: string) {
   return new URL(file, document.baseURI).href

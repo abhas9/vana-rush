@@ -64,6 +64,15 @@ export function poolHeight(run: Run) {
   return run.ground(pool, 0) + .085 + run.tide * .54
 }
 
+// Sample along world Z (not the bending lane) so a prop's base sits on
+// the actual bank beneath it, independent of the direction it faces.
+export function groundNormal(run: Run, s: number, x: number, radius = .5) {
+  const worldX = bend(s) + x
+  const slope = run.ground(s + radius, worldX - bend(s + radius)) - run.ground(s - radius, worldX - bend(s - radius))
+  const across = run.ground(s, x + radius) - run.ground(s, x - radius)
+  return new T.Vector3(-across, 2 * radius, slope).normalize()
+}
+
 function terrain(start: number, dirt: T.MeshStandardMaterial) {
   const vertices = [], colors = [], tex = [], indices = [], offsets = [], widths = []
   const columns = [-64, -55, -47, -40, -34, -29, -25, -21, -17.5, -14.5, -12, -10, -8.6, -7.6, -6.9, -6.25, -5.8, -5.4, -5, -4.3, -3, -1.5, 0,
@@ -224,6 +233,14 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
   })
   pebbles.wrapS = pebbles.wrapT = T.RepeatWrapping
   const collapse = { value: -100 }
+  const footprint = { value: new T.Vector4(0, 0, 0, 0) }
+  let planted = -1, force = 0
+  function press(run: Run, heavy: boolean) {
+    const side = Math.floor(run.stride * 2) % 2 ? -1 : 1
+    planted = run.time
+    force = heavy ? 2.35 : .38 * run.size
+    footprint.value.set(run.x + (heavy ? 0 : side * .29 * run.size), run.at + (heavy ? 0 : .62 * run.size), force, 0)
+  }
   const crossing = { value: new T.Vector3() }
   const stream = { value: -1 }
   const tide = { value: 0 }
@@ -262,6 +279,7 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
         #include <opaque_fragment>`)
   }
   groundMat.onBeforeCompile = shader => {
+    shader.uniforms.footprint = footprint
     shader.uniforms.riverBed = { value: pebbles }
     shader.uniforms.canopy = { value: sal }
     shader.uniforms.collapse = collapse
@@ -271,7 +289,7 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
     shader.uniforms.kuan = kuan
     shader.uniforms.mouth = mouth
     Object.assign(shader.uniforms, { roadA, marking, field, tide })
-    shader.vertexShader = 'varying vec3 track;\nvarying float margin;\nvarying vec2 slope;\nattribute float trailOffset, shelf;\nuniform float collapse;\nuniform vec3 mouth, crossing;\n' + shader.vertexShader.replace(
+    shader.vertexShader = 'uniform vec4 footprint;\nvarying vec3 track;\nvarying float margin;\nvarying vec2 slope;\nattribute float trailOffset, shelf;\nuniform float collapse;\nuniform vec3 mouth, crossing;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', `#include <begin_vertex>
       track = position;
       float s = -position.z;
@@ -296,9 +314,15 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
       float edge = max(crumble,cliff)*(1.-smoothstep(5.35,6.25,abs(trailOffset)));
       float drop = max(edge,chasm);
       transformed.y -= max(edge*12.,chasm*crossing.z);
+      if (footprint.z > 0. && width < 6. && abs(s-footprint.y)<5.) {
+        vec2 delta = vec2(trailOffset,s)-footprint.xy;
+        float d = dot(delta,delta);
+        transformed.y -= footprint.z * (.18*exp(-d*.86) - .038*exp(-abs(d-4.)*.7)) * (1.-drop);
+      }
       track.y = drop;
       slope = vec2(1.-normal.y,position.y);`)
-    shader.fragmentShader = `varying vec3 track;
+    shader.fragmentShader = `uniform vec4 footprint;
+      varying vec3 track;
       varying float margin;
       varying vec2 slope;
       float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -370,6 +394,14 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
         // Still water: dark underfoot, and a mirror for the sky further off.
         vec2 mirrored = vec2(.5+road.x*.02+.012*sin(road.y*.9+time*1.6),1.-.42*glint+.01*sin(road.x*3.+time*2.));
         float pool = hollow*paved;
+        if (footprint.z > 0. && abs(road.y-footprint.y) < 11.) {
+          float radius = distance(road.xy,footprint.xy);
+          float wave = radius-footprint.w;
+          float ripple = sin(wave*8.)*exp(-abs(wave)*1.7)*footprint.z;
+          mirrored.y += ripple*.045;
+          totalEmissiveRadiance += vec3(.35,.71,.8)*max(0.,ripple)*max(pool,weather.x*.63);
+          diffuseColor.rgb *= 1.-.26*footprint.z*(1.-smoothstep(.35,1.72,radius));
+        }
         diffuseColor.rgb *= 1.-.75*pool;
         vec3 above = panorama(mirrored);
         totalEmissiveRadiance += pool*mix(above,above*vec3(.62,.8,.95),.7)*(.06+.36*glint*glint);
@@ -565,6 +597,9 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
   }
   function move(run: Run, falling = false) {
     const at = run.at
+    const age = run.time - planted
+    footprint.value.z = run.smash && air.motion && age >= 0 ? force * Math.max(0, 1 - age * 3.8) : 0
+    footprint.value.w = age * 39
     roadA.value = textures[`road-${air.here}`] ?? textures['road-shivalik']
     marking.value = looks[air.here].paint
     field.value.set(...looks[air.here].field)
@@ -599,5 +634,5 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
       }
     })
   }
-  return { sections, move, rockMat, stone, fronds, fern, warnOnTrail }
+  return { sections, move, press, rockMat, stone, fronds, fern, warnOnTrail }
 }

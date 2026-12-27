@@ -37,6 +37,20 @@ export function prepareKit(root: T.Group, maps: Record<string, T.Texture>) {
 
 export type Kit = ReturnType<typeof prepareKit>
 
+// The six-pixel gutters in tools/art/smash.py keep adjacent finishes apart
+// when the whole row is visible and the renderer samples a smaller mip.
+const tiles = ['clay', 'melon', 'tank', 'wicker', 'bamboo', 'jute', 'brass', 'powder', 'plank', 'trim', 'metal', 'flower'] as const
+export type PropTile = typeof tiles[number]
+export function propTile(g: T.BufferGeometry, tile: PropTile) {
+  const index = tiles.indexOf(tile)
+  const u = index % 4, v = 2 - Math.floor(index / 4)
+  const uv = g.getAttribute('uv')
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, (u + (6 + uv.getX(i) * 244) / 256) / 4, (v + (6 + uv.getY(i) * 244) / 256) / 3)
+  }
+  return g
+}
+
 // Fade distant geometry into the exact same part of the panorama that it covers.
 export function horizon(scene: T.Scene, sky: T.ShaderMaterial, air: Atmosphere) {
   const seen = new Set<T.Material>()

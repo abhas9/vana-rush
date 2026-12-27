@@ -25,30 +25,32 @@ function road(name: string, feature: Feature, profile: number, well: number | nu
   return { name, feature, profile: Math.abs(profile), side: profile < 0 ? -1 : 1, well, ramp, beats }
 }
 
+// Leave the run-out clear for the breakables. The terraces and timber chutes
+// carry their chain down the descent itself, before the last obstacle.
 const ring = road('Ring Road', 'street', 0, null, false,
-  ['gate', 35], ['car', 83, -1], ['car', 107, 1], ['fruit', 151], ['jump', 206], ['pots', 246], ['gate', 297])
+  ['gate', 35], ['car', 83, -1], ['car', 107, 1], ['fruit', 151], ['jump', 206], ['pots', 246], ['gate', 264])
 const autos = road('Auto Stand', 'street', 1, 1, false,
-  ['car', 22, -2], ['car', 52, 2], ['gate', 85], ['car', 116], ['gate', 215], ['wall', 268, -2.5], ['car', 310, 2])
+  ['car', 22, -2], ['car', 52, 2], ['gate', 85], ['car', 116], ['gate', 215], ['car', 234, 2], ['wall', 264, -2.5])
 const metro = road('Metro Line', 'street', -1, 0, false,
-  ['duck', 94], ['car', 134, -3], ['gate', 181], ['duck', 224], ['wall', 273, 2], ['jump', 325])
+  ['duck', 94], ['car', 134, -3], ['jump', 157], ['gate', 181], ['duck', 224], ['wall', 264, 2])
 const up = road('Flyover', 'flyover', 1, null, true,
-  ['gate', 24], ['car', 43, -2], ['gate', 206], ['wall', 259, 2.2], ['car', 282, -2], ['jump', 322])
+  ['gate', 24], ['car', 43, -2], ['gate', 202], ['wall', 221, 2.2], ['car', 239, -2], ['jump', 258])
 const south = road('South Ramp', 'flyover', -1, 0, true,
-  ['gate', 17], ['duck', 211], ['car', 247, 2], ['wall', 285, -2.4], ['gate', 325])
+  ['gate', 17], ['duck', 211], ['car', 240, 2], ['wall', 262, -2.4], ['gate', 274])
 const roof = road('Rooftops', 'roof', 1, null, true,
-  ['jump', 35], ['jump', 211], ['gate', 249, -2], ['jump', 277], ['pots', 310, 2])
+  ['jump', 35], ['jump', 211], ['gate', 237, -2], ['jump', 258], ['pots', 274, 2])
 const high = road('Skyline', 'roof', -1, null, false,
-  ['wall', 50, -2.2], ['jump', 103], ['gate', 205], ['jump', 236], ['duck', 306])
+  ['wall', 50, -2.2], ['jump', 103], ['gate', 205], ['jump', 221], ['duck', 265])
 const ramp = road('Truck Ramp', 'truck', 1, null, true,
-  ['gate', 32], ['car', 206, -2], ['gate', 241, 1], ['jump', 274], ['car', 328, -2])
+  ['gate', 32], ['car', 206, -2], ['gate', 236, 1], ['jump', 257], ['car', 274, -2])
 const convoy = road('Convoy', 'truck', -1, 0, true,
-  ['car', 15, -1], ['wall', 221, -2], ['car', 248, 2.4], ['duck', 280], ['gate', 327, 2])
+  ['car', 15, -1], ['wall', 221, -2], ['car', 243, 2.4], ['duck', 264], ['gate', 275, 2])
 const cargo = road('Freight', 'truck', -1, null, false,
-  ['wall', 35, 2], ['car', 66, -2], ['wall', 98, -2], ['jump', 216], ['wall', 273, 2], ['car', 310, -2])
+  ['wall', 35, 2], ['car', 66, -2], ['wall', 98, -2], ['jump', 216], ['car', 239, -2], ['wall', 262, 2])
 const hills = road('Rolling Hills', 'slope', 1, null, true,
-  ['jump', 34], ['pots', 147, 2], ['gate', 176], ['jump', 209], ['fruit', 260], ['duck', 310])
+  ['jump', 34], ['pots', 147, 2], ['gate', 176], ['jump', 209], ['fruit', 247], ['duck', 268])
 const sprint = road('Fast Descent', 'slope', -1, 1, true,
-  ['gate', 19], ['gate', 227], ['gate', 252, 2], ['gate', 277, -2], ['jump', 322])
+  ['gate', 19], ['gate', 207], ['gate', 230, 2], ['gate', 250, -2], ['jump', 265])
 const timber = road('Timber Chute', 'slope', 3, 1, true,
   ['gate', 32], ['gate', 281], ['duck', 326])
 const logs = road('Log Run', 'slope', -3, 0, false,
@@ -62,15 +64,15 @@ const tide = road('High Water', 'water', -2, 1, true,
 const deep = road('Deep End', 'water', -2, null, false,
   ['wall', 37, 2.3], ['duck', 100], ['jump', 153], ['gate', 277], ['wall', 323, -2.3])
 const rail = road('Switch Track', 'rail', 1, null, true,
-  ['gate', 14], ['gate', 214], ['wall', 265, 2.25], ['jump', 319])
+  ['gate', 14], ['gate', 202], ['jump', 219], ['wall', 265, 2.25])
 const express = road('Express', 'rail', -1, 0, true,
-  ['gate', 17], ['jump', 211], ['wall', 265, -2.25], ['duck', 322])
+  ['gate', 17], ['duck', 201], ['jump', 228], ['wall', 265, -2.25])
 const yards = road('Sidings', 'rail', -1, null, false,
-  ['wall', 44, -2.2], ['duck', 96], ['gate', 212], ['wall', 265, 2.25], ['gate', 310, -2])
+  ['wall', 44, -2.2], ['duck', 96], ['gate', 212], ['wall', 265, 2.25], ['gate', 275, -2])
 const tunnel = road('Rail Tunnel', 'tunnel', 0, 0, false,
-  ['gate', 16], ['duck', 98], ['gate', 145], ['duck', 214], ['gate', 260], ['jump', 305])
+  ['gate', 16], ['duck', 98], ['gate', 145], ['duck', 214], ['gate', 236], ['jump', 259])
 const under = road('Underpass', 'tunnel', 1, 1, true,
-  ['jump', 39], ['duck', 214], ['wall', 264, -2], ['duck', 315])
+  ['jump', 39], ['duck', 202], ['wall', 237, -2], ['duck', 270])
 const bazaar = road('Night Market', 'market', 4, 2, true,
   ['gate', 22], ['stall', 139, -2], ['gate', 164], ['tower', 198, 2.5], ['gate', 228], ['gate', 328])
 const row = road('Shutter Row', 'market', -4, 0, false,
@@ -80,9 +82,9 @@ const pots = road('Pottery Lane', 'market', -4, 2, false,
 const crush = road('Demolition Row', 'market', 4, null, true,
   ['jump', 34], ['gate', 157], ['gate', 196, 2], ['gate', 226, -2], ['gate', 256, 2], ['gate', 286, -2], ['duck', 336])
 const gorge = road('Marble Gorge', 'canyon', -1, null, true,
-  ['wall', 38, -2.4], ['jump', 211], ['wall', 274, 2.3], ['duck', 327])
+  ['wall', 38, -2.4], ['jump', 206], ['wall', 245, 2.3], ['duck', 272])
 const ridge = road('Canyon Rim', 'canyon', 1, 0, false,
-  ['gate', 19], ['jump', 99], ['duck', 225], ['jump', 274], ['duck', 322])
+  ['gate', 19], ['jump', 99], ['duck', 201], ['jump', 235], ['duck', 271])
 const rapids = road('River Leap', 'river', -2, null, true,
   ['jump', 34], ['gate', 277], ['jump', 329])
 const climb = road('Far Bank', 'river', 2, 0, true,

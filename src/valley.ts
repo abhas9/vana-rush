@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import type { Kit } from './materials'
+import { propTile, type Kit } from './materials'
 import { poolHeight } from './ground'
 import { axle, bend, bridge, chute, ford, ground, heading, length, lip, pool, rampWidth, screens, surface, terraces, type Run } from './run'
 
@@ -40,27 +40,37 @@ function timber(kit: Kit, bark: T.Material, radius: number, span: number) {
   return log
 }
 
+// Map by physical height so a painted stripe stays level across a rolled rim.
+export function turned(points: number[][], sides = 16) {
+  const g = new T.LatheGeometry(points.map(([r, y]) => new T.Vector2(r, y)), sides)
+  const height = Math.max(...points.map(p => p[1]))
+  const uv = g.getAttribute('uv')
+  for (let i = 0; i < uv.count; i++) uv.setY(i, g.attributes.position.getY(i) / height)
+  return g
+}
+
+export function matka() {
+  return propTile(turned([[.24, 0], [.32, .065], [.45, .29], [.47, .42], [.43, .56],
+    [.27, .71], [.23, .78], [.29, .82], [.28, .88], [.22, .88], [.19, .78], [0, .67]]), 'clay')
+}
+
 export function valleyProps(kit: Kit, maps: Record<string, T.Texture>, gold: T.Material) {
   const pots = new T.Group()
   const clay = new T.MeshStandardMaterial({
-    color: 0xe57135, bumpMap: maps.basalt, bumpScale: 0.06, roughness: 0.79, side: T.DoubleSide,
+    map: maps.smash, bumpMap: maps.smash, bumpScale: .025, roughness: .84,
   })
-  const belly = new T.LatheGeometry([[0.21, 0], [0.33, 0.09], [0.46, 0.33], [0.45, 0.52],
-    [0.25, 0.72], [0.23, 0.79], [0.29, 0.82], [0.28, 0.88], [0.22, 0.88], [0.19, 0.78]]
-    .map(([r, y]) => new T.Vector2(r, y)), 16)
-  const stripe = new T.TorusGeometry(0.458, 0.033, 5, 16).rotateX(Math.PI / 2)
+  const belly = matka()
+  const stripe = new T.TorusGeometry(.464, .014, 4, 16).rotateX(Math.PI / 2)
   const vessels = [], bands = []
   for (const [x, y, scale] of [[-0.5, 0, 1], [0.46, 0, 1], [0, 0.79, 0.72]]) {
-    vessels.push(belly.clone().scale(scale, scale, scale).translate(x, y, 0))
-    for (const h of [0.36, 0.49]) bands.push(stripe.clone().scale(scale, scale, scale).translate(x, y + h * scale, 0))
+    vessels.push(belly.clone().rotateY(x * 3.27).scale(scale, scale, scale).translate(x, y, 0))
+    for (const h of [.33, .49]) bands.push(stripe.clone().scale(scale, scale, scale).translate(x, y + h * scale, 0))
   }
   batch(pots, clay, vessels)
   batch(pots, kit.Brass, bands)
 
   const cane = new T.Group()
-  const bamboo = new T.MeshStandardMaterial({
-    color: 0xf3bf58, map: maps.freckles, normalMap: maps.grain, roughness: 0.59,
-  })
+  const bamboo = new T.MeshStandardMaterial({ map: maps.smash, roughness: .75 })
   const stalks = [], ties = []
   for (let i = -7; i <= 7; i++) {
     const h = 1.41 + Math.sin(i * 6.8) * 0.18 + 0.23 * Math.cos(i * 2.17)
@@ -70,8 +80,7 @@ export function valleyProps(kit: Kit, maps: Record<string, T.Texture>, gold: T.M
     }
   }
   for (const y of [0.34, 1.05]) ties.push(new T.BoxGeometry(2.55, 0.095, 0.21).translate(0, y, 0))
-  batch(cane, bamboo, stalks)
-  batch(cane, kit.Rope, ties)
+  batch(cane, bamboo, [...stalks.map(g => propTile(g, 'bamboo')), ...ties.map(g => propTile(g, 'jute'))])
   cane.add(new T.Mesh(new T.PlaneGeometry(1.08, 0.75).translate(0, 0.7, 0.12), gold))
 
   const cart = new T.Group()
@@ -115,7 +124,7 @@ export function valleyProps(kit: Kit, maps: Record<string, T.Texture>, gold: T.M
     harvest.push(new T.SphereGeometry(0.22, 8, 6).scale(1, 1.24, 1).rotateZ(i * 2.7)
       .translate((i % 7 - 3) * 0.42, 1.53 + 0.13 * Math.sin(i * 12.78), Math.floor(i / 7) * 0.37 - 0.54))
   }
-  const mango = new T.MeshStandardMaterial({ color: 0xffb619, map: maps.freckles, emissive: 0xa23b00 })
+  const mango = new T.MeshStandardMaterial({ color: 0xf8a82c, map: maps.freckles, roughness: .52, emissive: 0x602304 })
   batch(cart, mango, harvest)
   const garland = new T.MeshBasicMaterial({ map: maps.marigold, alphaTest: 0.42 })
   cart.add(new T.Mesh(new T.PlaneGeometry(3.38, 0.37).translate(0, 1.42, 0.98), garland))
@@ -130,8 +139,8 @@ export function valleyProps(kit: Kit, maps: Record<string, T.Texture>, gold: T.M
   for (let i = 0; i < 3; i++) {
     for (let j = 0; j < 3 - i; j++) {
       const x = (j - 1 + i * 0.5) * 0.93
-      clayPile.push(belly.clone().translate(x, i * 0.82, 0))
-      rims.push(stripe.clone().translate(x, i * 0.82 + 0.33, 0))
+      clayPile.push(belly.clone().rotateY(j * 2.16 + i).translate(x, i * .79, 0))
+      rims.push(stripe.clone().translate(x, i * .79 + .33, 0))
     }
   }
   batch(jars, clay, clayPile)
@@ -156,7 +165,7 @@ export function valleyProps(kit: Kit, maps: Record<string, T.Texture>, gold: T.M
     const shelf = high ? 3.28 : 1
     frame.push(new T.BoxGeometry(3.3, .2, 1.85).translate(0, shelf, 0))
     frame.push(new T.BoxGeometry(3.48, .3, .16).translate(0, shelf + .13, .92))
-    batch(building, high ? bamboo : kit.Wood, frame)
+    batch(building, high ? bamboo : kit.Wood, high ? frame.map(g => propTile(g, 'bamboo')) : frame)
     batch(building, kit.Rope, lashings)
     const awning = new T.PlaneGeometry(3.96, 2.49, 16, 6)
     const p = awning.attributes.position
@@ -374,7 +383,7 @@ export function createValley(models: T.Group, kit: Kit, fruit: T.Group, maps: Re
     if (w) {
       const d = w.s - axle
       const hop = Math.abs(Math.sin(d * Math.PI / 15)) * (w.onLine ? 0.9 : 0.32)
-      wheel.position.set(bend(w.s) + w.x, ground(w.s, w.x) + 0.88 + hop, -w.s)
+      wheel.position.set(bend(w.s) + w.x, run.ground(w.s, w.x) + 0.88 + hop, -w.s)
       wheel.rotation.set(0, heading(w.s) - 0.91 - Math.atan(w.drift), -d / 0.84, 'YXZ')
       halo.visible = w.onLine
       wheel.scale.setScalar(T.MathUtils.smoothstep(8 - Math.abs(w.x), 0, 3))

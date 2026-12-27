@@ -17,5 +17,6 @@ Everything beside the road in Safar comes from one model file, `public/street.gl
 | `structures.py` | Builds flats, bazaar, station, stepwell, metro, signs and pylons from scratch |
 | `assemble.py` | Packs every piece into one file with shared materials |
 | `textures.py` | Packs the atlases, roads and skies, with a small first-load version of each |
+| `smash.py` | Rebuilds `kit-smash.webp` from the shipped surfaces and hand-drawn patterns. Run `python3 tools/art/smash.py public` with Pillow and NumPy. Tile order and padding match `propTile` in `src/materials.ts`. |
 
 House rules: no place of worship, deity, scripture, flag or state emblem is ever ruined, breakable, an obstacle or underfoot. No real brands.

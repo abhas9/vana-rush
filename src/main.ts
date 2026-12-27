@@ -49,6 +49,10 @@ const mobile = touch.matches ? new MobileControls() : undefined
 const lesson = el('lesson')
 let preparing = false
 let animation = 0
+let impactUntil = 0
+let vibrateAfter = 0
+let effectsOnly = false
+let vibration = true
 let firstRun = true
 let holdNoticeUntil = 0
 let ending = 0
@@ -67,6 +71,8 @@ let teachWell = true
 let record = false
 try {
   muted = localStorage.getItem('rush2.mute') === '1'
+  effectsOnly = localStorage.getItem('vana.effectsOnly') === '1'
+  vibration = localStorage.getItem('vana.vibration') !== '0'
   best = Number(localStorage.getItem('rush2.best')) || 0
   firstRun = !best && !localStorage.getItem('vana.started')
   if (localStorage.getItem('vana.moon')) secrets.add('moon')
@@ -111,6 +117,17 @@ function syncSensitivity() {
   }
 }
 el('phoneSettings').hidden = !mobile
+el('effectsOnly').onclick = () => {
+  effectsOnly = !effectsOnly
+  el('effectsOnly').setAttribute('aria-pressed', String(effectsOnly))
+  if (!muted) sound?.prepareSafar(!effectsOnly)
+  try { localStorage.setItem('vana.effectsOnly', effectsOnly ? '1' : '0') } catch { /* Session only. */ }
+}
+el('vibration').onclick = () => {
+  vibration = !vibration
+  el('vibration').setAttribute('aria-pressed', String(vibration))
+  try { localStorage.setItem('vana.vibration', vibration ? '1' : '0') } catch { /* Session only. */ }
+}
 el('resetHints').onclick = () => {
   mobile?.resetHints()
   teachWell = true
@@ -127,6 +144,10 @@ el('replay').onclick = () => {
 
 function showJournal(page = mode === 'pause' ? 'guide' : run.safar ? 'tapes' : 'trialsPage') {
   if (preparing) return
+  el('safarFeel').hidden = !run.safar
+  el('vibration').hidden = !mobile || !navigator.vibrate || reduced.matches
+  el('vibration').setAttribute('aria-pressed', String(vibration))
+  el('effectsOnly').setAttribute('aria-pressed', String(effectsOnly))
   const k = run.kuan
   const practise = mode === 'lost' && run.ranked && k?.fate && passport.canPractise(k.number)
   el('practice').hidden = !practise
@@ -623,6 +644,7 @@ function change(next: Mode, clear?: LevelClear) {
   resetControls()
   last = performance.now()
   accumulator = 0
+  impactUntil = vibrateAfter = 0
   text('best', `${best} M`)
   if (mode !== 'play') {
     mobile?.reset()
@@ -658,13 +680,15 @@ function prepareAudio() {
 
 function audio() {
   prepareAudio()
-  sound?.enable(!muted)
+  sound?.enable(!muted, run.safar)
+  if (run.safar && !muted) sound?.prepareSafar(!effectsOnly)
   el('mute').querySelector('use')!.setAttribute('href', muted ? '#quiet' : '#audio')
   el('mute').title = muted ? 'Enable sound (M)' : 'Mute (M)'
   el('mute').setAttribute('aria-label', el('mute').title)
 }
 
 function flash(message: string, milestone: boolean | 'titan' = false) {
+  if (!milestone && run.smash?.contains(run.at)) return
   if (run.safar && portraitTouch.matches && (!milestone || el('trialUpdate').getAnimations().length)) return
   if (!run.newYear && milestone !== 'titan' && run.titan && run.time < run.titanAt + 1.25) return
   if (!milestone && run.time < holdNoticeUntil) return
@@ -1186,7 +1210,7 @@ function hud() {
     }
     label = ''
   }
-  if (!next && !run.newYear && !run.raasta && !run.chasing && !run.y && !run.lantern && !run.sprinting &&
+  if (!next && !run.smash?.contains(run.at) && !run.newYear && !run.raasta && !run.chasing && !run.y && !run.lantern && !run.sprinting &&
     torches.some(s => s > run.at && s - run.at < run.speed * 1.28)) {
     label = touch.matches ? 'Hold Rush to light' : 'Hold Shift to light'
   }
@@ -1255,7 +1279,11 @@ function frame(now: number) {
     animation = requestAnimationFrame(frame)
     return
   }
-  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000))
+  if (now < impactUntil) {
+    animation = requestAnimationFrame(frame)
+    return
+  }
+  const dt = Math.max(0, Math.min(0.1, (now - Math.max(last, impactUntil)) / 1000))
   last = now
   if (mode === 'ready' && !preparing && !journal.open) {
     if (run.ranked && today !== indiaDay()) refreshDaily()
@@ -1311,6 +1339,15 @@ function frame(now: number) {
       for (const event of run.events) {
         scene.cue(run, event)
         sound?.cue(run, event)
+        if (run.smash && !reduced.matches) {
+          const slam = event.cue === 'stomp' || event.cue === 'shatter'
+          const impact = event.piece || event.cue === 'smash' || event.cue === 'cascade' || (event.item?.vehicle && event.cue === 'break')
+          if (slam && !run.inDanger) impactUntil = now + 50
+          if (mobile && vibration && (slam || (impact && now >= vibrateAfter))) {
+            navigator.vibrate?.(slam ? 22 : event.piece ? 6 : 12)
+            vibrateAfter = now + 180
+          }
+        }
         if (event.cue === 'span') flash('Timber bridge!', true)
         if (event.cue === 'pass' && run.kuan && run.endless && !run.goalMet) flash(run.safar || run.raasta ? 'Bach gaya!' : `Well ${run.kuan.number} clear!`)
         if (event.cue === 'perfect') flash('Perfect landing!', true)
@@ -1389,6 +1426,7 @@ function frame(now: number) {
         }
       }
       if (run.hit) { lose(); break }
+      if (impactUntil > now && !run.finished) break
       if (run.finished) {
         if (run.arrived) void finishLevel()
         else if (run.kuan) {

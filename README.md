@@ -33,6 +33,12 @@ The third level of each chapter hides a **radio tape**; read them under **Tapes 
 
 Safar uses the same controls and powers as Endless. It never touches your Endless records, checkpoints, Trials or stamps.
 
+### Smash stretches
+
+Each level has four stretches to line up a smash before the finale. Follow the curve through 50 filled **matkas** (clay pots), run between paired rows of melons, marigolds and water tanks, burst seven colours of gulal, tip a bamboo domino chain or punch through 20 progressively thicker barricades. On the stepwell drops and in the market, the rows burst along the shoulders to keep your landing in view. Stomp the cart axle on a ramp to send its wheel through both screens and into a pyramid of pots.
+
+These extra breakables are optional. They don't count towards stars, award protection or slow the collapsing trail. You can still fall or be caught. Open **Pause → Guide → Effects only** to turn off Safar's running music without losing impacts or warnings. Supported phones also have an **Impact vibration** switch. Reduced motion disables the impact freeze and vibration.
+
 ## Aage Kuan, Peeche Khai
 
 Choose **Endless**, or open `#kuan` or the old `#endless` link. Follow the mangoes or jump over the openings. Cracks are a warning; missing ground is a fall. The stone rim is safe. Hit the timber wagon before the third well squarely and steer back to the middle to cross on its logs.
@@ -185,7 +191,7 @@ Once Pages is enabled, the [workflow](.github/workflows/pages.yml) publishes onl
 
 The first chapter and every other mode are playable with the initial, lower-detail art. Each later chapter's sky and road load during the one before it. After startup, the game progressively upgrades textures and the Rex on capable devices, with a lighter water path for slower devices. It skips optional downloads on connections reporting data saver or 2G.
 
-The TypeScript simulation advances at 60 fixed steps per second. Three.js renders the skinned dinosaur, curved terrain, pickups and hazards. The legs use inverse kinematics to plant each foot as the ground moves. Web Audio synthesizes the percussion, footsteps, air and pickup notes locally.
+The TypeScript simulation advances at 60 fixed steps per second. Three.js renders the skinned dinosaur, curved terrain, pickups and hazards. The legs use inverse kinematics to plant each foot as the ground moves. Web Audio layers local, recorded Foley in Safar over synthesised percussion, footsteps, air and pickup notes.
 
 Desktop browsers add glow and light shafts over the finished frame. Phones and slower devices skip them. Phones also get fewer falling objects and a lighter version of the cracked sky. The reduced-motion preference turns off falling objects, time slips, colour waves and camera kicks. The two short story films load only when they are about to play. You can skip them, and data saver leaves them out.
 

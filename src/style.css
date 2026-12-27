@@ -583,12 +583,13 @@ body.reunited #shade {
 #trialTitle { font-size: clamp(25px,4vh,36px); }
 #closeJournal { flex-shrink: 0; height: 42px; width: 42px; }
 #journal :is(#pages,#sensitivity,#extras) { display: flex; gap: 4px; }
-#journal :is(#pages,#sensitivity,#extras) button, #replay, #resetHints {
+#journal :is(#pages,#sensitivity,#extras,#safarFeel) button, #replay, #resetHints {
   background: #08211ed9; color: #d1efe5; padding: 8px 5px; border-radius: 5px; flex: 1;
   font: 700 clamp(13px,3.6vw,16px) var(--face); text-transform: uppercase; min-height: 44px;
 }
 #journal #pages { border-bottom: 1px solid #fff3; padding-bottom: 10px; margin-bottom: 10px; }
-#journal :is(#pages,#sensitivity) button[aria-pressed=true], #journal #extras #practice { background: #8cf5c9; color: #08231c; }
+#journal :is(#pages,#sensitivity,#safarFeel) button[aria-pressed=true], #journal #extras #practice { background: #8cf5c9; color: #08231c; }
+#journal #safarFeel button { padding-inline: .8em; margin-bottom: 6px; border: 1px solid #90f5d670; }
 #journal #extras button { margin-bottom: 8px; }
 #journal #extras #saveCard { color: #ffda89; border: 1px solid #ffda896b; }
 #guide p, #passport p { font-size: 15px; line-height: 1.35; }

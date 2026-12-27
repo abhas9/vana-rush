@@ -211,7 +211,14 @@ function stream(detail: T.Texture, reflect: boolean, air: Atmosphere) {
   const rings: T.Vector4[] = mat.uniforms.rings.value
   let next = 0
   function splash(run: Run, land: boolean) {
-    if (wet(run.at) < 0.18) return
+    if (wet(run.at) < 0.18) {
+      const ahead = ford - run.at
+      if (run.smash && air.motion && ahead > 10 && ahead < 26) {
+        const s = ford - 7 + (ahead - 10) * .32
+        rings[next++ % rings.length].set(bend(s) + run.x * .61, -s, 0, .58 * run.size)
+      }
+      return
+    }
     const offset = land ? 0 : Math.floor(run.stride * 2) % 2 ? -0.34 : 0.34
     rings[next++ % rings.length].set(bend(run.at) + run.x + offset, -run.at, 0, land ? 2 : 1)
   }
@@ -221,7 +228,9 @@ function stream(detail: T.Texture, reflect: boolean, air: Atmosphere) {
     mat.uniforms.moon.value = moon
     mat.uniforms.runner.value.set(run.at, run.sprinting ? 1 : 0)
     const front = Math.max(run.at + 11, run.wheel?.onLine ? run.wheel.s + 5 : 0)
-    mat.uniforms.surge.value.set(front, run.x * 0.25, reduced ? 1.15 : run.reverseFalls ? 3.85 : 2.65)
+    // Keep the wheel and its far-bank target above the near wall of water.
+    const crest = run.smash && run.reverseFalls ? 1.35 : run.reverseFalls ? 3.85 : 2.65
+    mat.uniforms.surge.value.set(front, run.x * 0.25, reduced ? 1.15 : crest)
     for (const ring of rings) ring.z += dt
   }
   return { water, splash, update, reset() { for (const ring of rings) ring.z = 2 } }
@@ -380,12 +389,12 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   scene.add(street.group)
   await yieldFrame()
   const forest = createForest(scene, maps, kit, glow, air, street)
-  const props = createEncounters(trail, glow, kit, maps, street)
+  const props = createEncounters(trail, glow, kit, maps, street, low)
   const portal = createPortal(scene, glow, maps.past)
   const rifts = createRifts(scene, street, glow, air, low)
   const wells = createWells(scene, kit, maps, rex, hatchling)
   const landscape = scenery(scene, air, maps.powder, glow, maps.detail)
-  const effects = createEffects(scene, glow, kit.Wood, air, maps.powder)
+  const effects = createEffects(scene, glow, kit.Wood, air, maps)
   const shadow = new T.Mesh(new T.PlaneGeometry(2.6, 4.5), new T.MeshBasicMaterial({
     map: glow, color: 0x351501, depthWrite: false, transparent: true,
   }))
@@ -438,6 +447,10 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     replacement = undefined
   }
   function cue(run: Run, event: Event) {
+    if (event.piece) {
+      effects.emit(run, event)
+      return
+    }
     air.cue(run, event)
     rifts.cue(run, event)
     if (event.power) {
@@ -445,7 +458,10 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
       pulse = 1
     }
     effects.emit(run, event)
-    if (['step', 'land', 'stomp', 'glide'].includes(event.cue)) river.splash(run, event.cue !== 'step')
+    if (['step', 'land', 'stomp', 'glide', 'shatter'].includes(event.cue)) {
+      river.splash(run, event.cue !== 'step')
+      if (run.smash) trail.press(run, event.cue === 'stomp' || event.cue === 'shatter')
+    }
     switch (event.cue) {
       case 'wish':
         blessing.set(0xe092ff)
@@ -486,7 +502,9 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
       case 'break': tremor = Math.max(tremor, 0.066); break
       case 'crash': tremor = 0.22; break
       case 'smash': tremor = 0.18; break
-      case 'step': tremor = Math.max(tremor, 0.018 * run.size); break
+      case 'step':
+        if (!run.smash) tremor = Math.max(tremor, .018 * run.size)
+        break
     }
   }
   function reset(skipIntro: boolean, size = 1) {
@@ -557,12 +575,14 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     if (!idle) chase = run.vx || run.y || run.sprinting || run.crouch ? 1 : Math.min(1, chase + dt * 2.7)
     const mix = idle ? 0 : smoothstep(chase, 0, 1)
     const portrait = touch.matches ? mix * (1 - smoothstep(camera.aspect, 0.48, 1)) : 0
+    const strike = run.smash && run.reverseFalls && !reduced.matches ?
+      smoothstep(s, axle + 1, ford - 5) * (1 - smoothstep(s, ford + 6, ford + 24)) : 0
     follow = damp(follow, run.x, 8, sceneDt)
     framing = reduced.matches ? run.size : damp(framing, run.size, 4, sceneDt)
     // Let growth fill the frame. Gain more height than distance to keep the trail visible.
     const growth = framing - 1
     const distance = 6.99 + growth * 1.94 + narrow * 3.38 + valley * 1.85 + portrait * 0.8 + overlook * 1.45
-    const height = 3.15 + growth * 2.21 + narrow * 1.56 + valley * (3.15 + growth) + portrait * 1.8 + overlook * 3.35
+    const height = 3.15 + growth * 2.21 + narrow * 1.56 + valley * (3.15 + growth) + portrait * 1.8 + overlook * 3.35 + strike * 2
       + (run.kuan ? 2.05 * (1 - smoothstep(Math.abs(run.kuan.well.s - s), 24, 46)) : 0)
     const shoulder = centered ? 0 : 2.56 - narrow * 1.57 + growth * (1.1 - narrow * 0.61)
     const angle = lerp(1.29 - narrow * 0.79 + 0.034 * Math.sin(clock * 0.72), Math.atan2(shoulder, distance), mix)
