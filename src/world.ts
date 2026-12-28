@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { starter } from './assets'
+import { skyKey, starter } from './assets'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { createRex } from './rex'
@@ -17,7 +17,7 @@ import { createPortal } from './portal'
 import { createBloom } from './bloom'
 import { createRifts } from './rift'
 import { looks } from './biome'
-import { chapters } from './safar'
+import { chapters, levelsPerChapter } from './safar'
 
 const { lerp, damp, smoothstep, clamp } = T.MathUtils
 
@@ -223,7 +223,7 @@ function stream(detail: T.Texture, reflect: boolean, air: Atmosphere) {
     rings[next++ % rings.length].set(bend(run.at) + run.x + offset, -run.at, 0, land ? 2 : 1)
   }
   function update(run: Run, clock: number, dt: number, moon: number, reduced: boolean) {
-    water.visible = run.at > ford - 63 && run.at < ford + 22
+    water.visible = run.flooded && run.at > ford - 63 && run.at < ford + 22
     mat.uniforms.clock.value = clock
     mat.uniforms.moon.value = moon
     mat.uniforms.runner.value.set(run.at, run.sprinting ? 1 : 0)
@@ -352,7 +352,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   const buildStart = performance.now()
   const air = new Atmosphere()
   air.uniforms.bygone.value = maps.past
-  air.sky = place => maps[`sky-${place}`] ?? maps['sky-shivalik']
+  air.sky = (place, level) => maps[skyKey(place, level)] ?? maps['sky-shivalik']
   const sky = mountain(air, low)
   const glow = halo()
   const ambient = new T.HemisphereLight(0xe6f7ff, 0xffd19a, 1.53)
@@ -385,7 +385,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   const falls = waterfall(trail.stone, trail.rockMat, glow, maps.creeper, air)
   const kit = prepareKit(carvings, maps)
   await yieldFrame()
-  const street = createStreet(streetModels, maps, low)
+  const street = createStreet(streetModels, maps, low, trail.stone, glow, air)
   scene.add(street.group)
   await yieldFrame()
   const forest = createForest(scene, maps, kit, glow, air, street)
@@ -622,7 +622,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     pulse = Math.max(0, pulse - dt * 0.64)
     river.update(run, clock, sceneDt, moon, reduced.matches)
     falls.update(clock, run, sceneDt, reduced.matches)
-    if (run.safar && air.here !== 'baoli' && air.here !== 'narmada') falls.group.visible = false
+    if (run.safar && (!run.flooded || (air.here !== 'baoli' && air.here !== 'narmada'))) falls.group.visible = false
     street.update(run, reduced.matches)
     const tear = Math.max(portal.update(run, clock, reduced.matches, idle), warp * .8, rifts.flash * .5)
     rifts.update(run, camera, clock, sceneDt, idle)
@@ -696,11 +696,11 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
       const glare = run.safar ? looks[air.here].glare : undefined
       if (glare) {
         const view = sky.material.uniforms.view.value
-        light.set((glare[0] - .5 - view.x) / view.z + .5, (glare[1] - .53 - view.y) / .91 + .5,
-          glare[2] * (1 - .6 * air.focus))
+        light.set((glare[0] - air.uniforms.skyline.value - .5 - view.x) / view.z + .5,
+          (glare[1] - .53 - view.y) / .91 + .5, glare[2] * (1 - .6 * air.focus) * (1 - .75 * air.rain))
         if (Math.abs(light.x - .5) > 1.1 || Math.abs(light.y - .5) > 1.1) light.z = 0
       } else light.z = 0
-      bloom(light, run.safar ? .8 : .5)
+      bloom(light, run.safar ? .61 + .09 * air.night : .5)
     }
   }
   // Frame the real mesh against the current forest without creating a second WebGL context.
@@ -746,7 +746,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   return {
     draw, reset, cue, equip: rex.equip, portrait,
     onSound: rifts.onSound,
-    prepare(chapter: number) { return want(chapters[chapter].id) },
+    prepare(level: number) { return want(chapters[Math.floor(level / levelsPerChapter)].id, level) },
     changeCamera() { centered = !centered; return centered },
   }
 }

@@ -14,8 +14,14 @@ const files = {
   roughness: 'rex-rough', freckles: 'freckles', rosette: 'rosette', petals: 'petals',
   vermilion: 'vermilion', arrows: 'arrows', goldleaf: 'goldleaf', markings: 'rex-markings', powder: 'gulal', past: 'past',
   smash: 'kit-smash',
+  slab: 'kit-slab', alloy: 'kit-alloy', canvas: 'kit-canvas', marble: 'kit-marble',
 }
-const full = new Set(['roughness', 'freckles', 'rosette', 'petals', 'vermilion', 'arrows', 'goldleaf', 'markings', 'powder', 'past', 'smash'])
+const full = new Set(['roughness', 'freckles', 'rosette', 'petals', 'vermilion', 'arrows', 'goldleaf', 'markings', 'powder', 'past',
+  'smash', 'slab', 'alloy', 'canvas', 'marble'])
+
+export function skyKey(place: Biome, level: number) {
+  return place === 'narmada' && level < 29 ? 'sky-valley' : `sky-${place}`
+}
 
 function url(file: string) {
   return new URL(file, document.baseURI).href
@@ -126,16 +132,26 @@ export async function starter(low: boolean, progress: (ratio: number) => void) {
     }
   }
   const requests = new Map<string, Promise<void>>()
+  // The pooled panels keep this texture reference across level changes.
+  maps.prints = maps['kit-plaster'].clone()
   // A chapter's sky and road. The small version arrives first; the sharp one joins the upgrade queue.
-  function want(place: Biome) {
-    return Promise.all(['sky', 'road'].map(kind => {
-      const key = `${kind}-${place}`
+  function want(place: Biome, level: number) {
+    const keys = [skyKey(place, level), `road-${place}`]
+    if (place === 'highway' || place === 'indore' || level === 17) keys.push('kit-prints')
+    return Promise.all(keys.map(key => {
       if (maps[key]) return
       let request = requests.get(key)
       if (!request) {
-        request = persist(() => loader.loadAsync(url(`start/${key}.webp`))).then(tex => {
-          maps[key] = prepare(key, tex, low)
-          if (!economy) pending.unshift([key, key])
+        const prints = key === 'kit-prints'
+        request = persist(() => loader.loadAsync(url(`${prints ? '' : 'start/'}${key}.webp`))).then(tex => {
+          if (prints) {
+            // The picker may already have drawn the smaller fallback.
+            maps.prints.dispose()
+            maps.prints.copy(prepare(key, tex, low))
+          } else {
+            maps[key] = prepare(key, tex, low)
+            if (!economy) pending.unshift([key, key])
+          }
         }).catch(() => { requests.delete(key) /* Neighbouring art stays up; the next request retries. */ })
         requests.set(key, request)
       }

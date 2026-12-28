@@ -102,6 +102,7 @@ export function valleyProps(kit: Kit, maps: Record<string, T.Texture>, gold: T.M
   const wagon = cart.clone()
   batch(wagon, kit.Wood, wood)
   batch(wagon, kit.Brass, trim)
+  const fanCart = wagon.clone()
   const bark = new T.MeshStandardMaterial({ map: maps.bark, roughness: .87 })
   const payload = timber(kit, bark, 0.72, 4.8)
   payload.position.y = 1.94
@@ -134,6 +135,16 @@ export function valleyProps(kit: Kit, maps: Record<string, T.Texture>, gold: T.M
   batch(barrow, kit.Wood, [-1, 1].map(i => new T.CylinderGeometry(.075, .11, 3.1, 7)
     .rotateX(Math.PI / 2).translate(i * .64, .68, -2.05)))
   barrow.add(new T.Mesh(new T.PlaneGeometry(1.1, .74).translate(0, 1.35, 1.26), gold))
+  const painted = clay.clone()
+  painted.color.setRGB(1.24, 1.55, 1.63)
+  batch(fanCart, painted, [-1, 0, 1].map(x => belly.clone().rotateY(x * 2)
+    .translate(x * .97, 1.43, 0)))
+  batch(fanCart, kit.Rope, [-1, 1].map(i => new T.BoxGeometry(.092, .94, 1.8).translate(i * .5, 1.56, 0)))
+  batch(fanCart, kit.Wood, [new T.BoxGeometry(2.5, .84, .11).translate(0, 1.32, 1.07)])
+  fanCart.add(new T.Mesh(new T.PlaneGeometry(2.2, .92).translate(0, 1.34, 1.14), gold))
+  const single = new T.Group()
+  batch(single, painted, [belly.clone().scale(1.42, 1.42, 1.42)])
+  batch(single, kit.Brass, [stripe.clone().scale(1.42, 1.42, 1.42).translate(0, .47, 0)])
   const jars = new T.Group()
   const clayPile = [], rims = []
   for (let i = 0; i < 3; i++) {
@@ -182,7 +193,7 @@ export function valleyProps(kit: Kit, maps: Record<string, T.Texture>, gold: T.M
     [stack, 1, 1.26], [wagon, 1.24, 1.1]] as const) {
     model.add(new T.Mesh(new T.PlaneGeometry(1.39, .97).translate(0, y, z), gold))
   }
-  return { cart, pots, cane, jars, stall, tower, stack, wagon, barrow }
+  return { cart, pots, cane, jars, stall, tower, stack, wagon, barrow, fanCart, single }
 }
 
 // Project each vertex down onto the trail so paint stays flush on the bank and ramp.
@@ -266,7 +277,7 @@ function mahseer(scales: T.Texture) {
   fish.visible = false
   return { fish, swim(run: Run, t: number) {
     const phase = (run.at - ford + 15) / 28
-    const visible = phase > 0 && phase < 1
+    const visible = run.flooded && phase > 0 && phase < 1
     if (visible && !fish.visible) side = run.x > 0 ? -1 : 1
     fish.visible = visible
     if (!visible) return
@@ -321,7 +332,40 @@ export function createValley(models: T.Group, kit: Kit, fruit: T.Group, maps: Re
     prints.setMatrixAt(i, print.matrix)
   }
   const { fish, swim } = mahseer(maps.freckles)
-  models.add(ramp, ring, aim, stomp, wheel, log, prize, footprint, prints, fish)
+  const tracks = new T.InstancedMesh(mergeGeometries([
+    new T.CircleGeometry(1, 9).scale(.27, .24, 1).translate(0, -.11, 0),
+    ...[-1, 0, 1].map(i => new T.CircleGeometry(1, 9).scale(.14, i ? .34 : .43, 1)
+      .translate(0, .49, 0).rotateZ(i * .74)),
+  ]), new T.MeshBasicMaterial({
+    transparent: true, color: 0xffdf9a, opacity: .73, depthWrite: false, side: T.DoubleSide,
+  }), 50)
+  tracks.frustumCulled = false
+  tracks.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  models.add(ramp, ring, aim, stomp, wheel, log, prize, footprint, prints, fish, tracks)
+  function followTracks(run: Run) {
+    const start = run.level === 28 ? 5 : run.level === 29 ? 1725 : run.level === 27 ? 1698 :
+      run.level === 21 ? 1741 : Infinity
+    tracks.count = 0
+    const from = Math.max(start, run.levelDistance - 6), end = Math.min(1777, run.levelDistance + 58)
+    for (let d = Math.ceil(from / 3) * 3; d < end; d += 3) {
+      const s = d % length
+      if (run.kuan && Math.abs(run.kuan.well.s - s) < 16) continue
+      const step = Math.sin(d / 17) * 1.18
+      for (const small of [true, false]) {
+        if (!small && run.level !== 28) continue
+        const x = (small ? 1.42 + step : -1.75 - .53 * step) + (d % 2 ? .21 : -.21)
+        const grade = Math.atan(run.ground(s + .5, x) - run.ground(s - .5, x))
+        print.position.set(bend(s) + x, run.ground(s, x) + .095, run.levelDistance - run.at - d)
+        print.rotation.set(-Math.PI / 2 + grade, heading(s) - Math.atan(Math.cos(d / 17) * .08), 0, 'YXZ')
+        const scale = (small ? .61 : 1.07) * T.MathUtils.smoothstep(end - d, 0, 10)
+        print.scale.setScalar(scale)
+        print.updateMatrix()
+        tracks.setMatrixAt(tracks.count++, print.matrix)
+      }
+    }
+    tracks.visible = tracks.count > 0
+    if (tracks.visible) tracks.instanceMatrix.needsUpdate = true
+  }
   function at(mesh: T.Object3D, s: number, x: number) {
     mesh.position.set(bend(s) + x, ground(s, x) + 0.12, -s)
     const tilt = Math.atan(ground(s + 0.5, x) - ground(s - 0.5, x))
@@ -331,6 +375,7 @@ export function createValley(models: T.Group, kit: Kit, fruit: T.Group, maps: Re
     const s = run.at
     downhill(run, idle)
     prints.visible = run.newYear && s > 225
+    followTracks(run)
     swim(run, t)
     log.visible = !!run.log
     if (run.log) {

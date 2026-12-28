@@ -9,7 +9,7 @@ import { Run, action, apex, apexSize, approachLead, axle, bridge, grapes, length
 import { createWorld } from './world'
 import { celestial, hides, Trials } from './trials'
 import { fortune, shareWish } from './wish'
-import { indiaDay, parseInvite, parseRaasta, question, raasta, raastaEnd, safeWidth, wellAt, type Invite, type Raasta } from './kuan'
+import { indiaDay, parseInvite, parseRaasta, question, raasta, raastaEnd, safeWidth, wagon, wellAt, type Invite, type Raasta } from './kuan'
 import { saveWellCard, shareMove, shareWell } from './invite'
 import { collections, Passport } from './passport'
 import { chapterAt, chapters, completeLevel, finishDistance, levels, levelsPerChapter, loadJourney, storeJourney, totalStars } from './safar'
@@ -519,7 +519,7 @@ function choosePath(path: Path, invite?: Invite, route?: Raasta) {
     text('result', journey.home ? 'Safar complete. Any level, any time.'
       : pick ? levels[pick].tip : 'Delhi is empty. A radio is still playing. Follow it.')
     const current = run
-    scene.prepare(chapter).then(() => { if (run === current && mode === 'ready') paint() })
+    scene.prepare(pick).then(() => { if (run === current && mode === 'ready') paint() })
   } else {
     text('eyebrow', 'Vana Rush  /  New Year 2027')
     text('topLine', 'One more')
@@ -732,7 +732,7 @@ async function play(resumeCheckpoint = false, safarLevel = nextLevel() ? run.lev
         audio()
         await playFilm('start', muted)
       }
-      await scene.prepare(Math.floor(safarLevel / levelsPerChapter))
+      await scene.prepare(safarLevel)
       preparing = false
       if (run !== before || document.hidden) return
       pick = safarLevel
@@ -941,6 +941,9 @@ function wellHud() {
     if (k.goal === 'jump') {
       label = gap < run.speed * .72 ? `${jump} now!` : 'Jump over the well'
       move = 'jump'
+    } else if (run.safar && k.index === 2 && !k.built && run.at < wagon.s - 1) {
+      label = 'Smash the wagon'
+      move = run.x > wagon.x + 1 ? 'left' : run.x < wagon.x - 1 ? 'right' : ''
     } else if (k.goal === 'bridge' && k.index === 2 && !k.built) {
       label = gap > 27 ? 'Smash the wagon' : 'Missed the wagon'
       if (gap > 27 && run.x > -1.5) move = 'left'

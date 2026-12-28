@@ -4,6 +4,34 @@ import { Run, action, length, bridge } from '../src/run.ts'
 import { levels, levelsPerChapter } from '../src/levels.ts'
 import { Tutorial } from '../src/tutorial.ts'
 
+test('hitting a loaded stand lights the way ahead; the bypass stays dark', () => {
+  for (const hit of [false, true]) {
+    const run = Run.journey(4, 0)
+    run.x = hit ? 0 : 4.8
+    while (run.at < 48 && !run.hit && !run.finished) run.step(0, false)
+    assert.equal(run.litTo > run.levelDistance, hit)
+    assert.equal(run.crushed, hit ? 5 : 0)
+  }
+})
+
+test('a clay fan awards one chain, and only sweeps pots from its own cart', () => {
+  for (const hit of [false, true]) {
+    const run = Run.journey(4, 2)
+    const head = run.things.find(o => o.fan && o.kind === 'barrow')!
+    const pots = run.things.filter(o => o.kind === 'pots' && o.rack === head.s)
+    const neighbour = { ...pots[0], x: -4.5, rack: head.s + 1 }
+    run.things.push(neighbour)
+    run.things.sort((a, b) => a.s - b.s)
+    run.x = hit ? head.x : pots.at(-1)!.x
+    while (run.at < head.s + 18 && !run.hit && !run.finished) run.step(0, false)
+    assert.equal(head.used, hit)
+    assert.ok(pots.at(-1)!.used)
+    assert.equal(pots.every(o => o.used), hit)
+    assert.equal(neighbour.used, false)
+    assert.equal(run.skillCount, Number(hit))
+  }
+})
+
 test('every Safar run-out leaves the next hazard visible, including across the seam', () => {
   for (const [i, level] of levels.entries()) {
     const run = Run.journey(Math.floor(i / levelsPerChapter), i % levelsPerChapter)

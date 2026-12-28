@@ -85,9 +85,9 @@ export function createCrossings(parent: T.Group, street: Street, trail: ReturnTy
       if (feature === 'canyon' || feature === 'river') {
         for (let j = 0; j < 19; j++) {
           const s = entry + 1 + j * 2.3
-          const h = 10 + 5 * Math.sin(j * 7.89 + side)
-          put(crags, s, side * (12 + Math.sin(j * 1.75)), run.ground(s, side * 5) - 11,
-            2.4, h, 2.1, side * .08)
+          const h = 3.9 + 1.7 * Math.sin(j * 7.89 + side)
+          put(crags, s, side * (12 + Math.sin(j * 1.75)), run.ground(gap, 0) - (feature === 'river' ? 8 : 15),
+            3.2, h, 2.7, side * .08)
         }
         continue
       }
@@ -155,7 +155,7 @@ export function createCrossings(parent: T.Group, street: Street, trail: ReturnTy
         vec2 q=p*vec2(.045,.1)+vec2(clock*.24,0.);
         float n=texture2D(noise,q).r+texture2D(noise,q*1.83+clock*.11).g;
         float froth=smoothstep(1.08,1.38,n);
-        gl_FragColor=vec4(mix(vec3(.002,.08,.11)+vec3(.0,.095,.09)*n,vec3(.44,.87,.83),froth),1.);
+        gl_FragColor=vec4(mix(vec3(.014,.046,.052)+vec3(.013,.055,.061)*n,vec3(.44,.72,.71),froth*.74),1.);
         #include <colorspace_fragment>
       }`,
   }))
@@ -178,7 +178,8 @@ export function createCrossings(parent: T.Group, street: Street, trail: ReturnTy
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
       }
     }
-    current.visible = bridgeVisible && (feature === 'canyon' || feature === 'river')
+    const riverBanks = run.level === 25 || run.level === 26 || run.level === 29
+    current.visible = bridgeVisible && !riverBanks && (feature === 'canyon' || feature === 'river')
     if (current.visible) {
       current.position.set(bend(gap), run.ground(gap, 0) - (feature === 'river' ? 7 : 14), -gap)
       current.material.uniforms.clock.value = clock

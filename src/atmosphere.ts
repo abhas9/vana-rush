@@ -7,6 +7,18 @@ import { chapters as journey, type Biome } from './safar'
 
 const { smoothstep, lerp } = T.MathUtils
 
+// One lighting pass for the skyline, its reflection and the horizon fade.
+// Light, fracture strength and the part of the painted skyline down the road.
+const routes = [
+  // Dilli: open, cool shade, ochre depot, height, last light.
+  [0xfff1dc, .24, 0], [0xb4cee2, .09, -.13], [0xffcd91, .14, .21], [0xffe6ee, .35, -.18], [0xffb380, .54, .08],
+  [0xffefb0, .21, .24], [0xffdaac, .14, -.08], [0xffbf84, .15, -.23], [0x9ba6bb, .34, -.27], [0x9dc0c1, .26, 0],
+  [0xeee8d9, .09, -.16], [0x88cdd0, .17, .22], [0xcab69f, .21, -.25], [0x8fcaff, .11, .04], [0x789bbd, .59, .14],
+  [0xffd5a0, .11, -.1], [0x736989, .03, .15], [0xffaf6a, .21, .24], [0xf0bba7, .25, -.17], [0xd58692, .53, 0],
+  [0xeca879, .02, -.09], [0x81d8fb, .08, .24], [0xf58c69, .06, -.25], [0xbb92ef, .16, .02], [0xfcc3a0, .19, -.18],
+  [0xe5edff, .17, -.2], [0xa2d8db, .13, .23], [0xffd1a3, .12, -.12], [0xead3aa, .05, .11], [0xfff5d7, .27, 0],
+] as const
+
 const chapters: Partial<Record<typeof layers[number], number>>[] = [
   { flowers: .82 },
   { flowers: 1, powder: 1 },
@@ -36,13 +48,13 @@ export class Atmosphere {
   readonly uniforms = {
     weather: { value: this.weather }, scenery: { value: this.scenery },
     lightsMap: { value: null as T.Texture | null }, aspect: { value: 1 }, ignition: { value: 1 },
-    skyA: { value: null as T.Texture | null }, painted: { value: 0 },
+    skyA: { value: null as T.Texture | null }, painted: { value: 0 }, skyline: { value: 0 },
     // Broken time: `slip` swaps the horizon for another age, `ripple` is a colour wave (front, strength, hue).
     bygone: { value: null as T.Texture | null }, slip: { value: 0 }, rift: { value: 0 }, time: { value: 0 },
-    ripple: { value: new T.Vector3() },
+    ripple: { value: new T.Vector3() }, localLight: { value: new T.Vector3(1, 1, 1) },
   }
   here: Biome = 'shivalik'
-  sky: (place: Biome) => T.Texture | null = () => null
+  sky: (place: Biome, level: number) => T.Texture | null = () => null
   private slipped = -10
   private rippled = -10
   private hue = 0
@@ -71,6 +83,7 @@ export class Atmosphere {
   splash = 0
   seed = 0
   private readonly tint = new T.Color()
+  private readonly local = new T.Color()
 
   reset() {
     this.titanStep = -1
@@ -117,8 +130,11 @@ export class Atmosphere {
     if (this.uniforms.painted.value) {
       const look = looks[this.here]
       fog.color.setHex(look.air)
-      fog.density *= look.haze
-      sun.intensity *= look.sun
+      fog.color.multiply(this.local).lerp(ambient.color, .075 + .16 * rain)
+      sun.color.multiply(this.local)
+      ambient.color.lerp(this.local, .11)
+      fog.density *= look.haze * (1.06 + .12 * rain)
+      sun.intensity *= look.sun * (1 - .17 * fire - .13 * dawn)
     }
     if (flowers) sun.color.lerp(tint.setHex(0xffdf98), .36 * flowers)
   }
@@ -140,15 +156,50 @@ export class Atmosphere {
     this.market = !this.quiet && run.terrain === 'market' && run.kuan?.passed === 'bridge'
       ? smoothstep(run.at, 298, 310) * (1 - smoothstep(run.at, 334, 349)) : 0
     this.uniforms.aspect.value = aspect
-    if (this.active && !warm && run.distance >= length && !this.uniforms.lightsMap.value) {
+    if (this.active && !run.safar && !warm && run.distance >= length && !this.uniforms.lightsMap.value) {
       // Not a dependency of the loader or any other game mode.
       this.uniforms.lightsMap.value = loadValleyLights()
     }
     const d = run.distance
+    this.local.setScalar(1)
+    this.uniforms.skyline.value = 0
+    let rift = 0, lamps = 0
     if (run.safar) {
       this.here = journey[run.chapter].id
       const weather = looks[this.here].layers
       for (const key of layers) this[key] = weather[key] ?? 0
+      rift = looks[this.here].rift
+      lamps = looks[this.here].lamps
+      if (run.smash) {
+        const [tone, fracture, offset] = routes[run.level]
+        this.uniforms.skyline.value = offset * (1 - .65 * smoothstep(aspect, .65, 1.95))
+        const travel = run.levelDistance
+        const exit = smoothstep(travel, 1480, 1750)
+        this.local.setHex(tone).lerp(this.tint.setHex(0xffffff), .62)
+        rift = fracture * smoothstep(travel, 45, 185)
+        this.powder = this.festival = this.fireflies = 0
+        if (run.chapter === 0) {
+          this.dawn = [.35, .04, .15, .72, .51][run.level]
+          this.flowers = run.level === 0 ? .24 : 0
+        } else if (run.chapter === 1) {
+          this.flowers = run.level === 5 ? 1 : .14
+          this.rain = run.level === 8 ? .57 * smoothstep(travel, 360, 1440) : run.level === 9 ? .82 * exit : 0
+        } else if (run.chapter === 2) {
+          this.rain = [.17 + .37 * exit, .43, .26, .25, .5 + .5 * smoothstep(travel, 90, 950) - .87 * exit][run.level - 10]
+        } else if (run.chapter === 3) {
+          this.fire = [.52, .16, .83, .71, 1][run.level - 15]
+          this.night = run.level === 16 ? .57 : run.level === 19 ? .46 * exit : 0
+        } else if (run.chapter === 4) {
+          this.fireflies = run.level === 21 ? .24 : 0
+          this.festival = run.level === 23 && run.powerTime ? 1 : run.level === 24 && travel < 1640 ? .48 : 0
+          lamps = [.24 + .86 * smoothstep(run.litTo - travel, -14, 56), .32, .61, run.powerTime ? 1.4 : .16, 1 - exit][run.level - 20]
+          if (run.level === 23 && run.powerTime) rift = .46
+        } else {
+          this.flowers = run.level === 28 ? .68 : .12
+          this.dawn = [.21, .35, .6, .41, .92][run.level - 25]
+          if (run.level === 29) rift *= 1 - exit
+        }
+      }
     } else {
       this.here = 'shivalik'
       const lap = Math.max(1, Math.floor((d + 36) / length))
@@ -159,11 +210,12 @@ export class Atmosphere {
     }
     this.uniforms.painted.value = run.safar ? 1 : 0
     const since = run.time - this.slipped, wave = run.time - this.rippled
-    this.uniforms.rift.value = looks[this.here].rift
+    this.uniforms.rift.value = rift
+    this.uniforms.localLight.value.set(this.local.r, this.local.g, this.local.b)
     this.uniforms.time.value = this.motion ? run.time : 0
     this.uniforms.slip.value = this.motion && since >= 0 && since < 1.9 ? smoothstep(since, 0, .1) * (1 - smoothstep(since, .75, 1.9)) : 0
     this.uniforms.ripple.value.set(wave * 62 - 3, this.motion && wave >= 0 && wave < 1.4 ? 1 - wave / 1.4 : 0, this.hue)
-    this.uniforms.skyA.value = this.sky(this.here)
+    this.uniforms.skyA.value = this.sky(this.here, run.level)
     this.weather.set(this.rain, this.fire, this.night, this.dawn)
     this.seed = ((run.routeSeed + Math.floor(d / (7 * length)) * 397) % 997) / 997
     this.gust = this.quiet || !this.gustLength ? 0 : Math.sin(Math.PI * smoothstep(d - this.gustStart, 0, this.gustLength))
@@ -175,8 +227,8 @@ export class Atmosphere {
     this.wave = !this.quiet && age >= 0 && age < 3 ? age / 3 : -1
     const lit = !run.safar && this.motion && d < length * 5 ? (run.time >= titanTime ? smoothstep(age, .05, 2.7) : 0) : 1
     this.uniforms.ignition.value = lit
-    const lamps = this.festival * smoothstep(lit, 0, .31) + this.moon * .7 + this.fireflies * .16
-    this.scenery.set(run.safar ? 0 : this.flowers, run.safar ? looks[this.here].lamps : lamps,
+    if (!run.safar) lamps = this.festival * smoothstep(lit, 0, .31) + this.moon * .7 + this.fireflies * .16
+    this.scenery.set(run.safar ? 0 : this.flowers, lamps,
       run.safar ? 0 : this.fireflies, this.moon)
   }
 }
@@ -187,15 +239,15 @@ export const valleyShader = `
   uniform float aspect, ignition;
   uniform sampler2D lightsMap, skyA;
   uniform sampler2D bygone;
-  uniform float painted, slip, rift, time;
-  uniform vec3 ripple;
+  uniform float painted, slip, rift, time, skyline;
+  uniform vec3 ripple, localLight;
   vec3 prism(float t) { return .5+.5*cos(6.2832*(t+vec3(0.,.33,.67))); }
   vec3 panorama(vec2 uv) {
     // Where the land falls away below the painting, let it carry on as its own reflection.
     uv.y = abs(uv.y);
-    vec3 c = texture2D(skyA,uv).rgb;
+    vec3 c = texture2D(skyA,uv + vec2(skyline,0.)).rgb;
     if (slip > 0.) c = mix(c,texture2D(bygone,vec2(uv.x*1.5-.25,uv.y)).rgb*1.15,slip);
-    return c;
+    return c * localLight;
   }
   vec3 paintValley(vec3 c, vec2 uv, vec2 screen) {
     // The journey's skies are painted at their own hour. Only Endless relights its horizon.

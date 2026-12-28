@@ -16,18 +16,20 @@ The cities had drunk the ground dry. Then three years of rain hollowed it out, a
 
 Follow the signal south through six chapters:
 
-1. **Dilli:** flooded roads, a broken metro line, flats wrapped in peepal
-2. **Purani Highway:** painted trucks and mustard gone wild on the Agra road
-3. **Baoli:** a stepwell in the monsoon
-4. **Aakhri Train:** a rail yard at sunset in the Chambal ravines
-5. **Raat ka Bazaar:** Indore's night food market, still lit by solar bulbs
-6. **Narmada:** Bagh in Madhya Pradesh, where a [real dinosaur nursery](https://pmc.ncbi.nlm.nih.gov/articles/PMC9848018/) of 92 nests was found
+1. **Dilli:** follow the fruit on Ring Road, duck under the Metro, clear the auto depot and take the rooftops to an unfinished flyover.
+2. **Purani Highway:** glide over mustard fields, weave through painted trucks, send a wheel through a roadside dhaba, then race the storm to the toll plaza.
+3. **Baoli:** skirt the wells at the rim, drop through three pools, smash the spillway gates and keep a combo alive as the stepwell floods.
+4. **Aakhri Train:** leave the station clock behind. Duck through a brick tunnel, clear a log jam in the goods yard and switch tracks above the Chambal ravines.
+5. **Raat ka Bazaar:** wake the shuttered shops in Indore, build log bridges over a canal and topple fans of pottery. Power up the square before the last lights go out.
+6. **Narmada:** run between marble cliffs, through whitewater and past a fossil dig. Two sets of prints lead toward the signal. Bagh in Madhya Pradesh is home to a [real titanosaur nursery](https://pmc.ncbi.nlm.nih.gov/articles/PMC9848018/) of 92 nests.
 
 **The portals have broken space and time.** The sky is cracked glass, and some of the panes look onto the Cretaceous. Autos, boats and slabs of road fall out of it or hang in the air. Run through a ring of split light and the horizon slips 66 million years for a moment. It is all scenery: everything lands beside the road, and nothing that falls can hit you.
 
 The road rolls, dips and banks between ravines, mustard hills and marble cliffs. Cross Dilli’s flyovers and rooftops, leap between trucks on the highway, outrun rising water in the stepwell and switch tracks as empty trains roll across the sidings. The red X marks the blocked side; the carriage settles before you reach it.
 
-Each chapter has **five handcrafted levels** of about 60–90 seconds each. Titan arrives at 30 seconds in Safar. Clear a level to open the next one, or retry it immediately. The three stars are independent: finish, beat or match the target time, and finish with the skill objective met. You can earn them on different attempts. The shorter routes keep your unlocked levels, stars, tapes and hides, with separate local best times and scores.
+Each chapter has **five handcrafted levels** of about 60–90 seconds each. Titan arrives at 30 seconds in Safar. Clear a level to open the next one, or retry it immediately. The three stars are independent: finish, beat or match the target time, and finish with the skill objective met. You can earn them on different attempts. The redesigned courses keep your unlocked levels, stars, tapes and hides. Times and scores start fresh; records for the old layouts stay in the previous browser save.
+
+In **Shutters Up**, hit a loaded stand to light the next row of shops. In **Five Pots**, aim for the cart at the head of the fan. Breaking the loose pots alone doesn't start a chain. In **Closing Time** and **Akela Nahi**, a scoring move at 5× earns an extra 75 points before the multiplier.
 
 The third level of each chapter hides a **radio tape**; read them under **Tapes & more**. Earn **Palash Rex** at 12 stars, **Neel Rex** at 45 and **Surya Rex** at all 90. Finishing the story still unlocks **Samay Rex**, even without every star.
 
@@ -35,7 +37,7 @@ Safar uses the same controls and powers as Endless. It never touches your Endles
 
 ### Smash stretches
 
-Each level has four stretches to line up a smash before the finale. Follow the curve through 50 filled **matkas** (clay pots), run between paired rows of melons, marigolds and water tanks, burst seven colours of gulal, tip a bamboo domino chain or punch through 20 progressively thicker barricades. On the stepwell drops and in the market, the rows burst along the shoulders to keep your landing in view. Stomp the cart axle on a ramp to send its wheel through both screens and into a pyramid of pots.
+Each level has four stretches to line up a smash before the finale. Follow the curve through 50 filled **matkas** (clay pots), run between paired rows of melons, marigolds and water tanks, burst seven colours of gulal, tip a bamboo domino chain or punch through 20 progressively thicker barricades. On the stepwell drops, the rows burst along the shoulders to keep your landing in view. Stomp the cart axle on a ramp to send its wheel through both screens and into a pyramid of pots.
 
 These extra breakables are optional. They don't count towards stars, award protection or slow the collapsing trail. You can still fall or be caught. Open **Pause → Guide → Effects only** to turn off Safar's running music without losing impacts or warnings. Supported phones also have an **Impact vibration** switch. Reduced motion disables the impact freeze and vibration.
 
@@ -189,12 +191,12 @@ Once Pages is enabled, the [workflow](.github/workflows/pages.yml) publishes onl
 
 ## How it works
 
-The first chapter and every other mode are playable with the initial, lower-detail art. Each later chapter's sky and road load during the one before it. After startup, the game progressively upgrades textures and the Rex on capable devices, with a lighter water path for slower devices. It skips optional downloads on connections reporting data saver or 2G.
+The first chapter and every other mode are playable with the initial, lower-detail art. Selecting a later level loads its sky, road and any extra sign artwork. After startup, the game progressively upgrades textures and the Rex on capable devices, with a lighter water path for slower devices. It skips optional downloads on connections reporting data saver or 2G.
 
 The TypeScript simulation advances at 60 fixed steps per second. Three.js renders the skinned dinosaur, curved terrain, pickups and hazards. The legs use inverse kinematics to plant each foot as the ground moves. Web Audio layers local, recorded Foley in Safar over synthesised percussion, footsteps, air and pickup notes.
 
 Desktop browsers add glow and light shafts over the finished frame. Phones and slower devices skip them. Phones also get fewer falling objects and a lighter version of the cracked sky. The reduced-motion preference turns off falling objects, time slips, colour waves and camera kicks. The two short story films load only when they are about to play. You can skip them, and data saver leaves them out.
 
-The street kit is built with Blender. See [how to rebuild it](tools/art/README.md).
+`src/levels.ts` sets the encounters, blessing positions and smash patterns for each stretch. `src/routeArt.ts` places the roadside sets in a moving window, using instanced shapes and the Blender street kit. See [how to rebuild the artwork](tools/art/README.md).
 
 The trailers and GIF live outside the game bundle. See [asset credits](public/credits.txt) for source material and licenses. The Rex is adapted from an AI-generated Tripo model. Preserve the embedded AI-origin metadata when processing the GLBs. Publication of the game does not grant a separate open-source license for the artwork.

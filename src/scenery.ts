@@ -76,7 +76,7 @@ function valleyMist(group: T.Group, air: Atmosphere, powder: T.Texture) {
     const bank = 102 + 91 * pass
     const rise = smoothstep(run.at - bank, -65, -24)
     const gulal = air.powder * rise * (1 - smoothstep(run.at - bank, 4, 24)) * (1 - .55 * air.focus)
-    const mist = air.dawn + air.rain
+    const mist = air.dawn + air.rain + (run.smash ? .47 * air.fire : 0)
     const colour = gulal > .02
     clouds.visible = colour || mist > .02
     if (!clouds.visible) return
@@ -96,7 +96,7 @@ function valleyMist(group: T.Group, air: Atmosphere, powder: T.Texture) {
       dummy.scale.set(size, size * (colour ? 1.18 : .49), 1)
       dummy.updateMatrix()
       clouds.setMatrixAt(i, dummy.matrix)
-      clouds.setColorAt(i, tint.setHex(colour ? pigments[pass][tier] : air.dawn > .5 ? 0xffceaf : 0xb5e4ee))
+      clouds.setColorAt(i, tint.setHex(colour ? pigments[pass][tier] : air.dawn > .5 || (run.smash && air.fire > .1) ? 0xffceaf : 0xb5e4ee))
     }
     clouds.count = count
     clouds.instanceMatrix.needsUpdate = true
@@ -205,7 +205,7 @@ function rainShower(group: T.Group, air: Atmosphere) {
     time.value = t
     rain.value = shower * (1 - air.focus * .54)
     geo.instanceCount = low ? 670 : 1100
-    const atFord = Math.abs(run.at - ford) < 34
+    const atFord = run.flooded && Math.abs(run.at - ford) < 34
     const atPool = run.terrain === 'steps' && Math.abs(run.at - pool) < 34
     circles.material.opacity = rain.value * .59
     const count = low ? 40 : 64
@@ -295,7 +295,8 @@ function mustard(group: T.Group, air: Atmosphere) {
   const dummy = new T.Object3D()
   let previous = -1
   return (run: Run, low: boolean) => {
-    field.visible = run.safar && air.here === 'highway'
+    field.visible = run.level === 5 || (run.level === 8 && run.levelDistance < 750) ||
+      (run.level === 4 && run.levelDistance > 1620)
     const step = Math.floor(run.distance / 2.4)
     if (!field.visible || step === previous) return
     previous = step
@@ -307,7 +308,8 @@ function mustard(group: T.Group, air: Atmosphere) {
         const side = j % 2 ? 1 : -1, x = side * (8.6 + (j >> 1) * 2.7 + Math.sin(i * 3.7 + j) * .7)
         if (Math.abs(x) > 9 && Math.abs(x) < 12.5 && Math.sin(i * .33 + side) > .2) continue
         const rise = run.lift(s, side * 6, Math.floor(distance / length) !== run.lap)
-        dummy.position.set(bend(s) + x, shoulder(s, x, 'highway') + rise - .05, -(distance - run.lap * length))
+        const ground = run.level === 4 ? run.ground(s, 0) + .25 : shoulder(s, x, 'highway') + rise - .05
+        dummy.position.set(bend(s) + x, ground, -(distance - run.lap * length))
         dummy.rotation.y = i * 2.3 + j
         dummy.scale.setScalar(1 + .3 * Math.sin(i * 1.9 + j * 2.7))
         dummy.updateMatrix()
@@ -403,10 +405,10 @@ function fireworks(group: T.Group, air: Atmosphere) {
   geometry.setAttribute('trail', new T.Float32BufferAttribute(paths, 3))
   const phase = { value: 0 }, scale = { value: 1 }, brightness = { value: 1 }
   const sparks = new T.Points(geometry, new T.ShaderMaterial({
-    uniforms: { phase, scale, brightness, aspect: air.uniforms.aspect },
+    uniforms: { phase, scale, brightness, aspect: air.uniforms.aspect, finale: air.uniforms.painted },
     depthWrite: false, transparent: true, blending: T.AdditiveBlending,
     vertexShader: `
-      uniform float phase, scale, aspect, brightness;
+      uniform float phase, scale, aspect, brightness, finale;
       attribute vec3 trail;
       varying vec4 glow;
       void main(){
@@ -415,6 +417,10 @@ function fireworks(group: T.Group, air: Atmosphere) {
         vec2 center = shell == 0 ? vec2(-.39,.65) : shell == 1 ? vec2(.39,.6)
           : shell == 2 ? vec2(-.29,.68) : vec2(.074,.76);
         if (shell == 2) center += vec2(.14,.095)*(1.-smoothstep(.58,1.,aspect));
+        if (finale > .5) {
+          center = vec2(.08,.65);
+          delay = 213.;
+        }
         vec3 gold = vec3(1.,.52,.064);
         vec3 hue = shell == 0 ? vec3(1.,.046,.29) : shell == 1 ? gold
           : shell == 2 ? vec3(.04,.71,1.) : vec3(1.,.056,.43);
@@ -456,8 +462,8 @@ function fireworks(group: T.Group, air: Atmosphere) {
   sparks.frustumCulled = false
   group.add(sparks)
   return (run: Run, height: number, low: boolean) => {
-    const show = air.festival > .5 || run.levelDistance < 178 || run.distance > run.levelEnd - 270
-    phase.value = run.safar ? 206 + run.distance % 89 : run.at
+    const show = run.level === 24 && run.distance > run.levelEnd - 53
+    phase.value = run.safar ? 252 + run.distance - run.levelEnd : run.at
     sparks.visible = air.motion && !run.swing && (run.safar ? show : air.festival > .9 && run.at > 197 && run.at < 288)
     brightness.value = (run.lantern ? .63 : run.safar && air.night < .5 ? 1.7 : 1) * (1 - .58 * air.focus)
     scale.value = Math.max(5, height * .013) * (run.safar ? 1.45 : 1)

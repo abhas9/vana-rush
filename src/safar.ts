@@ -6,8 +6,10 @@ export const chapterLength = levelsPerChapter * levelLength
 // Decorative only. Give the effect room to fade before a fork, well or tunnel.
 export function timeGate(lap: number) {
   const index = lap % lapsPerLevel
-  if (lap === 0) return 133
-  return index === 1 || index === 3 ? 350 : Infinity
+  const level = Math.floor(lap / lapsPerLevel)
+  if (level === 0 && index === 0) return 141
+  if (level === 23 || level === 29 || level === 16) return Infinity
+  return index === 1 + level % 3 ? 351 : Infinity
 }
 
 export type Place = 'delhi' | 'highway' | 'baoli' | 'chambal' | 'indore' | 'narmada'
@@ -108,7 +110,7 @@ export interface Journey {
   scores: number[]
   best: number[]
 }
-const key = 'vana.safar.2'
+const key = 'vana.safar.3'
 
 export function totalStars(journey: Journey) {
   return journey.stars.reduce((n, mask) => n + (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1), 0)
@@ -130,7 +132,7 @@ export function loadJourney(): Journey {
     stars: levels.map(() => 0), best: levels.map(() => 0), scores: levels.map(() => 0) }
   try {
     const current = localStorage.getItem(key)
-    const save = JSON.parse(current ?? localStorage.getItem('vana.safar.1') ?? 'null')
+    const save = JSON.parse(current ?? localStorage.getItem('vana.safar.2') ?? localStorage.getItem('vana.safar.1') ?? 'null')
     if (Number.isInteger(save?.reached) && save.reached >= 0 && save.reached < chapters.length &&
       Number.isInteger(save.tapes) && save.tapes >= 0 && save.tapes < 1 << chapters.length) {
       journey.tapes = save.tapes
@@ -143,7 +145,7 @@ export function loadJourney(): Journey {
       for (let i = 0; i <= journey.unlocked; i++) {
         const mask = save.stars?.[i]
         if (Number.isInteger(mask) && mask >= 1 && mask <= 7 && (mask & 1)) journey.stars[i] = mask
-        // The old courses were twice as long. Keep their rewards, not incomparable times and scores.
+        // The previous routes and their records remain archived under the old keys.
         if (!current) continue
         const seconds = save.best?.[i], score = save.scores?.[i]
         if (Number.isFinite(seconds) && seconds > 0) journey.best[i] = seconds

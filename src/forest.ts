@@ -207,6 +207,7 @@ export function createForest(scene: T.Scene, maps: Record<string, T.Texture>, ki
     color: 0xffcd55, map: halo, size: 0.18, transparent: true, blending: T.AdditiveBlending, depthWrite: false,
   }))
   scene.add(sparks)
+  const rainTint = new T.Color(0xbce5ed)
   const lamps = oilLamps(scene, maps, halo, kit, air)
   const fire = mashaals(scene, maps, halo, kit, air)
   const lanterns = lanternFlight(scene, maps.silk, kit.Brass, halo, air)
@@ -256,6 +257,10 @@ export function createForest(scene: T.Scene, maps: Record<string, T.Texture>, ki
     sparks.position.set(bend(run.at), run.ground(run.at, run.x) + Math.sin(t * 0.9) * 0.34, -run.at)
     sparks.material.color.setHex(moon > 0.4 || air.fireflies > .5 ? 0x7feeff : 0xffc755).lerp(tint, pulse)
     sparks.material.size = 0.18 + moon * 0.19 + pulse * 0.11
+    if (run.smash) {
+      sparks.material.color.lerp(rainTint, air.rain)
+      sparks.material.opacity = (.52 + .24 * air.night) * (1 - .81 * air.rain) * (1 - .6 * air.focus)
+    } else sparks.material.opacity = 1
     for (let i = 2; i < motes.length; i += 3) motes[i] = -((i * 13.119 - run.distance % 78 + 78) % 78)
     geo.attributes.position.needsUpdate = true
   }

@@ -148,7 +148,7 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
         item.pos.addScaledVector(item.v, dt)
         if (bounce && run && item.v.y < 0) {
           const s = -item.pos.z
-          const floor = Math.max(wet(s) ? surface : -Infinity, run.ground(s, item.pos.x - bend(s))) + item.size.y
+          const floor = Math.max(run.flooded && wet(s) ? surface : -Infinity, run.ground(s, item.pos.x - bend(s))) + item.size.y
           if (item.pos.y < floor) {
             item.pos.y = floor
             item.v.y *= -.56
@@ -384,9 +384,17 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
         return
       }
       const clay = item.kind === 'pots' || item.kind === 'jars'
-      const fruit = item.kind === 'stall' || item.kind === 'cart' || item.kind === 'barrow'
-      const cart = fruit || item.kind === 'wagon'
+      const fruit = item.kind === 'stall' || item.kind === 'cart' || (item.kind === 'barrow' && !item.fan)
+      const cart = fruit || item.kind === 'wagon' || item.kind === 'barrow'
       const x = bend(item.s) + item.x, y = run.ground(item.s, item.x)
+      if (item.fan) {
+        for (let i = 0; i < (clay ? 11 : 18) * density; i++) {
+          const dx = (rand() - .5) * (clay ? 1 : 2.8), size = .18 + rand() * .22
+          fragments.spawn(x + dx, y + (clay ? .58 : 1.82), -item.s, dx * 6 + side * 3, rand() * 7,
+            -9 - rand() * 10, size, size, size, .66, i % 3 ? 0xffe4c8 : 0xffffff)
+        }
+        if (clay) return
+      }
       if (run.smash && clay) {
         for (const sign of [-1, 1]) burst(run, { kind: 'clay', x: item.x + sign * .45, s: item.s, side: sign,
           fill: run.inPool ? 'water' : sign < 0 ? 'flowers' : 'mango', thickness: 1, broken: true, lift: 0, index: 0 })
@@ -429,7 +437,7 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
         bits.spawn(x, y + 0.09, -run.at, xSpeed * 4, 1 + rand() * (tidal ? 11 : 5), zSpeed * 4,
           0.07, tidal ? .36 : .12, 0.06, 0.3 + rand() * 0.31, tidal ? 0xa3f4ff : i % 3 ? 0xffbc26 : 0xfffaaf)
         if (i % 2) clouds.spawn(x, y + 0.17, -run.at, xSpeed * 2.8, 1.7, zSpeed * 2.8,
-          2.9, 1.27, 1, 0.48, wet(run.at) || run.inPool ? 0xbcefff : 0xf5c385)
+          2.9, 1.27, 1, 0.48, (run.flooded && wet(run.at)) || run.inPool ? 0xbcefff : 0xf5c385)
       }
       return
     }
@@ -437,7 +445,7 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
     const gate = cue === 'smash'
     const leaf = cue === 'rustle'
     const step = cue === 'step'
-    const water = wet(run.at) > 0.2 || run.inPool
+    const water = (run.flooded && wet(run.at) > 0.2) || run.inPool
     if (cue === 'duck' || cue === 'jump' || cue === 'dive') return
     const x = bend(run.at) + run.x + (step ? (Math.floor(run.stride * 2) % 2 ? -1 : 1) * 0.29 * run.size : 0)
     const y = run.ground(run.at, run.x) + (bite ? 1.52 * run.size + run.y : 0.08)
@@ -509,7 +517,7 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
         }
       }
       const wheel = run.wheel
-      if (dt > 0 && !reduced && Math.abs(run.at - ford) < 19) {
+      if (dt > 0 && run.flooded && !reduced && Math.abs(run.at - ford) < 19) {
         const height = run.reverseFalls ? 3.85 : 2.65
         for (let i = 0; i < 330 * density * dt; i++) {
           const side = i % 2 ? 1 : -1
@@ -527,7 +535,7 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
       if (wheel?.onLine && !run.hit) {
         const x = bend(wheel.s) + wheel.x, y = run.ground(wheel.s, wheel.x)
         for (let i = 0; i < 6 * density; i++) {
-          const spray = i % 2 && wet(wheel.s)
+          const spray = run.flooded && i % 2 && wet(wheel.s)
           bits.spawn(x + rand() * 0.8 - 0.4, y + 0.24, -wheel.s, rand() * 5 - 2.5, rand() * 6.5, rand() * 3,
             0.06, 0.06, 0.24, 0.23, spray ? 0xe8ffff : 0xffc111)
         }
@@ -548,7 +556,7 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
       if (ward.visible) {
         ward.position.set(bend(run.at) + run.x, run.ground(run.at, run.x) + run.y + 1.08 * run.size, -run.at)
         ward.scale.set(1.47, 1.44, 2.67).multiplyScalar(run.size + 0.35 * Math.max(0, 0.7 - run.guarded))
-        ward.material.uniforms.strength.value = run.guarded ? run.guarded * (run.newYear ? 1.48 : .84) : run.rampage ? 0.38 : 0.14
+        ward.material.uniforms.strength.value = run.guarded ? run.guarded * (run.newYear ? 1.48 : .84) : run.rampage ? .38 : run.smash ? .077 : .14
       }
     },
     clear() {

@@ -31,6 +31,8 @@ export class Sound {
   private combo = 1
   private power = ''
   private train?: Thing
+  private beam?: Thing
+  private lastAccent = -1
   private started = false
 
   constructor() {
@@ -225,7 +227,7 @@ export class Sound {
 
   // The journey's score. Each place has its own scale, pulse and lead, all plucked from oscillators.
   private score(run: Run, beat: number) {
-    if (!this.musicOn) return
+    if (!this.musicOn || (run.level === 29 && run.levelDistance > 1675)) return
     const play = (from: number, to: number, volume: number, duration: number, noise = false, delay = 0) =>
       this.hit(from, to, volume, duration, noise, delay, this.music)
     const { root, scale, drone, pace } = scores[run.chapter]
@@ -265,11 +267,60 @@ export class Sound {
     for (let i = 0; i < 7; i++) this.hit(232 + i * 34, 196 + i * 27, .12, .105, false, .052 * i)
   }
 
+  // Short diegetic accents answer an action, rather than another looping
+  // song competing with the warnings. All use the existing local Foley.
+  private accent(run: Run, cue: Event['cue'], item?: Thing) {
+    const pan = (item?.x ?? run.x) * .18
+    const t = this.ctx.currentTime
+    const spaced = t - this.lastAccent > .7
+    if (cue === 'step' && spaced) {
+      this.lastAccent = t
+      switch (run.level) {
+        case 0: this.hit(1250, 1830, .047, .13, false, .13); break
+        case 3: this.sample('stone', .16, pan, 1.47); break
+        case 5: this.hit(3870, 3910, .018, .21, false, .2); break
+        case 7: this.sample('gulal', .089, -.65, 1.12); break
+        case 9: if (run.levelDistance > 1400) this.hit(3400, 630, .09, .14, true); break
+        case 10: this.hit(865, 1360, .059, .24, false, .15); break
+        case 12: this.sample('water', .12, pan, .78); break
+        case 14: this.sample('gulal', .13, .55, .58); break
+        case 17: this.sample('wood', .12, -.56, .73); break
+        case 19: if (run.levelDistance < 1640) for (const delay of [0, .12]) this.sample('metal', .094, .76, 1.32, delay); break
+        case 21: this.sample('wood', .107, pan, 1.35); break
+        case 25: this.hit(172, 93, .16, .42, false, .23); break
+        case 26: this.sample('water', .195, -.5, 1.26); break
+        case 27: this.sample('flowers', .21, pan, .8); break
+      }
+    }
+    if (cue === 'break' && item?.vehicle) {
+      if (run.level === 2) for (const hz of [391, 492]) this.hit(hz, hz * .88, .13, .32, false, .058)
+      if (run.level === 6) this.sample('gulal', .48, pan, .74, .11)
+    }
+    if (cue === 'perfect' && run.level === 8) this.sample('stone', .44, pan, .7, .15)
+    if (cue === 'perfect' && run.level === 28) this.sample('stone', .25, -.38, 1.64, .2)
+    if (cue === 'bound' && run.level === 11) this.hit(620 - (run.at - 194) * 7, 132, .17, .36)
+    if (cue === 'route' && run.level === 4) for (let i = 0; i < 3; i++) this.sample('metal', .24, pan, 1 + i * .12, .14 * i)
+    if (cue === 'shortcut' && run.level === 18) this.sample('metal', .34, pan, 1.28)
+    if (cue === 'chain' && run.level === 20) {
+      this.sample('metal', .27, pan, 1.53)
+      for (let j = 0; j < 3; j++) this.hit(1200 + j * 303, 870, .071, .088, false, .076 * j)
+    }
+    if (cue === 'span' && run.level === 21) for (let j = 0; j < 3; j++) this.sample('wood', .28, pan, .91 + .12 * j, .11 * j)
+    if (cue === 'chain' && run.level === 22) this.sample('strike', .25, pan, 1.3)
+    if (cue === 'chain' && run.level === 24) this.hit(623, 327, .083, .36, false, .135)
+    if (cue === 'shortcut' && run.level === 27) this.sample('wood', .29, pan, .79)
+  }
+
   cue(run: Run, { cue, power, item, piece, bell = 0 }: Event) {
     if (piece) return this.burst(piece)
-    const water = run.inPool ? 1 : wet(run.at)
+    const water = run.inPool ? 1 : run.flooded ? wet(run.at) : 0
     const heavy = run.size
     if (run.smash) {
+      this.accent(run, cue, item)
+      if (cue === 'blessing' && power && run.level === 23) {
+        const hz = { lotus: 554, wind: 740, guard: 988 }[power]
+        this.hit(hz, hz * 1.5, .13, .74, false, .18)
+      }
       const pan = (item?.x ?? run.x) * .16
       if (cue === 'stomp' || cue === 'shatter' || cue === 'smash' || cue === 'cascade' || (item?.vehicle && cue === 'break')) {
         this.softenMusic()
@@ -459,9 +510,18 @@ export class Sound {
     if (run.combo > this.combo && (run.safar || run.ranked)) {
       const note = [0, 0, 554, 659, 831, 1108][run.combo]
       this.hit(note, note, .084, .52, false, .115)
+      if (run.level === 13) this.hit(note / 2, note, .125, .53, false, .19)
     }
     this.combo = run.combo
-    if (run.segment?.feature === 'rail') {
+    if (run.smash && (run.level === 1 || run.level === 16)) {
+      const beam = run.things.find(o => o.kind === 'arch' && o.s - run.at < 31 && o.s - run.at > 21)
+      if (beam && this.beam !== beam) {
+        this.beam = beam
+        this.sample('metal', .36, 0, run.level === 1 ? 1.28 : .87)
+        if (run.level === 16) this.hit(460, 235, .1, .44, false, .14)
+      }
+    }
+    if (run.smash && run.chapter === 3) {
       const car = run.things.find(item => item.train && item.s - run.at < 52 && item.s - run.at > 30)
       if (car && car !== this.train) {
         this.train = car
@@ -469,9 +529,10 @@ export class Sound {
         this.hit(1350, 2600, .11, .69, true)
       }
     }
-    const wetness = Math.max(wet(run.at), run.tide, power === 'Monsoon' ? .71 : 0)
+    const wetness = Math.max(run.flooded ? wet(run.at) : 0, run.tide, power === 'Monsoon' ? .71 : 0)
     const wind = Math.min(1, run.time * 2.2) * (0.054 + run.speed * 0.006 + 0.12 * run.rush + wetness * 0.29)
-    this.wind.gain.setTargetAtTime(wind * run.timeScale, this.ctx.currentTime, 0.13)
+    const hush = run.level === 29 && run.levelDistance > 1675 || run.level === 5 && run.launched
+    this.wind.gain.setTargetAtTime(wind * run.timeScale * (hush ? .14 : 1), this.ctx.currentTime, 0.13)
     this.filter.frequency.setTargetAtTime(512 + run.speed * 17 + (run.sprinting ? 820 : 0) + wetness * 1100,
       this.ctx.currentTime, 0.18)
     const beat = Math.floor(run.time * 4.5)

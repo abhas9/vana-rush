@@ -1,6 +1,5 @@
 import * as T from 'three'
 import type { Atmosphere } from './atmosphere'
-import { looks } from './biome'
 import { openSpan, random, shoulder } from './ground'
 import { bend, bridge, ford, ground, heading, length, type Event, type Run } from './run'
 import { timeGate, type Place } from './safar'
@@ -190,7 +189,7 @@ export function createRifts(scene: T.Scene, street: Street, glow: T.Texture, air
     group.visible = run.safar
     if (!group.visible) return
     clock.value = air.motion ? t : 0
-    const power = looks[air.here].rift
+    const power = air.uniforms.rift.value
     const z0 = run.lap * length
     let g = 0
     for (let lap = run.lap; lap <= run.lap + 1; lap++) {
@@ -208,7 +207,7 @@ export function createRifts(scene: T.Scene, street: Street, glow: T.Texture, air
     // Falling. Released far enough ahead that every landing is seen, on a rhythm that tightens as time frays.
     let f = 0
     if (run.distance - nextDrop > 90) nextDrop = run.distance   // A chapter started part-way along the road.
-    if (air.motion && !idle && dt > 0) while (run.distance > nextDrop) {
+    if (air.motion && !idle && power > .32 && dt > 0) while (run.distance > nextDrop) {
       const target = nextDrop + 47 + rand() * 9
       if (target < run.levelEnd - 40 && Math.abs(target % length - ford) > 16) launch(run, target)
       nextDrop += lerp(38, 17, power) * (low ? 1.5 : 1) * (.75 + rand() * .5)
@@ -253,7 +252,7 @@ export function createRifts(scene: T.Scene, street: Street, glow: T.Texture, air
       const at = run.distance + phase, slot = Math.round(at / gap), side = (slot * 7 + i) % 2 ? 1 : -1
       const x = side * (10.5 + (slot * 13 % 7) * .6), place = placeAt(run)
       const lift = 6.4 + (slot * 5 % 4) * 1.5 + Math.sin(t * .9 + i * 2) * .55
-      model.visible = power > .1 && !idle && at < run.levelEnd - 20
+      model.visible = power > .32 && air.motion && !idle && at < run.levelEnd - 20
       model.position.set(bend(at) + x * (place === 'indore' ? .78 : 1), heightAt(run, at, 5 * side) + lift, -(at - z0))
       model.rotation.set(t * .21 + slot, t * .16 + slot * 2, .5 * Math.sin(t * .3 + slot))
       model.scale.setScalar((.62 + .18 * Math.sin(slot * 2.3)) * smoothstep(phase, -6, 0) * (1 - smoothstep(phase, 62, 78)))

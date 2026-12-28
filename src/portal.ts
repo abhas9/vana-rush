@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { bend, ground, heading, length, type Run } from './run'
 import { Tutorial } from './tutorial'
+import { levelsPerChapter, levels } from './levels'
 
 const { smoothstep } = T.MathUtils
 export const arrival = 1.2
@@ -57,12 +58,17 @@ export function createPortal(scene: T.Scene, glow: T.Texture, view: T.Texture) {
       const entry = run.chapter === 0 && run.distance < 60 && !(run instanceof Tutorial)
       const at = entry ? arrival : run.levelEnd + 4
       const ahead = at - run.distance
-      group.visible = run.safar && (entry || ahead < 95)
+      // Within a chapter, let the next landmark show through the finish.
+      // The last approach goes straight to the reunion, not back in time.
+      const crossing = (run.level + 1) % levelsPerChapter === 0
+      group.visible = run.safar && run.level < levels.length - 1 && (entry || ahead < 65)
       if (!group.visible) return 0
+      disc.visible = entry || crossing
       const s = ((at % length) + length) % length
       const rise = run.lift(s, 0, Math.floor(at / length) !== run.lap)
-      const open = entry ? idle ? 1 : 1 - smoothstep(-ahead, 16, 42) : smoothstep(-ahead, -90, -46)
+      const open = entry ? idle ? 1 : 1 - smoothstep(-ahead, 16, 42) : smoothstep(-ahead, -58, -28)
       uniforms.open.value = open
+      if (!entry && crossing) uniforms.open.value = smoothstep(-ahead, -29, -10)
       uniforms.clock.value = reduced ? 0 : clock
       // The tear has to be taller than whoever is about to use it.
       group.scale.setScalar(entry ? 1 : 1 + .42 * (run.size - 1))
@@ -83,7 +89,7 @@ export function createPortal(scene: T.Scene, glow: T.Texture, view: T.Texture) {
       }
       positions.needsUpdate = true
       sparks.material.opacity = open
-      return open * (1 - smoothstep(Math.abs(ahead), 3, 26))
+      return uniforms.open.value * (1 - smoothstep(Math.abs(ahead), 3, 26))
     },
   }
 }

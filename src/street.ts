@@ -3,6 +3,8 @@ import { looks, type Row } from './biome'
 import { openSpan, shoulder } from './ground'
 import { bend, bridge, ford, ground, heading, length, type Run } from './run'
 import { chapters, type Biome } from './safar'
+import { Art } from './routeArt'
+import type { Atmosphere } from './atmosphere'
 
 // Bays that are modelled lengthwise along x. Everything else has its nose or front on +z.
 const lengthwise = new Set(['metro', 'track', 'kerb'])
@@ -18,7 +20,7 @@ function dice(a: number, b: number, c: number) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296
 }
 
-export function createStreet(root: T.Group, maps: Record<string, T.Texture>, low: boolean) {
+export function createStreet(root: T.Group, maps: Record<string, T.Texture>, low: boolean, stone: T.BufferGeometry, glow: T.Texture, air: Atmosphere) {
   const surfaces = {
     Props: maps['kit-props'], Walls: maps['kit-walls'], Signs: maps['kit-signs'], Concrete: maps['kit-concrete'],
     Rust: maps['kit-rust'], Plaster: maps['kit-plaster'], Brick: maps['kit-brick'], Stone: maps['kit-stone'],
@@ -34,6 +36,26 @@ export function createStreet(root: T.Group, maps: Record<string, T.Texture>, low
     if (name !== 'Props' && name !== 'Walls' && name !== 'Signs') map.wrapS = map.wrapT = T.RepeatWrapping
     materials[name] = name === 'Props' && !low ? new T.MeshStandardMaterial({ map, roughness: .72, metalness: .08 })
       : new T.MeshLambertMaterial({ map })
+  }
+  // Keep wear fixed to the vehicle, including moving and sideways coaches.
+  materials.Props.onBeforeCompile = shader => {
+    shader.uniforms.enamel = { value: maps.alloy }
+    shader.vertexShader = 'varying vec3 bodyPos;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      bodyPos = position;`)
+    shader.fragmentShader = 'varying vec3 bodyPos; uniform sampler2D enamel;\n' +
+      shader.fragmentShader.replace('#include <map_fragment>', `
+        #include <map_fragment>
+        if (painted > .5) {
+          vec2 metalUV = vec2(bodyPos.x+bodyPos.z,bodyPos.y)*2.4;
+          vec3 wear = texture2D(enamel,metalUV).rgb;
+          float oxide = smoothstep(.06,.32,wear.r-wear.b);
+          float grime = (1.-smoothstep(-.46,.09,bodyPos.y))*.35;
+          vec3 body = diffuseColor.rgb;
+          body = mix(body,vec3(dot(body,vec3(.33,.54,.13))),.18);
+          body *= .61+.56*wear.g;
+          diffuseColor.rgb = mix(body,vec3(.105,.066,.035),oxide*.52+grime);
+        }`)
   }
   // After dark some windows still glow, a different set for each building.
   materials.Walls.onBeforeCompile = shader => {
@@ -123,21 +145,29 @@ export function createStreet(root: T.Group, maps: Record<string, T.Texture>, low
   }
   const dummy = new T.Object3D(), matrix = new T.Matrix4()
   let previous = ''
+  const art = new Art(group, maps, stone, glow, air, (name, pose) => {
+    const batch = batches.get(name)!
+    if (batch.count >= capacity) return
+    batch.meshes.forEach((mesh, i) => mesh.setMatrixAt(batch.count, matrix.multiplyMatrices(pose, batch.offsets[i])))
+    batch.count++
+  })
 
   const coach = shell('coach')
   const trains = new T.InstancedMesh(coach.geometry, coach.material, 16)
   trains.frustumCulled = false
+  trains.castShadow = !low
   trains.receiveShadow = true
   trains.instanceMatrix.setUsage(T.DynamicDrawUsage)
   group.add(trains)
 
   function sidings(run: Run, reduced: boolean) {
-    trains.visible = placeAt(run) === 'chambal'
+    trains.visible = run.level === 15 || run.level === 18 || run.level === 19
     if (!trains.visible) return
     let n = 0
     for (const side of [-1, 1]) {
+      if (run.level === 19 && side < 0) continue
       const x = side < 0 ? -10.2 : 9.4
-      const motion = reduced ? 0 : run.time * (side < 0 ? -15 : 9)
+      const motion = reduced ? 0 : run.level === 19 ? run.time * 26 : run.time * (side < 0 ? -15 : 9)
       // Two opposing trains, with open stretches between them. Follow the track chord,
       // not a tangent that swings the far end of a coach out into the running lane.
       const start = Math.floor((run.distance - motion - 10) / 14)
@@ -147,7 +177,9 @@ export function createStreet(root: T.Group, maps: Record<string, T.Texture>, low
       }
       for (let i = start; i < start + 8; i++) {
         const distance = i * 14 + motion
-        if ((i + 4 * side + 100) % 11 >= (side < 0 ? 6 : 4) || distance < run.distance - 18) continue
+        if (distance < run.distance - 18) continue
+        if (run.level === 19 ? distance - run.distance < run.levelDistance - 1660 :
+          (i + 4 * side + 100) % 11 >= (side < 0 ? 6 : 4)) continue
         const a = distance - 6.9, b = distance + 6.9, y0 = height(a), y1 = height(b)
         matrix.set(3.1, 0, bend(a) - bend(b), (bend(a) + bend(b)) / 2 + x,
           0, 3.85, y0 - y1, (y0 + y1) / 2 + 2.15,
@@ -192,12 +224,24 @@ export function createStreet(root: T.Group, maps: Record<string, T.Texture>, low
   function update(run: Run, reduced: boolean) {
     sidings(run, reduced)
     const place = placeAt(run)
-    const key = `${Math.floor(run.distance / 5)}/${run.terrain}/${place}/${run.segment?.feature}`
+    const key = `${Math.floor(run.distance / (run.smash ? 2 : 5))}/${run.terrain}/${place}/${run.segment?.feature}/${!!run.smash}/${reduced}`
     if (key === previous) return
     previous = key
     for (const batch of batches.values()) batch.count = 0
     const from = run.distance - 16, to = run.distance + 90
     looks[place].rows.forEach((row, index) => {
+      if (run.smash) {
+        // Keep the distant neighbourhood; leave space for the level's landmarks.
+        const level = run.level, model = row.models[0]
+        if (row.over && !(level === 0 && model === 'gantry_delhi' && run.levelDistance < 120)) return
+        if (model === 'mast' || model === 'metro' || model === 'terrace' || model === 'caution') return
+        if (run.chapter === 4 && (row.x[0] < 10 || level !== 24)) return
+        if (run.chapter === 3 && (row.x[0] < 9 || model === 'coach' || model === 'station' || model === 'station_sign')) return
+        if (run.chapter === 1 && (row.x[0] < 13 || model === 'pylon' || model === 'tank')) return
+        if (run.chapter === 0 && (level === 3 || level === 4 || (!row.over && row.x[0] < 13))) return
+        // Only Twin Tracks has a continuous bank beneath the old village.
+        if (run.chapter === 5 && !(level === 28 && row.x[0] >= 13)) return
+      }
       for (const side of row.side ? [row.side] : [-1, 1]) {
         const visit = (slot: number, distance: number) => {
           if (distance >= from && distance <= to) put(run, row, index, slot, distance, side)
@@ -210,6 +254,7 @@ export function createStreet(root: T.Group, maps: Record<string, T.Texture>, low
         }
       }
     })
+    art.draw(run, reduced)
     for (const batch of batches.values()) for (const mesh of batch.meshes) {
       mesh.count = batch.count
       mesh.visible = batch.count > 0

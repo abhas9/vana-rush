@@ -112,10 +112,10 @@ export function relief(s: number, x: number, terrain: Terrain) {
 // Only the journey's roads do this: crests, dips and banked bends between the fixed set pieces. The ramp,
 // the ford, the stream, the log run and the lap seam keep the heights their physics were tuned on. Laps that
 // already roll get only a touch more, and so does the last stretch, where jumps and ducks come in pairs.
-export function swell(s: number, x: number, terrain: Terrain) {
+export function swell(s: number, x: number, terrain: Terrain, approach = 1) {
   const span = (a: number, b: number, c: number, d: number) => ease((s - a) / (b - a)) * (1 - ease((s - c) / (d - c)))
   const staged = terrain === 'steps' || terrain === 'chute'
-  const first = span(3, 17, 34, 51), bridge = span(128, 143, 178, 192), last = span(306, 317, 338, 356)
+  const first = approach * span(3, 17, 34, 51), bridge = span(128, 143, 178, 192), last = span(306, 317, 338, 356)
   const middle = staged ? 0 : span(194, 207, 284, 302)
   const crest = .95 * first * Math.sin((s - 3) * tau / 32) + 1.35 * bridge * Math.sin((s - 128) * tau / 46)
     + (terrain === 'ridge' ? 2.1 : .32) * middle * Math.sin((s - 194) * tau / 54)
@@ -168,6 +168,8 @@ export interface Thing {
   sliding?: boolean
   train?: boolean
   vehicle?: boolean
+  rack?: number
+  fan?: boolean
   month?: number
 }
 export type Cue = 'bite' | 'smash' | 'jump' | 'duck' | 'land' | 'grow' | 'crash' | 'rustle' | 'step'
@@ -454,7 +456,7 @@ function raastaCourse({ profile, seed }: Raasta) {
 }
 
 function journeyCourse(lap: number) {
-  const { well, ramp, feature, side, beats, profile } = segmentAt(lap)!
+  const { well, ramp, feature, side, beats, profile, blessing } = segmentAt(lap)!
   const terrain = landscape(profile), stage = lap % lapsPerLevel
   const things: Thing[] = []
   function place(kind: Kind, s: number, x: number, half: number, lift = 0) {
@@ -471,9 +473,17 @@ function journeyCourse(lap: number) {
     }
   }
   // A loaded stall starts a directional chain, unlike loose pots.
-  function rack(kind: 'stall' | 'barrow', s: number, x: number) {
-    place(kind, s, x, 1.7)
-    for (let i = 1; i <= 4; i++) place('pots', s + i * 4, x * (1 - i * .27), .9)
+  function rack(kind: 'stall' | 'barrow', s: number, x: number, fan = false) {
+    const head = place(kind, s, x, 1.7)
+    head.rack = s
+    head.fan = fan
+    for (let i = 1; i <= 4; i++) {
+      const spread = (i - 2.5) * 1.85
+      const pot = fan ? place('pots', s + 7 + i * 2, x * .48 + spread, .72) :
+        place('pots', s + i * 4, x * (1 - i * .27), .9)
+      pot.rack = s
+      pot.fan = fan
+    }
   }
   for (const [kind, s, x = 0] of beats) {
     switch (kind) {
@@ -482,18 +492,24 @@ function journeyCourse(lap: number) {
         trail(s - 10, s + 11, -1.4 * side, 1.4 * side, 2)
         break
       case 'duck': place('arch', s, 0, 5.9); break
-      case 'wall': {
+      case 'wall': case 'train': {
         const wall = place('rock', s, x, 2.26)
         wall.sliding = false
-        if (feature === 'rail' && s === 265) wall.train = true
+        if (kind === 'train') wall.train = true
         trail(s - 22, s + 2, 0, -Math.sign(x) * 3.6)
         break
       }
       case 'gate': place('gate', s, x, 2.87); break
       case 'car': place('barrow', s, x, 1.7).vehicle = true; break
       case 'rack': case 'stall': rack(kind === 'rack' ? 'barrow' : kind, s, x); break
+      case 'fan': rack('barrow', s, x, true); break
       case 'pots': case 'tower': place(kind, s, x, 1.36); break
       case 'fruit': trail(s - 16, s + 13, -3 * side, 3 * side); break
+      case 'sweep':
+        trail(s - 22, s, 0, x)
+        trail(s + 4, s + 22, x, 0)
+        if (feature !== 'market') trail(s - 10, s + 10, -1.3 * Math.sign(x), -1.3 * Math.sign(x))
+        break
     }
   }
   trail(6, 21, 0, side * .8)
@@ -514,7 +530,7 @@ function journeyCourse(lap: number) {
     trail(72, 110, lane, 2 * side, 7.9)
     trail(71, 97, side * 4.1, side * 4.1)
     place('moon', ford, -3.72, .76)
-  } else if (!beats.some(([k, s]) => k === 'jump' && s < 110)) {
+  } else if (!beats.some(([k, s]) => (k === 'jump' || k === 'sweep' || k === 'train' || k === 'wall') && s < 110)) {
     trail(62, 92, 2 * side, -2 * side)
   }
   if (['roof', 'flyover', 'truck', 'rail', 'canyon', 'river'].includes(feature)) {
@@ -540,21 +556,14 @@ function journeyCourse(lap: number) {
     trail(192, 202, 0, 0)
     trail(209, 234, 0, 1.7 * side)
     trail(chute.lip, chute.stack, 1.7 * side, 0, 4)
-  } else if (terrain === 'market') {
-    rack('stall', 193, -side * 3)
-    rack('barrow', 222, side * 3)
-    place('tower', 246, -side * 2.7, 1.6)
-    trail(196, 229, -3 * side, 3 * side)
-  } else {
-    place('pots', 204, 3 * side, .94)
-    place('jars', 250, -3 * side, 1.4)
-    trail(220, 239, side * 2.75, 0)
+  } else if (terrain !== 'market' && !beats.some(([k, s]) => s > 190 && (k === 'jump' || k === 'train' || k === 'wall'))) {
+    trail(219, 239, side * 2.75, 0)
   }
   if (stage % 3 === 1) place('crown', 224, 3.4, .94)
   if (stage === 2 && Math.floor(lap / lapsPerLevel) % levelsPerChapter === 2) {
     place('tape', 25, well === 0 ? -2.5 : side * 1.35, 1.6)
   }
-  place('blessing', 119, 0, edge)
+  place('blessing', blessing, 0, edge)
   trail(335, 352, -side * 2.3, 0)
   const finale = stage === lapsPerLevel - 1
   return things.filter(o => !(finale && o.s >= 315)).sort((a, b) => a.s - b.s)
@@ -574,7 +583,8 @@ export class Run {
   private powerReady = 0
   private streakAt = -10
   private skillProgress = 0
-  private reaction?: { front: number; end: number; hit?: boolean }
+  private reactions: { front: number; end: number; rack?: number; hit?: boolean }[] = []
+  litTo = 0
   smash?: SmashLane
   raasta?: Raasta
   // How each well was passed, for the daily goals.
@@ -714,7 +724,7 @@ export class Run {
 
   private enterLap(things: Thing[]) {
     this.routeOpen = false
-    this.reaction = undefined
+    this.reactions.length = 0
     if (this.safar) {
       const slot = this.segment!.well
       this.kuan = slot === null ? undefined : new Kuan(undefined, this.lap + 1, undefined, slot)
@@ -840,10 +850,21 @@ export class Run {
   // Lap number in the Endless rotation. The journey visits those laps in its own order.
   get profile() { return this.safar ? profileFor(this.lap) : this.raasta && this.lap ? this.raasta.profile : this.lap }
   get terrain() { return this.newYear ? 'ridge' : landscape(this.kuan?.invite?.lap ?? this.profile) }
+  get flooded() {
+    return !this.smash || this.level === 0 || this.level === 10 || (this.level === 21 && this.terrain === 'market') ||
+      this.segment?.feature === 'river' || this.terrain === 'steps' || (this.level === 5 && this.lap % lapsPerLevel === 4)
+  }
+  // Level out the approach in built-up corridors, before the fixed ramp.
+  get approach() {
+    if (!this.smash) return 1
+    if (this.chapter === 3 || this.chapter === 4) return .08
+    if (this.chapter === 2 || this.level === 1 || this.level === 3 || this.level === 9) return .38
+    return 1
+  }
   // Height this run adds to the shared ridge. The start of the following lap is level but for the swell.
   lift(s: number, x: number, ahead = false) {
     const terrain = ahead ? 'ridge' : this.terrain
-    return relief(s, x, terrain) + (this.safar ? swell(s, x, terrain) : 0)
+    return relief(s, x, terrain) + (this.safar ? swell(s, x, terrain, this.approach) : 0)
   }
   ground(s: number, x: number) { return ground(s, x) + this.lift(s, x) }
   get inPool() { return this.terrain === 'steps' && Math.abs(this.at - pool) < 10 }
@@ -1053,7 +1074,9 @@ export class Run {
       this.bestCombo = Math.max(this.bestCombo, this.combo)
       this.streakAt = this.time
     }
-    this.score += points * this.combo
+    // The chapter score finales reward holding a full chain across encounters.
+    const relay = this.safar && levels[this.level].skill === 'score' && this.combo === 5
+    this.score += (points + (relay ? 75 : 0)) * this.combo
   }
 
   private resetCombo() {
@@ -1076,9 +1099,13 @@ export class Run {
       this.score += 25 * this.combo
       if (o.vehicle) this.record('vehicle')
       if (o.kind === 'stall' || o.kind === 'barrow') {
-        const target = this.things.find(item => !item.used && item.s > o.s && item.s <= o.s + 20 &&
-          (item.kind === 'pots' || item.kind === 'jars' || item.kind === 'cane'))
-        if (target) this.reaction = { front: o.s, end: o.s + 20 }
+        if (this.smash && o.rack !== undefined) {
+          this.reactions.push({ front: o.s, end: o.s + 20, rack: o.rack })
+          this.litTo = this.levelDistance + 66
+        } else if (!this.safar && this.things.some(item => !item.used && item.s > o.s && item.s <= o.s + 20 &&
+          (item.kind === 'pots' || item.kind === 'jars' || item.kind === 'cane'))) {
+          this.reactions = [{ front: o.s, end: o.s + 20 }]
+        }
       }
     }
     this.collectGuard(o)
@@ -1086,6 +1113,14 @@ export class Run {
       if (this.kuan && o.s === wagon.s) {
         if (Math.abs(this.x - o.x) < 1.42) {
           this.kuan.built = true
+          // Only lead the player across the opening once the logs can support them.
+          if (this.safar) {
+            const well = this.kuan.well
+            for (const fruit of this.things) {
+              if (fruit.s <= o.s || fruit.s > well.s + 8 || (fruit.kind !== 'mango' && fruit.kind !== 'guava')) continue
+              fruit.x = o.x * (1 - ease((fruit.s - o.s) / (well.s - o.s - 6)))
+            }
+          }
           this.events.push({ cue: 'span' })
         }
         return
@@ -1117,13 +1152,13 @@ export class Run {
   }
 
   private roll() {
-    const row = this.reaction
-    if (row) {
+    for (let i = this.reactions.length - 1; i >= 0; i--) {
+      const row = this.reactions[i]
       const start = row.front
       row.front += 52 * step
       for (const item of this.things) {
         if (item.s > Math.min(row.front, row.end)) break
-        if (item.used || item.s <= start || !['pots', 'jars', 'cane'].includes(item.kind)) continue
+        if (item.used || item.s <= start || item.rack !== row.rack || !['pots', 'jars', 'cane'].includes(item.kind)) continue
         this.crush(item)
         if (!row.hit) {
           row.hit = true
@@ -1132,7 +1167,7 @@ export class Run {
           this.link(120)
         }
       }
-      if (row.front >= row.end) this.reaction = undefined
+      if (row.front >= row.end) this.reactions.splice(i, 1)
     }
     if (this.terrain === 'market' && this.kuan?.passed === 'bridge' && this.at < 317) {
       const front = 303 + (this.at - 298) * 2.4
@@ -1265,7 +1300,7 @@ export class Run {
         if (this.diving) {
           if (!this.events.some(e => e.cue === 'shatter')) this.events.push({ cue: 'stomp' })
           for (const o of this.things) {
-            if (o.used || !breakable(o.kind)) continue
+            if (o.used || !breakable(o.kind) || (o.rack !== undefined && o.kind === 'pots')) continue
             const lateral = Math.max(0, Math.abs(o.x - this.x) - o.half)
             // Touchdown is between ticks. Include the distance swept during this step.
             const gap = Math.max(0, o.s - this.at, last - o.s)
@@ -1494,6 +1529,9 @@ export class Run {
           const radius = this.powerTime ? 12 : this.newYear ? this.reach : 7.2
           if (item.s > this.at + radius) break
           if (item.used || item.s < this.at - radius) continue
+          // A loaded rack owns its trailing pots. Titan can't steal the
+          // cascade, and a precision fan still needs a deliberate first hit.
+          if (item.rack !== undefined && (item.kind === 'pots' || item.fan || (this.level === 20 && !this.powerTime))) continue
           const light = item.kind === 'pots' || item.kind === 'jars' || (item.kind === 'cane' && item.s > bridge.exit)
           const market = this.terrain === 'market' && item.s > bridge.exit && item.kind !== 'wagon' && breakable(item.kind)
           if (market && item.kind === 'pots' && item.s >= 303 && this.kuan?.built) continue
@@ -1513,7 +1551,7 @@ export class Run {
       this.lapStart = this.time
       this.enterLap(this.newYear || this.raasta || this.safar ? this.next : course(this.lap, this.routeSeed, this.lapStart))
     }
-    if (last < axle + 4 && this.at >= axle + 4) this.events.push({ cue: 'surge' })
+    if (this.flooded && last < axle + 4 && this.at >= axle + 4) this.events.push({ cue: 'surge' })
     if (this.safar) {
       const gate = timeGate(this.lap)
       if (last < gate && this.at >= gate) this.events.push({ cue: 'slip' })

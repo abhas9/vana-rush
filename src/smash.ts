@@ -1,11 +1,10 @@
-import { lapsPerLevel, type Segment } from './levels.ts'
+import { lapsPerLevel, levels, type Pattern, type Segment } from './levels.ts'
 import type { Run, Thing } from './run.ts'
 
 export type Material = 'clay' | 'melon' | 'wood' | 'bamboo' | 'water' | 'flowers' | 'gulal'
 export type Filling = 'water' | 'flowers' | 'gulal' | 'mango'
 export const spectrum = [0xff1746, 0xff650a, 0xffd10a, 0x32ed65, 0x00cfff, 0x4642ff, 0xe71ae9]
 const fillings: Filling[] = ['water', 'gulal', 'flowers', 'mango']
-const patterns = ['matka', 'rainbow', 'zipper', 'wall', 'domino'] as const
 export interface Piece {
   kind: Material
   s: number
@@ -23,7 +22,7 @@ export interface Piece {
 export class SmashLane {
   readonly pieces: Piece[] = []
   readonly pins: Piece[] = []
-  readonly pattern?: typeof patterns[number]
+  readonly pattern?: Pattern
   readonly flanking: boolean
   private front = -1
   private strike = -1
@@ -33,7 +32,8 @@ export class SmashLane {
     const stage = lap % lapsPerLevel
     const descent = segment.profile === 2 || segment.profile === 3
     const market = segment.feature === 'market'
-    this.flanking = descent || market
+    this.pattern = levels[Math.floor(lap / lapsPerLevel)].smashes[stage]
+    this.flanking = descent || (market && this.pattern !== 'matka' && this.pattern !== 'wall')
     if (screen) {
       const side = Math.sign(screen.x)
       // The wheel kicks out at .45 m per metre after taking the second screen.
@@ -48,8 +48,6 @@ export class SmashLane {
     const span = market ? 70 : 76
     const shoulder = market ? 4.95 : 4.3
     // On auto-launches flank the flight path instead of hiding landing rings.
-    const index = (Math.floor(lap / lapsPerLevel) + stage) % patterns.length
-    this.pattern = this.flanking ? (['domino', 'zipper', 'rainbow'] as const)[index % 3] : patterns[index]
     const count = { matka: 50, rainbow: 7, zipper: 24, wall: 20, domino: 32 }[this.pattern]
     for (let i = 0; i < count; i++) {
       const t = i / (count - 1)

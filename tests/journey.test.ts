@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { action, axle, ford, lip, Run, swell, terraces } from '../src/run.ts'
+import { action, axle, ford, length, lip, Run, swell, terraces } from '../src/run.ts'
 import { chapterLength, chapters, completeLevel, journeyLaps, levels, levelsPerChapter, loadJourney,
   profileFor, storeJourney, totalStars } from '../src/safar.ts'
 
@@ -25,6 +25,27 @@ test('Safar never saves, scores or stamps as Endless', () => {
   for (let i = 0; i < 1200 && !run.hit && !run.finished; i++) assert.equal(run.step(0, false), undefined)
 })
 
+test('each approach has a distinct playable layout and a clear blessing choice', () => {
+  const seen = new Set<string>()
+  for (const [index, level] of levels.entries()) {
+    const run = Run.journey(Math.floor(index / levelsPerChapter), index % levelsPerChapter)
+    for (const section of level.sections) {
+      const gift = run.things.find(o => o.kind === 'blessing')!
+      const choices = run.things.filter(o => action(o) && action(o) !== 'smash').map(o => o.s)
+      if (run.kuan) choices.push(run.kuan.well.s)
+      assert.ok(choices.every(s => Math.abs(s - gift.s) >= 26) && !run.smash!.contains(gift.s), section.name)
+      if (section === level.sections.at(-1)) break
+      const layout = JSON.stringify([run.kuan?.well.s, run.things
+        .filter(o => !['mango', 'guava', 'crown', 'moon', 'tape'].includes(o.kind))
+        .map(o => [o.kind, o.s, o.x])])
+      assert.ok(!seen.has(layout), `Repeated course in ${level.name}: ${section.name}`)
+      seen.add(layout)
+      run.distance = (run.lap + 1) * length - .01
+      run.step(0, false)
+    }
+  }
+})
+
 test('nothing in the story asks for a reflex', () => {
   for (let i = 0; i < levels.length; i++) {
     const run = Run.journey(Math.floor(i / levelsPerChapter), i % levelsPerChapter)
@@ -34,6 +55,20 @@ test('nothing in the story asks for a reflex', () => {
       assert.equal(wall.sliding, false)
       assert.ok(!hazards(things).some(o => o.kind !== 'rock' && o.s < wall.s && wall.s - o.s < 34), `the wall at ${wall.s} m is too close behind`)
     }
+  }
+})
+
+test('the canal fruit only leads over the opening after a square wagon hit', () => {
+  for (const hit of [false, true]) {
+    const run = Run.journey(4, 1)
+    const wagon = run.things.find(o => o.kind === 'wagon')!
+    const well = run.kuan!.well
+    const crossing = run.things.filter(o => o.kind === 'mango' && Math.abs(o.s - well.s) < well.radius)
+    assert.ok(crossing.length && crossing.every(o => Math.abs(o.x) > well.radius))
+    run.distance += wagon.s - 1
+    run.x = hit ? wagon.x : 0
+    run.step(0, false)
+    assert.equal(crossing.every(o => o.x === well.x), hit)
   }
 })
 
@@ -57,6 +92,18 @@ test('classic chapters migrate; stars, best time and best score accumulate indep
     assert.equal(saved.best[15], par)
     assert.equal(saved.scores[15], 4000)
     assert.equal(totalStars(saved), 4)
+    saves.delete('vana.safar.3')
+    const previous = JSON.stringify({ reached: 2, unlocked: 12, tapes: 3, stars: [5, 7], best: [71], scores: [19800] })
+    saves.set('vana.safar.2', previous)
+    const rerouted = loadJourney()
+    assert.equal(rerouted.unlocked, 12)
+    assert.equal(rerouted.tapes, 3)
+    assert.equal(totalStars(rerouted), 5)
+    assert.equal(rerouted.best[0], 0)
+    assert.equal(rerouted.scores[0], 0)
+    storeJourney(rerouted)
+    assert.equal(saves.get('vana.safar.2'), previous)
+    saves.delete('vana.safar.3')
     saves.delete('vana.safar.2')
     saves.set('vana.safar.1', JSON.stringify({ reached: 5, tapes: 63, home: true, stars: [7], best: [142], scores: [33000] }))
     const migrated = loadJourney()

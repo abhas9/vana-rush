@@ -209,7 +209,9 @@ function causeway(models: T.Group, kit: Kit, maps: Record<string, T.Texture>, tr
   wood.onBeforeCompile = shader => trail.warnOnTrail(shader,
     'vec3(position.x * 10.8, -(instanceMatrix * vec4(position, 1.)).z, max(0., normal.y))')
   const planks = new T.InstancedMesh(new T.BoxGeometry(1, 0.24, 1), wood, 96)
-  const trim = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshLambertMaterial(), 192)
+  const trim = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial({
+    map: maps.alloy, bumpMap: maps.alloy, bumpScale: .017, roughness: .65, metalness: .19,
+  }), 192)
   const rims = new T.InstancedMesh(new T.BoxGeometry(0.14, 0.18, 1.04),
     new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.64, emissive: 0x281507 }), 192)
   const marker = new T.Mesh(new T.PlaneGeometry(2.16, 1.7), pigment(maps.arrows, 0xff5626, maps.stoneNormal))
@@ -240,8 +242,9 @@ function causeway(models: T.Group, kit: Kit, maps: Record<string, T.Texture>, tr
     const feature = run.segment?.feature
     const roof = feature === 'roof', truck = feature === 'truck', rail = feature === 'rail'
     const hard = roof || truck || rail || feature === 'flyover'
-    wood.map = hard ? maps['kit-concrete'] : kit.Wood.map
+    wood.map = hard ? rail || truck ? maps.alloy : maps.slab : kit.Wood.map
     wood.normalMap = hard ? maps.stoneNormal : kit.Wood.normalMap
+    wood.normalScale.setScalar(hard ? .31 : 1)
     let n = 0, details = 0
     for (const side of [-1, 1]) {
       const fast = side * fork.x > 0
@@ -462,13 +465,14 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
   for (const key of [...Object.keys(templates), ...skins.keys()]) pools.set(key, [])
   function take(run: Run, item: Thing, kind: keyof typeof templates, place: Biome) {
     const skin = `${kind}:${place}`
-    const key = item.train ? 'coach' : item.vehicle ? place === 'highway' ? 'truck' : item.s % 2 ? 'tuk' : 'ambassador'
+    const key = item.fan ? item.kind === 'pots' ? 'single' : 'fanCart' :
+      item.train ? 'coach' : item.vehicle ? place === 'highway' ? 'truck' : item.s % 2 || run.level === 2 ? 'tuk' : 'ambassador'
       : skins.has(skin) ? skin : kind
-    const model = pools.get(key)!.pop() ?? (skins.get(key) ?? templates[kind]).clone()
+    const model = pools.get(key)!.pop() ?? (skins.get(key) ?? templates[key as keyof typeof templates]).clone()
     model.userData.pool = key
     if (!model.parent) models.add(model)
     model.position.set(bend(item.s) + item.x, run.ground(item.s, item.x), -item.s)
-    if (breakable(kind)) {
+    if (breakable(item.kind)) {
       model.rotation.set(0, obstacleYaw(item.s), 0, 'YXZ')
       if (run.smash) {
         bank.setFromUnitVectors(up, groundNormal(run, item.s, item.x, item.vehicle ? 1.2 : .55))
@@ -525,7 +529,7 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
         pad.position.y += item.vehicle ? .14 : .093
         pad.rotation.set(model.rotation.x, obstacleYaw(item.s), model.userData.bank, 'YXZ')
         pad.rotateX(-Math.PI / 2)
-        pad.scale.set(item.half * 1.83, item.vehicle ? 2.46 : 1.84, 1)
+        pad.scale.set(item.half * 2.13, item.vehicle ? 2.72 : item.fan ? 2.25 : 1.84, 1)
         pad.updateMatrix()
         footprints.setMatrixAt(footprints.count++, pad.matrix)
       }

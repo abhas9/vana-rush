@@ -22,7 +22,14 @@ https://sketchfab.com/3d-models/730023dc312a45668e0734bf6c66c265
 Flats, bazaar, station, stepwell, metro, signs, pylons and other structures:
 original Blender models. Chapter skies, building fronts and story paintings:
 FLUX.2 Pro via Microsoft Foundry. Story films: MiniMax H3 Max via fal.
-Signs are set in Hind and Rozha One (SIL OFL 1.1, Indian Type Foundry).
+Street kit signs are set in Hind and Rozha One (SIL OFL 1.1, Indian Type Foundry).
+Safar level sets: original geometry built in Three.js with the street kit.
+kit-slab, kit-alloy, kit-canvas and kit-marble: procedural surface patterns
+using grain from the existing rock, basalt, concrete, plaster and rust maps.
+kit-prints.webp: original shop signs, fabric and paint patterns weathered
+with the street and plank textures. Lettering rendered with Kohinoor
+Devanagari and Arial Bold. No font files from those faces are distributed.
+sky-valley.webp: reworked clouds and hills from the Narmada painting.
 Real places, a fictional future. The radio station and businesses are invented.
 
 Rex: AI-generated with Tripo, adapted for this game with Blender mesh
