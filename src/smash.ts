@@ -13,6 +13,7 @@ export interface Piece {
   side: number
   index: number
   fill?: Filling
+  cargo?: { scale: number; deckEnd?: boolean }
   thickness: number
   broken: boolean
 }

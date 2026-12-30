@@ -3,6 +3,92 @@ import { test } from 'node:test'
 import { Run, action, length, bridge } from '../src/run.ts'
 import { levels, levelsPerChapter } from '../src/levels.ts'
 import { Tutorial } from '../src/tutorial.ts'
+import { MobileControls } from '../src/mobile.ts'
+
+test('Ring Road taps single, shelf and tyre without advancing the ordinary smash score', () => {
+  const plain = Run.journey(), run = Run.journey()
+  function advance(s: number) {
+    while (run.at < s && !run.hit) {
+      run.step(0, false)
+      plain.step(0, false)
+    }
+  }
+  advance(35)
+  run.tap()
+  advance(41)
+  assert.equal(run.cargo!.broken, 1)
+  run.tap()
+  advance(51)
+  assert.equal(run.cargo!.broken, 6)
+  run.tap()
+  advance(54)
+  assert.ok(run.cargo!.broken > 6 && run.cargo!.broken < 31)
+  const wheel = run.cargo!.waves[0]
+  const speed = wheel.speed
+  run.tap()
+  advance(57)
+  assert.ok(wheel.speed > speed)
+  advance(78)
+  assert.equal(run.cargo!.broken, 31)
+  assert.equal(plain.cargo!.broken, 0)
+  for (const key of ['distance', 'time', 'score', 'energy', 'speed', 'lead', 'combo', 'crushed', 'wrecked', 'skillCount'] as const) {
+    assert.equal(run[key], plain[key], key)
+  }
+  assert.deepEqual(run.things, plain.things)
+  assert.equal(run.lines!.best, undefined)
+})
+
+test('a held steering finger can coexist with a second tap; drag, swipe, pause and cancel cannot smash', () => {
+  const point = (pointerId: number, clientX = 0, clientY = 0) => ({ pointerId, clientX, clientY, timeStamp: 10 }) as PointerEvent
+  Object.defineProperties(globalThis, {
+    window: { value: { isSecureContext: false }, configurable: true },
+    innerWidth: { value: 390, configurable: true },
+  })
+  try {
+    const run = Run.journey()
+    while (run.at < 36) run.step(0, false)
+    const input = new MobileControls()
+    input.begin(point(1), run)
+    input.move(point(1, 12), run)
+    input.begin(point(2), run)
+    input.release(point(2), run)
+    run.step(0, false)
+    assert.ok(input.direction(run) > 0)
+    assert.equal(run.cargo!.broken, 1)
+    input.release(point(1), run)
+    input.begin(point(3), run)
+    input.release(point(3, 0, 40), run)
+    assert.ok(run.autoDuck)
+    input.begin(point(4), run)
+    input.end(4, true)
+    input.release(point(4), run)
+    input.begin(point(5), run)
+    input.releaseDrag()
+    input.release(point(5), run)
+    run.step(0, false)
+    assert.equal(run.cargo!.broken, 1)
+  } finally {
+    Reflect.deleteProperty(globalThis, 'window')
+    Reflect.deleteProperty(globalThis, 'innerWidth')
+  }
+})
+
+test('the next strike survives the wait between shelves, but not a retry or mode switch', () => {
+  const run = Run.journey()
+  while (run.at < 36) run.step(0, false)
+  run.tap()
+  const start = run.time
+  while (run.at < 138) run.step(0, false)
+  assert.ok(run.time - start > 4)
+  run.tap()
+  run.step(0, false)
+  assert.equal(run.events.find(e => e.sweep)?.sweep?.count, 5)
+  assert.equal(Run.journey().cargo!.broken, 0)
+  for (const other of [new Tutorial(), Run.midnight(), new Run(0)]) {
+    other.tap()
+    assert.equal(other.cargo, undefined)
+  }
+})
 
 test('hitting a loaded stand lights the way ahead; the bypass stays dark', () => {
   for (const hit of [false, true]) {

@@ -7,7 +7,7 @@ const labels = {
 }
 type Move = keyof typeof labels
 type Trick = 'whip' | 'drag' | 'chakri'
-export type TailCue = 'peak' | 'windup' | 'carry' | 'link' | 'bank' | 'drop'
+export type TailCue = 'windup' | 'carry' | 'link' | 'bank' | 'drop'
 export type TailTap = { takeoff: number; trick: Trick }
 export type Line = { moves: Move[]; perfects: number }
 
@@ -47,24 +47,33 @@ export class TailLines {
   banked?: Line
   until = 0
   takeoff = -1
-  falling = false
+  trick: Trick = 'whip'
   marked: false | 'jump' | 'rail' = false
   move?: Trick
   started = 0
   side = 1
   surface: 'water' | 'metal' | 'flowers' | 'clay' | 'stone' = 'stone'
   private fired = false
+  private late?: { time: number; takeoff: number; perfect: boolean }
   private diveInTime = false
   private wheelLap = -1
   private bothScreens = false
   private ground?: { move: 'duck' | 'rack' | 'car'; time: number; x: number }
 
-  launch(time: number) {
-    this.ground = undefined
-    this.takeoff = time
+  launch(run: Run) {
+    this.ground = this.late = undefined
+    this.takeoff = run.time
     this.marked = false
-    this.falling = this.fired = false
+    this.fired = false
     this.move = undefined
+    // Pick once at takeoff, not at the apex. The second jump cashes in the
+    // first, and a terrace or broken crossing can lead into a ground finish.
+    const ahead = run.speed * 4.6
+    const follow = run.things.some(o => !o.used && o.s > run.at + 24 && o.s <= run.at + ahead &&
+      (o.kind === 'low' || o.rack === o.s)) ||
+      ((run.terrain === 'steps' || run.terrain === 'chute') && run.at > 118 && run.at < 179) ||
+      (run.branch && !run.routeOpen && run.at < 169)
+    this.trick = !this.live && follow ? 'drag' : 'whip'
   }
 
   tap(run: Run, tap: TailTap) {
@@ -72,6 +81,15 @@ export class TailLines {
     this.move = tap.trick
     this.started = run.time
     this.side = Math.abs(run.vx) > 1 ? -Math.sign(run.vx) : run.x > 0 ? -1 : 1
+  }
+
+  lateTap(run: Run, flight?: number) {
+    if (!this.late || this.move) return false
+    const held = flight === this.late.takeoff
+    if ((!held && flight !== -1) || run.time - this.late.time > (held ? .3 : .2) + 1e-9) return false
+    this.move = this.trick
+    this.started = run.time
+    return true
   }
 
   private add(run: Run, move: Move, perfect = false) {
@@ -118,11 +136,12 @@ export class TailLines {
     this.drop(run)
     this.ground = undefined
     this.move = undefined
+    this.late = undefined
     this.takeoff = this.wheelLap = -1
     this.diveInTime = false
   }
 
-  resolve(run: Run, previousY: number) {
+  resolve(run: Run) {
     const events = run.events
     if (run.hit || run.swing || events.some(e => e.cue === 'graze' || e.cue === 'blocked')) {
       this.interrupt(run)
@@ -132,25 +151,29 @@ export class TailLines {
       this.diveInTime = !!this.live && run.time <= this.until
       this.move = undefined
       this.takeoff = -1
+      this.late = undefined
     }
     // Count the player's commitment, not the later impact. Short automatic
     // bounces neither buy time nor steal the final Stomp from the player.
     const expired = this.live && run.time > this.until
-    const committed = this.takeoff >= 0 && this.takeoff <= this.until && !run.launched
+    if (this.late && !this.move && (run.y || run.time - this.late.time > .3)) this.late = undefined
+    const start = this.late?.takeoff ?? this.takeoff
+    const committed = start >= 0 && start <= this.until && !run.launched
     if (expired && !committed && !this.diveInTime) this.drop(run)
 
-    if (this.takeoff >= 0 && run.y) {
-      if (!this.falling && previousY > run.y) {
-        this.falling = true
-        if (!this.move && !run.launched) events.push({ cue: 'tail', tail: 'peak' })
-      }
-      if (this.move && !this.fired) {
-        this.fired = true
-        events.push({ cue: 'tail', tail: 'windup' })
-      }
+    if (this.move && !this.fired) {
+      this.fired = true
+      events.push({ cue: 'tail', tail: 'windup' })
     }
     if (!run.y) {
       const axle = events.some(e => e.cue === 'axle')
+      const perfect = this.late?.perfect || events.some(e => e.cue === 'perfect')
+      if (this.move) {
+        run.cargo?.land(!!this.live || this.move === 'chakri')
+        this.late = undefined
+      } else if (this.takeoff >= 0 && this.marked && events.some(e => e.cue === 'land')) {
+        this.late = { time: run.time, takeoff: this.takeoff, perfect }
+      }
       if (axle || events.some(e => e.cue === 'shatter')) {
         if (this.live) this.add(run, axle ? 'axle' : run.terrain === 'steps' ? 'pool' : 'log')
         else if (axle && run.routeOpen) {
@@ -161,8 +184,8 @@ export class TailLines {
         this.drop(run)
       } else if (this.move && (this.marked || this.move === 'chakri')) {
         const roof = this.move === 'drag' && this.marked === 'rail'
-        this.add(run, roof ? 'rail' : this.move, events.some(e => e.cue === 'perfect'))
-      } else if (expired) this.drop(run)
+        this.add(run, roof ? 'rail' : this.move, perfect)
+      } else if (expired && !this.late) this.drop(run)
       this.move = undefined
       this.takeoff = -1
       this.diveInTime = false

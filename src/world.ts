@@ -478,6 +478,12 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
         break
       case 'route': blessing.set(0xffd54a); pulse = boost = 1; break
       case 'chain': tremor = .085; boost = .36; break
+      case 'sweep':
+        if (event.sweep?.heavy) {
+          tremor = Math.max(tremor, .095)
+          landing = Math.max(landing, .72)
+        }
+        break
       case 'span': case 'pass': case 'milestone': case 'market': case 'jugaad': case 'pail':
       case 'lantern': case 'finish': case 'minute': case 'cascade': case 'shortcut':
         blessing.set(0xffb23c)

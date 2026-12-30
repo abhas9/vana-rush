@@ -292,19 +292,27 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
   function burst(run: Run, p: Piece) {
     const { kind, s, index, fill } = p
     const x = bend(s) + p.x, y = run.ground(s, p.x) + p.lift
-    const sign = p.side || Math.sign(p.x - run.x) || (index % 2 ? -1 : 1)
-    const amount = density * (air.quiet ? .27 : 1)
+    // Flick the front of the load back into view. Flinging everything
+    // outwards loses almost the whole impact off the edge of a phone.
+    const sign = p.cargo ? -p.side : p.side || Math.sign(p.x - run.x) || (index % 2 ? -1 : 1)
+    const amount = density * (air.quiet ? .27 : 1) * (p.cargo && index ? .58 : 1)
     const wall = run.smash?.pattern === 'wall' && (kind === 'wood' || kind === 'bamboo')
     const force = wall ? .77 + .44 * p.thickness : 1
     const colour = spectrum[index % spectrum.length]
     const contents = fill ?? kind
+    if (p.cargo?.deckEnd) {
+      for (let i = 0; i < 10 * amount; i++) {
+        planks.spawn(x, y + .37, -s, rand() * 9 - 4.5, 3 + rand() * 6, -13 - rand() * 8,
+          .73, .09, .16, .54, i % 2 ? 0x995433 : 0xffb865)
+      }
+    }
     if (kind === 'clay' || kind === 'melon' || kind === 'gulal') {
       const shards = kind === 'melon' ? rind : fragments
       for (let i = 0; i < 8 * amount; i++) {
         const dx = (rand() - .5) * .92
         const v = sign * 4 + dx * 12
-        const size = .14 + .22 * rand()
-        shards.spawn(x + dx, y + .48, -s, v, 1 + rand() * 6, -8 - rand() * 10,
+        const size = (p.cargo ? .23 : .14) + .22 * rand()
+        shards.spawn(x + dx, y + .48, -s, v, 1 + rand() * (p.cargo ? 9 : 6), (p.cargo ? -17 : -8) - rand() * 10,
           size, size, size, .57, i % 3 ? 0xffecd4 : 0xffffff)
       }
     }
@@ -332,11 +340,11 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
       const high = wet && !fill
       for (let i = 0; i < (high ? 54 : 22) * amount; i++) {
         const side = sign * (2 + rand() * 8)
-        const r = .032 + rand() * .092
+        const r = (p.cargo ? .065 : .032) + rand() * .092
         if (!wet && i % 3 === 0) {
           bits.spawn(x, y + .64, -s, side, 2 + rand() * 7, -14, .055, .1, .055, .5, 0x39151c)
         } else spray.spawn(x + rand() - .5, y + (high ? 1.24 : .6), -s, side, 1 + rand() * (high ? 11 : 6),
-          -6 - rand() * 16, r, r * (high ? 4 : 1.9), r, .54, wet ? (i % 3 ? 0x59d7ff : 0xf1ffff) : i % 2 ? 0xff193d : 0xff5344)
+          (p.cargo ? -17 : -6) - rand() * 16, r, r * (high ? 4 : 1.9), r, .54, wet ? (i % 3 ? 0x59d7ff : 0xf1ffff) : i % 2 ? 0xff193d : 0xff5344)
       }
       if (high) {
         for (let i = 0; i < 4 * amount; i++) metal.spawn(x, y + 1, -s, sign * (3 + rand() * 7),
@@ -356,8 +364,20 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
       }
     }
   }
-  function emit(run: Run, { cue, item, piece, power, side = 1, tail }: Event) {
+  function emit(run: Run, { cue, item, piece, power, side = 1, tail, sweep }: Event) {
     if (piece) return burst(run, piece)
+    if (sweep) {
+      if (air.quiet || !sweep.target) return
+      const n = (sweep.heavy ? 42 : 20) * density
+      for (let i = 0; i < n; i++) {
+        const t = i / n, s = run.at + t * (sweep.target.s - run.at)
+        const sign = sweep.landing && sweep.heavy && i % 2 ? -sweep.side : sweep.side
+        const lateral = run.x + (sign * 4.65 - run.x) * Math.sin(t * Math.PI / 2)
+        glitter.spawn(bend(s) + lateral, run.ground(s, lateral) + .41 + rand() * .48, -s, sign * 3, 1 + rand() * 4,
+          -16 - rand() * 11, .067, .095, .42, .12 + .14 * t, i % 2 ? 0xffd75e : 0xfff4ca)
+      }
+      return
+    }
     if (cue === 'land' && run.lines?.live && run.terrain === 'steps' && air.motion) {
       const ripple = ripples[run.at < 215 ? 0 : 1]
       ripple.born = run.time
@@ -591,9 +611,10 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
         }
       }
       if (reduced || (run.level === 29 && run.levelDistance > 1675)) trail.reset()
-      else if (line && (line.move || line.live) && !run.diving && !run.nearCollapse && !run.hit && !run.finished) {
+      else if (line && (line.move || line.live || (run.cargo && run.time - run.cargo.swung < .32)) &&
+        !run.diving && !run.nearCollapse && !run.hit && !run.finished) {
         tailTip(tip)
-        const scrape = line.live && !run.y
+        const scrape = line.live && !run.y && (!run.cargo || run.time - run.cargo.swung >= .32)
         if (scrape) {
           const s = -tip.z
           tip.y = run.ground(s, tip.x - bend(s)) + .11
@@ -607,6 +628,18 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
             .077, kind === 'metal' ? .036 : .11, kind === 'metal' ? .32 : .066, .34, tailColours[kind])
         }
       } else trail.draw(run, undefined)
+      if (run.cargo && !air.quiet && dt > 0) for (const { load, front, heavy } of run.cargo.waves) {
+        if (!heavy) continue
+        const side = load.side, x = bend(front) + side * 4.15, y = run.ground(front, side * 4.15)
+        const water = load.reaction === 'water'
+        if (water) clouds.spawn(x, y + .47, -front, side * 3, 2, -19, 2, 1.8, 1, .27, 0xaeecff)
+        for (let i = 0; i < dt * density * (water ? 280 : 90); i++) {
+          if (water) spray.spawn(x, y + .38, -front, side * (rand() * 9 - 2), 4 + rand() * 6, -26,
+            .075, .4, .075, .46, i % 2 ? 0x68dcff : 0xe7ffff)
+          else glitter.spawn(x, y + .18, -front, side * (rand() * 5 - 2), 1 + rand() * 4, -17,
+            .06, .12, .22, .26, i % 2 ? 0xff7825 : 0xffe997)
+        }
+      }
       if (dt > 0 && (run.nearCollapse || run.nearWell) && !run.hit && !run.finished) {
         const s = run.at - run.trailLead
         for (let i = 0; i < dt * density * (reduced ? 40 : 138); i++) {

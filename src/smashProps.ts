@@ -116,6 +116,30 @@ function mound() {
   return paint(g, 'powder')
 }
 
+function tyre() {
+  return mergeGeometries([
+    paint(new T.TorusGeometry(.43, .16, 8, 20), 'metal', 0x2d2926),
+    paint(new T.CylinderGeometry(.33, .33, .21, 16).rotateX(Math.PI / 2), 'metal'),
+    paint(new T.CylinderGeometry(.14, .14, .29, 10).rotateX(Math.PI / 2), 'brass'),
+    ...[-.11, .11].map(z => paint(new T.TorusGeometry(.285, .032, 4, 16).translate(0, 0, z), 'brass')),
+  ]).rotateY(Math.PI / 2)
+}
+
+function handcart() {
+  const parts = [
+    paint(new T.BoxGeometry(1.06, .12, 4).translate(0, .32, 0), 'plank'),
+  ]
+  for (const x of [-.5, .5]) {
+    parts.push(paint(new T.BoxGeometry(.08, .15, 4.08).translate(x, .44, 0), 'trim'))
+    for (const z of [-1.44, 1.44]) {
+      parts.push(tyre().scale(.33, .33, .33).translate(x, .19, z))
+      parts.push(paint(new T.BoxGeometry(.084, .43, .13).translate(x, .49, z), 'brass'))
+      parts.push(paint(new T.BoxGeometry(.09, .11, .16).translate(x, .55, z), 'jute'))
+    }
+  }
+  return mergeGeometries(parts)
+}
+
 // One draw per visible material, even for the fifty-pot run. Only the
 // instance transforms change when a domino tips or a pot bursts.
 export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string, T.Texture>, low: boolean) {
@@ -127,8 +151,8 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
   const fresh = material.clone()
   fresh.bumpScale = .012
   const ink = new T.Color()
-  function batch(geometry: T.BufferGeometry, mat: T.Material = material) {
-    const mesh = new T.InstancedMesh(geometry, mat, 64)
+  function batch(geometry: T.BufferGeometry, mat: T.Material = material, capacity = 64) {
+    const mesh = new T.InstancedMesh(geometry, mat, capacity)
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     mesh.setColorAt(0, ink)
     mesh.frustumCulled = false
@@ -139,21 +163,22 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
     return mesh
   }
   const meshes = {
-    clay: batch(paint(matka())),
-    melon: batch(stripedMelon(), fresh),
-    water: batch(tank(), metal),
-    flowers: batch(basket()), wood: batch(crate()), bamboo: batch(bundle()),
+    clay: batch(paint(matka()), material, 192),
+    melon: batch(stripedMelon(), fresh, 192),
+    water: batch(tank(), metal, 128),
+    flowers: batch(basket(), material, 128), wood: batch(crate()), bamboo: batch(bundle()),
+    cart: batch(handcart(), material, 24), tyre: batch(tyre(), metal, 8),
     gulal: batch(mergeGeometries([
       paint(turned([[.45, 0], [.48, .08], [.37, .17], [.38, .26], [.72, .44], [.83, .67], [.84, .78], [.77, .81], [0, .7]]), 'brass'),
       band(.82, .77, 'brass', 0xffdb8c), band(.74, .51, 'brass', 0x8e4424), band(.46, .07, 'brass'),
     ]), metal),
     fill: batch(mound()),
     fruit: batch(mergeGeometries([-.09, .09].map(x => paint(new T.SphereGeometry(.112, 9, 6)
-      .scale(1, 1.38, 1).rotateZ(x * 6).translate(x, 0, 0), 'flower'))), fresh),
+      .scale(1, 1.38, 1).rotateZ(x * 6).translate(x, 0, 0), 'flower'))), fresh, 192),
     surface: batch(paint(new T.CircleGeometry(.213, 14).rotateX(-Math.PI / 2), 'metal'), fresh),
     shadow: batch(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({
       map: glow, transparent: true, opacity: .93, color: 0x1c100a, depthWrite: false,
-    })),
+    }), 160),
   }
   const batches = Object.values(meshes)
   const pose = new T.Object3D()
@@ -175,16 +200,16 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
     mesh.setMatrixAt(mesh.count, pose.matrix)
     mesh.setColorAt(mesh.count++, ink.setHex(colour))
   }
-  function draw(run: Run, p: Piece, t: number, reduced: boolean, pin: boolean) {
+  function draw(run: Run, p: Piece, t: number, reduced: boolean, pin: boolean, rattle = 0) {
     const gap = p.s - run.at
     if (p.broken || gap < -3 || gap > 76) return
     const wall = !pin && run.smash!.pattern === 'wall'
     const seed = Math.sin(p.index * 14.71 + p.x * 22)
     const round = !wall && !pin && p.kind !== 'bamboo'
-    const scale = round ? 1 + .055 * seed : 1
+    const scale = p.cargo?.scale ?? (round ? 1 + .055 * seed : 1)
     const yaw = obstacleYaw(p.s) + (round || pin ? seed * (p.kind === 'water' ? .28 : 1.7) : 0)
     const { base, normal, bank } = seats.get(p) ?? fit(run, p)
-    const sway = !reduced && run.titan ? .06 * (1 - T.MathUtils.smoothstep(gap, 2, 14)) * Math.sin(t * 36 + p.s) : 0
+    const sway = !reduced && (run.titan || rattle) ? (.06 * (1 - T.MathUtils.smoothstep(gap, 2, 14)) + rattle) * Math.sin(t * 36 + p.s) : 0
     const lean = reduced ? 0 : run.smash!.tilt(p)
     pose.position.copy(base)
     pose.rotation.set(-lean * 1.14, yaw, sway, 'YXZ')
@@ -218,6 +243,61 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
     pose.scale.set(wall ? 8.5 : p.kind === 'clay' ? 2.3 : 3.55, 1, wall ? 1.6 + p.thickness : 3.1)
     show(meshes.shadow)
   }
+  function seat(run: Run, s: number, x: number) {
+    pose.position.set(bend(s) + x, run.ground(s, x), -s)
+    pose.quaternion.setFromUnitVectors(up, groundNormal(run, s, x))
+    pose.rotateY(obstacleYaw(s))
+  }
+  function cargo(run: Run, t: number, reduced: boolean) {
+    const stock = run.cargo!
+    const ready = stock.ready(run)
+    for (const pile of stock.loads) {
+      const gap = pile.s - run.at
+      if (gap > 47 || gap < -23) continue
+      const wave = stock.waves.find(w => w.load === pile)
+      for (const p of pile.pieces) {
+        const rattle = wave && Math.abs(p.s - wave.front) < 4 ? .22 : pile === ready ? .065 : 0
+        draw(run, p, t, reduced, true, rattle)
+      }
+      for (const deck of pile.decks) {
+        if (deck.last.broken || deck.s < run.at - 5) continue
+        seat(run, deck.s, pile.side * 4.65)
+        pose.scale.set(1, 1, deck.depth / 4)
+        if (wave && !reduced && Math.abs(deck.s - wave.front) < 2.3) pose.rotateZ(-pile.side * .18)
+        show(meshes.cart, pile === ready ? 0xffedab : 0xe6dfd5)
+        pose.translateY(.07)
+        pose.scale.set(2.7, 1, deck.depth * 1.5)
+        show(meshes.shadow)
+      }
+    }
+    for (const wave of stock.waves) {
+      if (!wave.heavy) continue
+      const { side, reaction } = wave.load
+      if (reaction === 'tyre') {
+        const roll = (wave.front - wave.origin) / 10
+        const hop = reduced ? 0 : Math.abs(Math.sin(roll * Math.PI * 2))
+        seat(run, wave.front, side * (3.62 - 1.18 * Math.sin(roll * Math.PI)))
+        pose.translateY(.08)
+        pose.scale.set(2.4, 1, 3)
+        show(meshes.shadow)
+        pose.translateY(.86 + hop * .64)
+        pose.rotateY(side * .54 * Math.cos(roll * Math.PI))
+        pose.rotateZ(-side * .19)
+        pose.rotateX(-wave.front * 1.46)
+        pose.scale.setScalar(1.57)
+        show(meshes.tyre)
+      } else if (reaction === 'spill') {
+        for (let i = 0; i < 3; i++) {
+          seat(run, wave.front - i * .95, side * (3.3 + .72 * Math.sin(i * 3 + wave.front * .4)))
+          pose.translateY(.45)
+          pose.rotateX(-wave.front * 2)
+          pose.translateY(-.45)
+          pose.scale.setScalar(.82)
+          show(meshes.melon)
+        }
+      }
+    }
+  }
   return (run: Run, t: number, idle: boolean, reduced: boolean) => {
     for (const mesh of batches) mesh.count = 0
     if (!idle && run.smash) {
@@ -231,6 +311,7 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
       fresh.color.copy(material.color)
       for (const p of run.smash.pins) draw(run, p, t, reduced, true)
       for (const p of run.smash.pieces) draw(run, p, t, reduced, false)
+      if (run.cargo) cargo(run, t, reduced)
     }
     for (const mesh of batches) {
       mesh.visible = mesh.count > 0

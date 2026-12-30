@@ -2,6 +2,7 @@ import { firstGate, Kuan, milestoneBell, raastaEnd, recurringWell, wagon, type I
 import { chapterAt, profileFor, timeGate } from './safar.ts'
 import { finishDistance, lapsPerLevel, levelLength, levels, levelsPerChapter, segmentAt } from './levels.ts'
 import { SmashLane, type Piece } from './smash.ts'
+import { Cargo, type Sweep } from './cargo.ts'
 import { TailLines, type TailCue, type TailTap } from './tailLines.ts'
 
 export const step = 1 / 60
@@ -180,8 +181,8 @@ export type Cue = 'bite' | 'smash' | 'jump' | 'duck' | 'land' | 'grow' | 'crash'
   | 'span' | 'pass' | 'graze' | 'milestone' | 'jugaad' | 'swing' | 'pail' | 'market'
   | 'perfect' | 'power' | 'route' | 'chain' | 'burst'
   | 'sprint' | 'blessing' | 'blocked' | 'torch' | 'lantern' | 'finish' | 'minute' | 'wish' | 'miss' | 'chapter' | 'tape' | 'slip' | Secret
-  | 'tail' | 'clearBeam'
-export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; bell?: number; piece?: Piece; tail?: TailCue; direct?: boolean }
+  | 'tail' | 'clearBeam' | 'sweep'
+export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; bell?: number; piece?: Piece; tail?: TailCue; direct?: boolean; sweep?: Sweep }
 
 // This is the only obstacle classification, shared by collision, signs and HUD.
 export function action(o: Thing) {
@@ -588,6 +589,7 @@ export class Run {
   private reactions: { front: number; end: number; rack?: number; hit?: boolean; direct?: boolean }[] = []
   litTo = 0
   smash?: SmashLane
+  cargo?: Cargo
   lines?: TailLines
   raasta?: Raasta
   // How each well was passed, for the daily goals.
@@ -723,6 +725,7 @@ export class Run {
     run.distance = run.level * levelLength
     run.ranks.guard = 1
     run.lines = new TailLines()
+    run.cargo = new Cargo()
     run.enterLap(journeyCourse(run.lap))
     return run
   }
@@ -737,6 +740,7 @@ export class Run {
     } else if (this.endless) this.kuan = new Kuan(undefined, this.profile, this.raasta)
     this.things = things
     this.fork = things.find(o => o.kind === 'fork')
+    this.cargo?.stock(this)
     this.cart = things.find(o => o.kind === 'cart') ?? { ...this.cart, used: true }
     if (this.safar) this.next = (this.lap + 1) % lapsPerLevel ? journeyCourse(this.lap + 1) : []
     else this.next = this.raasta ? [] : this.newYear ? (this.lap ? [] : midnightCourse(1)) :
@@ -935,7 +939,15 @@ export class Run {
     const line = this.lines
     if (!line || line.takeoff < 0 || line.move || !this.y || this.diving || this.diveQueued || this.swing || this.bound) return
     if (this.launched && (this.at <= axle || this.onTarget)) return
-    return { takeoff: line.takeoff, trick: this.launched ? 'chakri' : line.falling ? 'drag' : 'whip' }
+    return { takeoff: line.takeoff, trick: this.launched ? 'chakri' : line.trick }
+  }
+
+  tap(flight = this.lines?.takeoff) {
+    if (!this.cargo || !this.lines || this.finished || this.hit || this.swing || this.diving || this.diveQueued || this.bound) return
+    if (this.y) {
+      const tap = this.tailTap
+      if (tap && tap.takeoff === flight) this.lines.tap(this, tap)
+    } else if (!this.lines.lateTap(this, flight) && flight === -1) this.cargo.tap()
   }
 
   jump(tricks = true) {
@@ -1306,7 +1318,7 @@ export class Run {
         this.airSpeed = 10.2 + clamp(rise / .72, -1, 5)
       } else this.airSpeed = launch ? 12.1 : 9.9 + clamp(slope * this.speed, -2, 3)
       this.buffer = 0
-      if (!ledge) this.lines?.launch(this.time)
+      if (!ledge) this.lines?.launch(this)
       this.events.push({ cue: ledge ? 'bound' : launch ? 'launch' : 'jump' })
     } else if (this.y && pressed && !this.diving) {
       this.diving = true
@@ -1496,7 +1508,6 @@ export class Run {
     const stride = this.stride
     this.stride += dx / (5.46 * this.size)
     this.roll()
-    const previousY = this.y
     const duck = !this.swing && this.flight(last, oldX, down || this.autoDuck)
     const challenge = this.kuan
     if (challenge && this.at >= last) {
@@ -1759,7 +1770,8 @@ export class Run {
       }
     }
     if (!this.hit) this.smash?.update(this, step)
-    this.lines?.resolve(this, previousY)
+    this.lines?.resolve(this)
+    if (!this.hit) this.cargo?.update(this, step)
     if (this.starter && this.endless && this.distance >= firstGate + 2) {
       this.starter = false
       this.ranks.guard = 1

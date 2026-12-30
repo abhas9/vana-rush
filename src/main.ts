@@ -55,9 +55,7 @@ let vibrateAfter = 0
 let effectsOnly = false
 let vibration = true
 let firstRun = true
-let tailLesson = 0
-let lessonJump = -1
-let introJump: Thing | undefined
+let wreckLesson = 0
 let holdNoticeUntil = 0
 let ending = 0
 let lastBell = -1
@@ -79,7 +77,7 @@ try {
   vibration = localStorage.getItem('vana.vibration') !== '0'
   best = Number(localStorage.getItem('rush2.best')) || 0
   firstRun = !best && !localStorage.getItem('vana.started')
-  tailLesson = Number(localStorage.getItem('vana.tailLesson')) || 0
+  wreckLesson = Number(localStorage.getItem('vana.wreckLesson')) || 0
   if (localStorage.getItem('vana.moon')) secrets.add('moon')
   if (localStorage.getItem('vana.crown')) secrets.add('crown')
 } catch { /* The game also works without persistent storage. */ }
@@ -135,9 +133,7 @@ el('vibration').onclick = () => {
 }
 el('resetHints').onclick = () => {
   mobile?.resetHints()
-  learnTail(0)
-  lessonJump = -1
-  introJump = undefined
+  learnWreck(0)
   teachWell = true
   text('resetHints', 'Hints reset')
 }
@@ -364,7 +360,8 @@ function showCampaign(clear?: LevelClear) {
     goal.classList.toggle('gold', earned)
     goal.setAttribute('aria-label', `${goal.textContent}: ${earned ? 'star earned' : 'not earned'}`)
   })
-  text('attempt', ready ? '' : `${clock(run.levelTime, true)}  ·  ${scoreLine()}`)
+  const cargo = run.cargo?.broken
+  text('attempt', ready ? '' : `${clock(run.levelTime, true)}  ·  ${scoreLine()}${cargo ? `  ·  Cargo: ${cargo}` : ''}`)
   const firstTime = i === journey.unlocked && !journey.home && i < levels.length - 1
   const duration = firstTime ? '60–90 sec  ·  Finish to unlock the next level' : '60–90 sec  ·  No personal best yet'
   text('records', journey.best[i] ? `Best  ${clock(journey.best[i], true)}  ·  ${points.format(journey.scores[i])} pts` +
@@ -717,16 +714,14 @@ function flash(message: string, milestone: boolean | 'titan' = false) {
     { duration: milestone ? 1450 : 990, fill: 'forwards' })
 }
 
-function learnTail(stage: number) {
-  tailLesson = stage
-  try { localStorage.setItem('vana.tailLesson', String(stage)) } catch { /* This tab only. */ }
+function learnWreck(stage: number) {
+  wreckLesson = stage
+  try { localStorage.setItem('vana.wreckLesson', String(stage)) } catch { /* This tab only. */ }
 }
 
 function tailNotice(cue: TailCue) {
   const line = run.lines!
-  if (cue === 'carry' && tailLesson < 2) learnTail(2)
-  if (cue === 'bank' && !tailLesson && line.banked?.moves.includes('whip')) learnTail(1)
-  if (cue === 'peak' || cue === 'windup' || run.nearCollapse || run.nearWell || run.swing || run.hit ||
+  if (cue === 'windup' || run.nearCollapse || run.nearWell || run.swing || run.hit ||
     (run.level === 29 && run.levelDistance > 1675) || el('trialUpdate').getAnimations().length) return
   const bank = cue === 'bank'
   const result = bank ? line.banked : line.live
@@ -797,7 +792,6 @@ async function play(resumeCheckpoint = false, safarLevel = nextLevel() ? run.lev
     for (const a of notice.getAnimations()) a.cancel()
     delete notice.dataset.tail
     notice.textContent = ''
-    lessonJump = -1
     holdNoticeUntil = 0
     sinceHit = 0
     if (story && !guided) chapterCard()
@@ -1237,11 +1231,6 @@ function hud() {
   }
   if (move === 'jump' || move === 'leap') {
     label = proximity < 0.71 ? 'Jump now' : move === 'leap' ? 'Bridge gap' : 'Spikes ahead'
-    if (run.lines && move === 'jump' && !tailLesson && !run.y && !run.nearWell && !run.nearCollapse &&
-      !radioUntil && !cardUntil && proximity > .9 && (!introJump || introJump === next)) {
-      introJump = next
-      label = mobile?.gestures ? 'Spikes · Jump, then tap in air' : mobile ? 'Spikes · Jump, then Jump in air' : 'Spikes · Jump, then Space in air'
-    }
     if (run.y) label = ''
   }
   const split = run.fork
@@ -1259,7 +1248,7 @@ function hud() {
     }
     label = ''
   }
-  if (!next && !run.lines?.live && !run.smash?.contains(run.at) && !run.newYear && !run.raasta && !run.chasing && !run.y && !run.lantern && !run.sprinting &&
+  if (!next && !run.lines?.live && !run.cargo?.waves.length && !run.smash?.contains(run.at) && !run.newYear && !run.raasta && !run.chasing && !run.y && !run.lantern && !run.sprinting &&
     torches.some(s => s > run.at && s - run.at < run.speed * 1.28)) {
     label = touch.matches ? 'Hold Rush to light' : 'Hold Shift to light'
   }
@@ -1306,22 +1295,17 @@ function hud() {
     }
   }
   const line = run.lines
-  if (line && !label && !cue && choice.hidden && fork.hidden && !run.nearCollapse && !run.nearWell &&
-    (!move || move === 'jump') && !run.launched && run.y && !line.move && !run.diving &&
-    line.takeoff >= 0 && (line.marked || move === 'jump') && run.levelDistance < finishDistance - 110) {
-    const tap = mobile?.gestures ? 'Tap' : mobile ? 'Jump' : 'Space'
-    if (line.live) {
-      label = line.falling ? `${tap} to extend` : `${tap} to bank`
-    } else if (tailLesson < 2 && (lessonJump < 0 || lessonJump === line.takeoff)) {
-      const followUp = run.terrain === 'steps' || run.terrain === 'chute' || run.things.some(item =>
-        item.s > run.at + 27 && item.s < run.at + 97 && (item.kind === 'low' || item.rack === item.s))
-      if (!tailLesson || followUp || lessonJump === line.takeoff) {
-        lessonJump = line.takeoff
-        label = !tailLesson ? `${tap} in air · ${line.falling ? 'Tail Drag' : 'Tail Whip'}` :
-          line.falling ? `${tap} now · Carry the line` : `${tap} on descent to link`
-      }
+  if (line && !cue && choice.hidden && fork.hidden && !run.nearCollapse && !run.nearWell &&
+    !run.launched && !run.diving && run.levelDistance < finishDistance - 110) {
+    const tap = mobile ? 'Tap' : 'Click or X'
+    if (!label && run.y && run.tailTap && (line.marked || move === 'jump') && (line.live || !(wreckLesson & 2))) {
+      label = line.live ? `${tap} to finish` : `${tap} in air to smash`
+      type = 'tail'
+    } else if (!run.y && !next && !(wreckLesson & 1) && run.cargo?.ready(run)) {
+      label = `${tap} to ${['smash', 'sweep', 'wreck it all'][run.cargo.beat]}`
+      type = 'tail'
     }
-    if (label) { type = 'tail'; arrow = undefined }
+    if (type === 'tail') arrow = undefined
   }
   if (notice.dataset.tail === 'live' && line?.move) {
     for (const a of notice.getAnimations()) a.cancel()
@@ -1412,12 +1396,18 @@ function frame(now: number) {
         scene.cue(run, event)
         sound?.cue(run, event)
         if (event.tail) tailNotice(event.tail)
+        if (event.sweep) {
+          const learned = event.sweep.landing ? 2 : event.sweep.heavy ? 1 : 0
+          if (learned && !(wreckLesson & learned)) learnWreck(wreckLesson | learned)
+        }
         if (run.smash && !reduced.matches) {
           const slam = event.cue === 'stomp' || event.cue === 'shatter'
-          const impact = event.piece || event.cue === 'smash' || event.cue === 'cascade' || (event.item?.vehicle && event.cue === 'break')
+          const impact = event.sweep?.count || (event.piece && !event.piece.cargo) || event.cue === 'smash' ||
+            event.cue === 'cascade' || (event.item?.vehicle && event.cue === 'break')
           if (slam && !run.inDanger) impactUntil = now + 50
+          if (event.sweep?.heavy && !run.nearCollapse && !run.nearWell) impactUntil = Math.max(impactUntil, now + 32)
           if (mobile && vibration && (slam || (impact && now >= vibrateAfter))) {
-            navigator.vibrate?.(slam ? 22 : event.piece ? 6 : 12)
+            navigator.vibrate?.(slam || event.sweep?.heavy ? 22 : event.piece || event.sweep?.count === 1 ? 6 : 12)
             vibrateAfter = now + 180
           }
         }
@@ -1571,11 +1561,18 @@ canvas.onpointerdown = e => {
   if (mode === 'ready' || (mode === 'lost' && sinceHit > 0.32)) {
     if (mobile?.scheme !== 'tilt') void play()
   } else if (mode === 'play') {
-    if (mobile?.gestures && e.pointerType !== 'mouse') {
+    if (mobile && (mobile.gestures || run.cargo) && e.pointerType !== 'mouse') {
       canvas.setPointerCapture(e.pointerId)
       mobile.begin(e, run)
-    } else if (e.pointerType === 'mouse' || e.clientX > innerWidth * 0.6) run.jump()
-    else if (stick == null) {
+      if (mobile.gestures || e.clientX > innerWidth * .6) return
+    } else if (run.cargo && e.button === 0) {
+      run.tap()
+      return
+    } else if (e.pointerType === 'mouse' || e.clientX > innerWidth * 0.6) {
+      run.jump()
+      return
+    }
+    if (stick == null) {
       stick = e.pointerId
       origin = e.clientX
       canvas.setPointerCapture(stick)
@@ -1583,13 +1580,13 @@ canvas.onpointerdown = e => {
   }
 }
 canvas.onpointermove = e => {
-  if (mobile?.gestures) mobile.move(e, run)
+  mobile?.move(e, run)
   if (stick !== e.pointerId) return
   steer = Math.min(1, Math.max(-1, (e.clientX - origin) / 39))
   el('nub').style.transform = `translateX(${steer * 33}px)`
 }
 canvas.onpointerup = e => {
-  if (mode === 'play' && mobile?.gestures) mobile.release(e, run)
+  if (mode === 'play') mobile?.release(e, run)
 }
 canvas.onpointercancel = e => mobile?.end(e.pointerId, true)
 canvas.onlostpointercapture = e => {
@@ -1608,6 +1605,7 @@ window.addEventListener('keydown', e => {
   if (k === 'Enter' && e.target instanceof HTMLButtonElement) return
   if (k.startsWith('Arrow') || k === 'Space') e.preventDefault()
   if (e.repeat) return
+  if (mode === 'play' && k === 'KeyX') run.tap()
   if (mode === 'play' && (k === 'KeyS' || k === 'ArrowDown')) run.stomp()
   keys.add(k)
   if (k === 'KeyR' && run.ranked && checkpoint && (mode === 'ready' || mode === 'lost')) play(true)

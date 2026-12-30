@@ -222,9 +222,10 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
     const coil = move === 'whip' || move === 'chakri'
     const t = clamp(age / (move === 'chakri' ? .57 : .48), 0, 1)
     const arc = coil ? Math.sin(t * Math.PI) * jump * (reduced ? .32 : 1) : 0
-    const twist = line && coil ? line.side * arc * (move === 'chakri' ? 1.35 : 1) : 0
+    const sweep = line && run.cargo ? clamp((run.time - run.cargo.swung) / .32, 0, 1) : 1
+    const lash = (run.cargo?.side ?? 0) * Math.sin(sweep * Math.PI) * (reduced ? .22 : 1) * (1 - jump)
+    const twist = line && coil ? line.side * arc * (move === 'chakri' ? 1.35 : 1) : lash * .48
     const drag = (move === 'drag' ? clamp(age * 8, 0, 1) : line?.live ? 1 - jump : 0) * (reduced ? .65 : 1)
-    const dip = line?.falling && line.takeoff >= 0 && !run.launched && !move ? .078 * jump : 0
     crown.visible = run.crowned
     material.emissive.setHex(run.guarded ? 0x65ffab : run.monsoon ? 0x167d98 : 0xb13c06)
     material.emissiveIntensity = run.guarded ? 0.8 : run.sprinting ? 0.24 : 0
@@ -243,10 +244,10 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
     skull.rotation.y = idle ? 0.08 * breath - 0.24 : lean * -0.19 - .38 * twist
     jaw.rotation.z = -0.19 * bite - growth * 0.22 - slam * 0.21 - roar * 0.54 + 0.019 * Math.sin(clock * 4)
     tail.forEach((b, i) => {
-      const flick = Math.sin(t * 2 * Math.PI - i * .54) * twist
+      const flick = Math.sin(t * 2 * Math.PI - i * .54) * twist + lash * (1.25 - .27 * i)
       b.rotation.y = Math.sin((idle ? clock * 1.6 : phase) - i * .92) * .179 + lean * .21 + flick * .62
       b.rotation.z = Math.cos(phase * 2 - i * .75) * .042 + jump * .067 - crouch * .045 +
-        drag * (i === 0 ? .32 : .2) + dip - .19 * arc
+        drag * (i === 0 ? .32 : .2) - .09 * Math.abs(lash) - .19 * arc
     })
 
     legs.forEach(({ thigh, shin, hock, toes, upper, lower, ankle, bind }, i) => {

@@ -109,7 +109,7 @@ test('a single held duck cannot earn the two-beam line', () => {
   }
 })
 
-test('a fresh tap remembers the phase at touch-down; swipes, drift, holds and cancels are not taps', () => {
+test('a loose tap through the apex starts the same line; swipes, holds and cancels are not taps', () => {
   const point = (timeStamp: number, clientX = 0, clientY = 0) =>
     ({ timeStamp, pointerId: 1, clientX, clientY }) as PointerEvent
   Object.defineProperty(globalThis, 'window', { configurable: true, value: { isSecureContext: false } })
@@ -123,25 +123,47 @@ test('a fresh tap remembers the phase at touch-down; swipes, drift, holds and ca
       input.release(point(50, 0, -50), run)
       until(run, () => run.y > 0)
       input.begin(point(60), run)
-      input.move(point(80, 0, 15), run)
+      input.move(point(80, 0, 18), run)
       input.release(point(100), run)
       input.begin(point(110), run)
-      input.release(point(310), run)
-      input.begin(point(320), run)
-      input.end(1, true)
-      input.release(point(345), run)
-      assert.equal(run.lines!.move, undefined)
-      until(run, () => run.time - run.lines!.takeoff > .35)
+      input.release(point(411), run)
       input.begin(point(420), run)
-      until(run, () => run.lines!.falling)
-      input.release(point(540), run)
-      assert.equal(run.lines!.move, 'whip')
-      input.begin(point(550), run)
-      input.release(point(610), run)
+      input.end(1, true)
+      input.release(point(445), run)
+      assert.equal(run.lines!.move, undefined)
+      until(run, () => run.time - run.lines!.takeoff >= .42)
+      input.begin(point(500), run)
+      until(run, () => run.time - run.lines!.takeoff >= .68)
+      input.release(point(765, 0, 15), run)
+      assert.equal(run.lines!.move, 'drag')
+      input.begin(point(790), run)
+      input.release(point(840), run)
       until(run, () => !run.y)
-      assert.deepEqual(run.lines!.best?.moves, ['whip'])
+      assert.deepEqual(run.lines!.live?.moves, ['drag'])
     }
   } finally {
     Reflect.deleteProperty(globalThis, 'window')
+  }
+})
+
+test('releasing after touchdown and tapping just late can still bank a Perfect Double Crest', () => {
+  for (const delay of [.18, .24]) {
+    const run = Run.journey(1, 3)
+    jumpAt(run, 22.5)
+    const first = run.time
+    until(run, () => run.time >= first + delay)
+    run.tap()
+    run.step(0, false)
+    assert.equal(style(run.lines!.live), delay < .2 ? 150 : 0)
+    until(run, () => run.at >= 70)
+    run.jump()
+    until(run, () => !!run.y && run.lines!.marked === 'jump')
+    const flight = run.lines!.takeoff
+    until(run, () => !run.y)
+    const second = run.time
+    until(run, () => run.time >= second + .22)
+    run.tap(flight)
+    run.step(0, false)
+    assert.equal(style(run.lines!.best), delay < .2 ? 300 : 100)
   }
 })

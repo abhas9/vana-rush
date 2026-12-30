@@ -100,14 +100,15 @@ export class Sound {
     source.start(this.ctx.currentTime + delay, slot * .64, .605)
   }
 
-  private burst({ kind, fill, index, x, thickness, side }: Piece) {
+  private burst({ kind, fill, index, x, thickness, side, cargo }: Piece) {
     // A Stomp can flatten a whole row in one tick. Keep one crisp transient
     // instead of summing a dozen copies into the limiter.
     const t = this.ctx.currentTime
     if (t - this.lastBurst < .027) return
     this.lastBurst = t
     if (index === 0 || kind === 'wood') this.softenMusic()
-    const pan = side ? .48 * (index % 2 ? -1 : 1) : x * .21
+    const pan = cargo ? side * .54 : side ? .48 * (index % 2 ? -1 : 1) : x * .21
+    if (cargo?.deckEnd) this.sample('bamboo', .36, pan, .84, .025)
     const pitch = kind === 'gulal' ? 2 ** ((index - 3) / 12) : kind === 'clay' ? .95 + index * .004 : 1.07 - thickness * .1
     this.sample(kind, kind === 'clay' ? .43 : .53, pan, pitch)
     if (kind === 'bamboo') this.sample(kind, .24, -pan, 1.26, .033)
@@ -311,13 +312,29 @@ export class Sound {
     if (cue === 'shortcut' && run.level === 27) this.sample('wood', .29, pan, .79)
   }
 
-  cue(run: Run, { cue, power, item, piece, bell = 0, tail }: Event) {
+  cue(run: Run, { cue, power, item, piece, bell = 0, tail, sweep }: Event) {
     if (piece) return this.burst(piece)
+    if (sweep) {
+      const { heavy, count, side } = sweep
+      this.hit(1400, 250, count ? .18 : .075, .13, true)
+      if (!count) return
+      this.hit(heavy ? 190 : 270, heavy ? 39 : 83, heavy ? .75 : .32, heavy ? .32 : .14)
+      if (count > 1) this.sample('wood', .36, side * .4, 1.24)
+      if (heavy) {
+        this.softenMusic()
+        this.sample('strike', .47, side * .25, .86, .055)
+        this.sample('stone', .52, side * .52, .79, .22)
+        if (sweep.target?.kind === 'clay') this.sample('metal', .35, side * .45, .76, .13)
+        if (run.terrain === 'market') {
+          for (const delay of [.04, .14]) this.hit(2560, 370, .36, .082, true, delay)
+        }
+      }
+      return
+    }
     if (cue === 'clearBeam') return
     if (tail && run.lines) {
       if (run.level === 29 && run.levelDistance > 1675) return
       const pan = run.x * .17
-      if (tail === 'peak') this.hit(1170, 980, .042, .084)
       if (tail === 'windup') this.hit(435, run.lines.move === 'drag' ? 198 : 1910, .26, .32, true)
       if (tail === 'carry') {
         this.sample(run.lines.surface, .29, pan, .79)
