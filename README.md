@@ -84,6 +84,7 @@ Catch all twelve in one run to see the ending and unlock **Celestial Rex** in Fo
 | Steer | A/D or Left/Right | Tilt left/right or drag horizontally in Touch mode |
 | Sprint (optional) | Hold Shift | Hold Rush |
 | Jump | Space or Up | Swipe up |
+| Safar trick | Press Jump again in the air | Lift, then tap the playfield once |
 | Stomp while airborne | Tap S or Down | Swipe down in the air |
 | Duck | Hold S or Down | Swipe down; the Rex stands up automatically |
 | Switch camera | C | Camera button |
@@ -103,6 +104,16 @@ Tilt needs a compatible browser and a secure context such as HTTPS on GitHub Pag
 Choose **Buttons** on the menu or while paused for left-thumb steering, Jump, Duck/Stomp and Rush controls. Illustrations still explain new situations like the first wall and bridge during play.
 
 Open **Guide** to replay the tutorial, reset in-run hints or adjust tilt sensitivity. Replaying exits the current run and leads into Level 1–1. **Gentle** needs more lean for a turn and **Quick** needs less. Resume to recenter.
+
+## Tail Lines · Safar only
+
+Jump over spikes, an open well or a broken gold crossing. **Tap on the way up** for a Tail Whip that banks on landing. **Tap on the way down** for a Tail Drag that carries the line forward. Both use a fresh tap, not a finger drag. With Buttons or a keyboard, press Jump or Space again. A down swipe still Stomps immediately. On long ramp glides, wait until you pass the axle to tap for **Chakri**. The short automatic hops need no taps.
+
+Each new Drag, gold gate or clean duck keeps a line live for four seconds. Finish with a Whip, a direct hit that starts a loaded cart chain, a precise axle, pool or log Stomp, or a clean level finish. Start the next trick jump or precision dive in time and the landing can happen after the deadline. Miss a Stomp, graze a rim, spend a save or run out of time and you lose only the open line. Earlier banked lines are safe.
+
+Earn **100 style per move**, plus 50 for changing moves and 50 for a Perfect trick landing. Empty jumps, automatic destruction and decorative smash rows don't earn style. Finish the level to save your strongest **Best Line** in this browser. Style never changes points, stars, speed or protection.
+
+Try **Double Crest** on 2–4: jump the first spikes, tap on the descent, jump the second set, then tap on the rise. For **Skipping Stone** on 3–2, Drag over the first spikes, ride the steps and Stomp the pool. For **Last Orders** on 5–5, Drag over the first spikes, smash the gate and steer into the loaded cart on the right. See **Guide → Tail Lines** for more sequences, including the ground combos.
 
 ## Valley Stomp
 

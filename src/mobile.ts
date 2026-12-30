@@ -1,4 +1,5 @@
-import { bridge, clamp, edge, openingGate, type Run } from './run'
+import { bridge, clamp, edge, openingGate, type Run } from './run.ts'
+import type { TailTap } from './tailLines.ts'
 
 export type Scheme = 'tilt' | 'touch' | 'buttons'
 type MotionAPI = typeof DeviceOrientationEvent & { requestPermission?: () => Promise<PermissionState> }
@@ -22,7 +23,7 @@ export class MobileControls {
   private center?: number
   private tilt = 0
   private target?: number
-  private fingers = new Map<number, { x: number; y: number; start: number; dragging: boolean }>()
+  private fingers = new Map<number, { x: number; y: number; start: number; dragging: boolean; down: number; tap?: TailTap }>()
   private learned = new Set<string>()
 
   constructor() {
@@ -116,22 +117,33 @@ export class MobileControls {
   }
 
   begin(e: PointerEvent, run: Run) {
-    this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, start: run.x, dragging: false })
+    this.fingers.set(e.pointerId, {
+      x: e.clientX, y: e.clientY, start: run.x, dragging: false, down: e.timeStamp, tap: run.tailTap,
+    })
   }
 
   move(e: PointerEvent, run: Run) {
     const finger = this.fingers.get(e.pointerId)
     if (!finger) return
     const dx = e.clientX - finger.x, dy = e.clientY - finger.y
+    if (dx * dx + dy * dy > 64) finger.tap = undefined
     if (!finger.dragging && Math.abs(dy) >= 22 && Math.abs(dy) > 1.25 * Math.abs(dx)) {
       this.fingers.delete(e.pointerId)
-      if (dy < 0) run.jump()
+      if (dy < 0) run.jump(false)
       else run.swipeDown()
     } else if (this.scheme === 'touch' && (finger.dragging || (Math.abs(dx) > 9 && Math.abs(dx) > 1.25 * Math.abs(dy)))) {
       finger.dragging = true
       const width = clamp(innerWidth * 0.26, 86, 125)
       this.target = clamp(finger.start + dx * edge / width, -edge, edge)
     }
+  }
+
+  release(e: PointerEvent, run: Run) {
+    this.move(e, run)
+    const finger = this.fingers.get(e.pointerId)
+    // Use the phase at touch-down, but let a drag or swipe claim the gesture first.
+    if (finger?.tap && e.timeStamp - finger.down <= 180) run.lines?.tap(run, finger.tap)
+    this.end(e.pointerId)
   }
 
   end(id: number, cancelled = false) {

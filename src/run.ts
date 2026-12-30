@@ -2,6 +2,7 @@ import { firstGate, Kuan, milestoneBell, raastaEnd, recurringWell, wagon, type I
 import { chapterAt, profileFor, timeGate } from './safar.ts'
 import { finishDistance, lapsPerLevel, levelLength, levels, levelsPerChapter, segmentAt } from './levels.ts'
 import { SmashLane, type Piece } from './smash.ts'
+import { TailLines, type TailCue, type TailTap } from './tailLines.ts'
 
 export const step = 1 / 60
 export const length = 360
@@ -179,7 +180,8 @@ export type Cue = 'bite' | 'smash' | 'jump' | 'duck' | 'land' | 'grow' | 'crash'
   | 'span' | 'pass' | 'graze' | 'milestone' | 'jugaad' | 'swing' | 'pail' | 'market'
   | 'perfect' | 'power' | 'route' | 'chain' | 'burst'
   | 'sprint' | 'blessing' | 'blocked' | 'torch' | 'lantern' | 'finish' | 'minute' | 'wish' | 'miss' | 'chapter' | 'tape' | 'slip' | Secret
-export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; bell?: number; piece?: Piece }
+  | 'tail' | 'clearBeam'
+export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; bell?: number; piece?: Piece; tail?: TailCue; direct?: boolean }
 
 // This is the only obstacle classification, shared by collision, signs and HUD.
 export function action(o: Thing) {
@@ -583,9 +585,10 @@ export class Run {
   private powerReady = 0
   private streakAt = -10
   private skillProgress = 0
-  private reactions: { front: number; end: number; rack?: number; hit?: boolean }[] = []
+  private reactions: { front: number; end: number; rack?: number; hit?: boolean; direct?: boolean }[] = []
   litTo = 0
   smash?: SmashLane
+  lines?: TailLines
   raasta?: Raasta
   // How each well was passed, for the daily goals.
   readonly crossings = { steered: 0, jumped: 0, bridged: 0, right: 0 }
@@ -669,6 +672,7 @@ export class Run {
   hit?: Thing
   private buffer = 0
   private wasDown = false
+  private freshDuck = false
 
   constructor(seed = Math.floor(Math.random() * 0x1000000), beginner = false) {
     this.starter = beginner
@@ -718,6 +722,7 @@ export class Run {
     run.level = chapter * levelsPerChapter + withinChapter
     run.distance = run.level * levelLength
     run.ranks.guard = 1
+    run.lines = new TailLines()
     run.enterLap(journeyCourse(run.lap))
     return run
   }
@@ -926,10 +931,26 @@ export class Run {
     return this.deck[(index + 2) % 3]
   }
 
-  jump() {
+  get tailTap(): TailTap | undefined {
+    const line = this.lines
+    if (!line || line.takeoff < 0 || line.move || !this.y || this.diving || this.diveQueued || this.swing || this.bound) return
+    if (this.launched && (this.at <= axle || this.onTarget)) return
+    return { takeoff: line.takeoff, trick: this.launched ? 'chakri' : line.falling ? 'drag' : 'whip' }
+  }
+
+  jump(tricks = true) {
     if (this.swing) return
+    const t = .13
+    if (tricks && this.lines && this.y && !this.diving && !this.diveQueued && !this.bound &&
+      this.altitude + this.airSpeed * t - 10 * t * t > this.ground(this.at + this.speed * t, this.x)) {
+      const tap = this.tailTap
+      if (tap) this.lines.tap(this, tap)
+      return
+    }
+    // Near touchdown preserve the original jump buffer instead of spending
+    // the press on a trick that would be over before the next stride.
     this.duckUntil = 0
-    this.buffer = 0.13
+    this.buffer = t
   }
   stomp() { if (this.y > 0) this.diveQueued = true }
   get autoDuck() { return this.time < this.duckUntil }
@@ -1090,17 +1111,17 @@ export class Run {
     this.events.push({ cue: 'jugaad' })
   }
 
-  private crush(o: Thing, direct = false) {
+  private crush(o: Thing, cause: 'axle' | 'contact' | 'collateral' = 'collateral') {
     o.used = true
     this.crushed++
     const side = Math.sign(o.x - this.x) || 1
-    this.events.push({ cue: 'break', item: o, side })
+    this.events.push({ cue: 'break', item: o, side, direct: cause === 'contact' })
     if (this.skills) {
       this.score += 25 * this.combo
       if (o.vehicle) this.record('vehicle')
       if (o.kind === 'stall' || o.kind === 'barrow') {
         if (this.smash && o.rack !== undefined) {
-          this.reactions.push({ front: o.s, end: o.s + 20, rack: o.rack })
+          this.reactions.push({ front: o.s, end: o.s + 20, rack: o.rack, direct: cause === 'contact' })
           this.litTo = this.levelDistance + 66
         } else if (!this.safar && this.things.some(item => !item.used && item.s > o.s && item.s <= o.s + 20 &&
           (item.kind === 'pots' || item.kind === 'jars' || item.kind === 'cane'))) {
@@ -1130,6 +1151,7 @@ export class Run {
       this.events.push({ cue: 'timber' })
     }
     if (o.kind !== 'cart') return
+    const direct = cause === 'axle'
     const endX = this.things.find(item => item.kind === 'cane' && item.s === screens[1])!.x
     // A late stomp can be several metres beyond the axle. Eject ahead of the feet,
     // on the same line, so the fastest Rex cannot take the first screen from the wheel.
@@ -1162,7 +1184,7 @@ export class Run {
         this.crush(item)
         if (!row.hit) {
           row.hit = true
-          this.events.push({ cue: 'chain', item })
+          this.events.push({ cue: 'chain', item, direct: row.direct })
           this.record('chain')
           this.link(120)
         }
@@ -1263,7 +1285,10 @@ export class Run {
     const pressed = this.diveQueued || (down && !this.wasDown)
     this.diveQueued = false
     const duck = down && !this.y && !launch && !ledge
-    if (duck && !this.wasDown) this.events.push({ cue: 'duck' })
+    if (duck && !this.wasDown) {
+      this.events.push({ cue: 'duck' })
+      this.freshDuck = true
+    } else if (!duck) this.freshDuck = false
     this.wasDown = down
     this.crouch += ((duck ? 1 : 0) - this.crouch) * 0.31
     if (!this.y && (launch || ledge || (this.buffer > 0 && !duck))) {
@@ -1281,6 +1306,7 @@ export class Run {
         this.airSpeed = 10.2 + clamp(rise / .72, -1, 5)
       } else this.airSpeed = launch ? 12.1 : 9.9 + clamp(slope * this.speed, -2, 3)
       this.buffer = 0
+      if (!ledge) this.lines?.launch(this.time)
       this.events.push({ cue: ledge ? 'bound' : launch ? 'launch' : 'jump' })
     } else if (this.y && pressed && !this.diving) {
       this.diving = true
@@ -1305,7 +1331,7 @@ export class Run {
             // Touchdown is between ticks. Include the distance swept during this step.
             const gap = Math.max(0, o.s - this.at, last - o.s)
             if (o.kind === 'cart') {
-              if (gap <= this.axleReach && lateral <= 0.36) this.crush(o, true)
+              if (gap <= this.axleReach && lateral <= 0.36) this.crush(o, 'axle')
             } else if (Math.hypot(lateral, gap) <= this.reach) this.crush(o)
           }
         } else {
@@ -1343,6 +1369,7 @@ export class Run {
   }
 
   private loseGround(o: Thing) {
+    this.lines?.interrupt(this)
     if (o.kind === 'rock' || o.kind === 'low' || o.kind === 'arch') {
       if (this.powerTime > 0 || this.powerName === 'Thunder') {
         if (!this.powerTime) {
@@ -1394,6 +1421,7 @@ export class Run {
       if (!this.routeOpen && this.y < 0.65) this.loseGround(o)
       else if (this.at >= o.s + 3) {
         o.used = true
+        if (this.lines && !this.routeOpen && this.y) this.lines.marked = this.segment?.feature === 'rail' ? 'rail' : 'jump'
         this.shortcut = 1.25
         this.energy = Math.min(1, this.energy + 0.38)
         this.lead = Math.min(maxLead, this.lead + 4)
@@ -1468,6 +1496,7 @@ export class Run {
     const stride = this.stride
     this.stride += dx / (5.46 * this.size)
     this.roll()
+    const previousY = this.y
     const duck = !this.swing && this.flight(last, oldX, down || this.autoDuck)
     const challenge = this.kuan
     if (challenge && this.at >= last) {
@@ -1485,7 +1514,13 @@ export class Run {
         this.buffer = this.duckUntil = this.crouch = this.vx = 0
         this.events.push({ cue: 'swing' })
       }
-      if (challenge.fate) return
+      if (challenge.fate) {
+        this.lines?.interrupt(this)
+        return
+      }
+      if (this.lines && last < well.s && this.at >= well.s && this.y && !challenge.flewWide && !challenge.built) {
+        this.lines.marked = 'jump'
+      }
       if (!grazed && challenge.grazed) {
         this.resetCombo()
         this.lead = challenge.invite ? 1 : Math.max(0, this.lead - 2)
@@ -1609,7 +1644,11 @@ export class Run {
           this.lead = Math.min(maxLead, this.lead + 2)
           if (o.kind !== 'fork') this.link(100)
           if (o.train) this.record('train')
-          if (o.kind === 'arch') this.record('duck')
+          if (o.kind === 'arch') {
+            this.record('duck')
+            if (this.lines && this.freshDuck) this.events.push({ cue: 'clearBeam' })
+            this.freshDuck = false
+          }
         }
       }
       if (o.used) continue
@@ -1628,7 +1667,7 @@ export class Run {
       const food = o.kind === 'mango' || o.kind === 'guava'
       if (breakable(o.kind)) {
         if (this.y > (o.kind === 'pots' ? 0.65 : 1.4) || (this.diving && (o.kind === 'cart' || o.kind === 'stack'))) continue
-        if (gap <= 0.6 + 0.93 * this.size && Math.abs(this.x - o.x) <= o.half + 0.38 * this.size) this.crush(o)
+        if (gap <= 0.6 + 0.93 * this.size && Math.abs(this.x - o.x) <= o.half + 0.38 * this.size) this.crush(o, 'contact')
         continue
       }
       const move = action(o)
@@ -1692,7 +1731,10 @@ export class Run {
         this.rush = 1.28
         this.events.push({ cue: 'smash', item: o })
       } else if ((move === 'jump' && this.y > 0.89) || (move === 'duck' && duck)) {
-        if (gap < -0.6) o.used = true
+        if (gap < -0.6) {
+          o.used = true
+          if (move === 'jump' && this.lines) this.lines.marked = 'jump'
+        }
       } else {
         this.loseGround(o)
         if (!this.hit) continue
@@ -1717,6 +1759,7 @@ export class Run {
       }
     }
     if (!this.hit) this.smash?.update(this, step)
+    this.lines?.resolve(this, previousY)
     if (this.starter && this.endless && this.distance >= firstGate + 2) {
       this.starter = false
       this.ranks.guard = 1

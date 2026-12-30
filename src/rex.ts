@@ -209,32 +209,44 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
     return { thigh, shin, hock, toes, upper, lower, ankle, bind }
   })
 
-  function pose(run: Run, clock: number, idle: boolean, bite: number, landing: number, crash: number, growth: number, bow = 0) {
+  function pose(run: Run, clock: number, idle: boolean, bite: number, landing: number, crash: number, growth: number, bow = 0, reduced = false) {
     const stride = idle ? 0.14 : run.stride
     const phase = stride * tau
     const jump = clamp(run.y * 1.1, 0, 1)
     const slam = run.diving ? jump : 0
     const roar = Math.sin(Math.PI * clamp(run.roarAge / 0.85, 0, 1))
     const lean = run.vx / 9.7
+    const line = !idle && !run.hit && !run.diving && !run.swing ? run.lines : undefined
+    const move = line?.move
+    const age = line ? run.time - line.started : 0
+    const coil = move === 'whip' || move === 'chakri'
+    const t = clamp(age / (move === 'chakri' ? .57 : .48), 0, 1)
+    const arc = coil ? Math.sin(t * Math.PI) * jump * (reduced ? .32 : 1) : 0
+    const twist = line && coil ? line.side * arc * (move === 'chakri' ? 1.35 : 1) : 0
+    const drag = (move === 'drag' ? clamp(age * 8, 0, 1) : line?.live ? 1 - jump : 0) * (reduced ? .65 : 1)
+    const dip = line?.falling && line.takeoff >= 0 && !run.launched && !move ? .078 * jump : 0
     crown.visible = run.crowned
     material.emissive.setHex(run.guarded ? 0x65ffab : run.monsoon ? 0x167d98 : 0xb13c06)
     material.emissiveIntensity = run.guarded ? 0.8 : run.sprinting ? 0.24 : 0
     const crouch = run.crouch
     const breath = idle ? Math.sin(clock * 2.4) : 0
     const bounce = idle ? breath * 0.003 : -Math.cos(phase * 2 - 1.6) * 0.012 * (1 - jump)
-    const height = 0.239 + bounce - 0.072 * crouch - 0.031 * landing - 0.078 * crash
+    const height = 0.239 + bounce - 0.072 * crouch - 0.031 * landing - 0.078 * crash - .024 * drag * (1 - crouch)
     root.scale.setScalar(bodyLength * run.size)
     hips.position.y = height
-    hips.rotation.x = lean * 0.14
-    hips.rotation.y = Math.sin(phase) * 0.048
-    chest.rotation.z = 0.026 * Math.sin(phase * 2) - crouch * 0.32 + jump * 0.08 - 0.2 * slam - crash * 0.26 - (run.sprinting ? 0.088 : 0)
+    hips.rotation.x = lean * 0.14 + twist * .48
+    hips.rotation.y = Math.sin(phase) * 0.048 + twist * .79
+    chest.rotation.y = -.41 * twist
+    chest.rotation.z = 0.026 * Math.sin(phase * 2) - crouch * 0.32 + jump * 0.08 - 0.2 * slam - crash * 0.26 - (run.sprinting ? 0.088 : 0) - drag * .12
     neck.rotation.z = 0.06 + breath * 0.042 - bite * 0.152 + growth * 0.23 - crouch * 0.19 + roar * 0.37 - bow * 0.35
     skull.rotation.z = -0.045 - chest.rotation.z * 0.27 + 0.05 * bite
-    skull.rotation.y = idle ? 0.08 * breath - 0.24 : lean * -0.19
+    skull.rotation.y = idle ? 0.08 * breath - 0.24 : lean * -0.19 - .38 * twist
     jaw.rotation.z = -0.19 * bite - growth * 0.22 - slam * 0.21 - roar * 0.54 + 0.019 * Math.sin(clock * 4)
     tail.forEach((b, i) => {
-      b.rotation.y = Math.sin((idle ? clock * 1.6 : phase) - i * 0.92) * 0.179 + lean * 0.21
-      b.rotation.z = Math.cos(phase * 2 - i * 0.75) * 0.042 + jump * 0.067 - crouch * 0.045
+      const flick = Math.sin(t * 2 * Math.PI - i * .54) * twist
+      b.rotation.y = Math.sin((idle ? clock * 1.6 : phase) - i * .92) * .179 + lean * .21 + flick * .62
+      b.rotation.z = Math.cos(phase * 2 - i * .75) * .042 + jump * .067 - crouch * .045 +
+        drag * (i === 0 ? .32 : .2) + dip - .19 * arc
     })
 
     legs.forEach(({ thigh, shin, hock, toes, upper, lower, ankle, bind }, i) => {
@@ -244,7 +256,8 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
       const advance = swing * swing * (3 - 2 * swing)
       const planted = idle ? (i ? -0.082 : 0.069) : (0.136 - p + advance) * 5.46 / bodyLength
       const target = T.MathUtils.lerp(planted, run.diving ? 0.042 : i ? -0.095 : 0.057, jump)
-      const rise = 0.018 + lift * (0.094 - crouch * 0.043) * (1 - jump) + (jump - slam) * (i ? 0.12 : 0.09)
+      const rise = 0.018 + lift * (0.094 - crouch * 0.043) * (1 - jump) + (jump - slam) * (i ? 0.12 : 0.09) +
+        arc * (i ? .062 : -.031)
       const heel = 0.36 + lift * 0.11 + crouch * 0.42 + jump * 0.28
       const dx = target - Math.sin(heel) * ankle
       const dy = height - rise - Math.cos(heel) * ankle
@@ -261,5 +274,8 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
     soak.value = rain
     dust.value = dirt
   }
-  return { root, pose, equip, weather, echo, reshape, crown }
+  function tailTip(out: T.Vector3) {
+    return tail[2].localToWorld(out.set(-.15, 0, 0))
+  }
+  return { root, pose, equip, weather, echo, reshape, crown, tailTip }
 }

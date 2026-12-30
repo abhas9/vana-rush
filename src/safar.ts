@@ -1,4 +1,5 @@
 import { finishDistance, lapsPerLevel, levelLength, levels, levelsPerChapter, segmentAt } from './levels.ts'
+import { isLine, style, type Line as TailLine } from './tailLines.ts'
 export { finishDistance, levelLength, levels, levelsPerChapter, type Level } from './levels.ts'
 
 export const lapsPerChapter = levelsPerChapter * lapsPerLevel
@@ -109,6 +110,7 @@ export interface Journey {
   stars: number[]
   scores: number[]
   best: number[]
+  lines: (TailLine | null)[]
 }
 const key = 'vana.safar.3'
 
@@ -116,11 +118,12 @@ export function totalStars(journey: Journey) {
   return journey.stars.reduce((n, mask) => n + (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1), 0)
 }
 
-export function completeLevel(journey: Journey, index: number, seconds: number, skillMet: boolean, score: number) {
+export function completeLevel(journey: Journey, index: number, seconds: number, skillMet: boolean, score: number, line?: TailLine) {
   const mask = 1 | (seconds <= levels[index].par ? 2 : 0) | (skillMet ? 4 : 0)
   journey.stars[index] |= mask
   journey.best[index] = Math.min(journey.best[index] || Infinity, seconds)
   journey.scores[index] = Math.max(journey.scores[index], score)
+  if (line && style(line) > style(journey.lines[index])) journey.lines[index] = line
   journey.unlocked = Math.max(journey.unlocked, Math.min(index + 1, levels.length - 1))
   journey.reached = Math.floor(journey.unlocked / levelsPerChapter)
   if (index === levels.length - 1) journey.home = true
@@ -129,7 +132,7 @@ export function completeLevel(journey: Journey, index: number, seconds: number, 
 
 export function loadJourney(): Journey {
   const journey: Journey = { reached: 0, tapes: 0, home: false, unlocked: 0,
-    stars: levels.map(() => 0), best: levels.map(() => 0), scores: levels.map(() => 0) }
+    stars: levels.map(() => 0), best: levels.map(() => 0), scores: levels.map(() => 0), lines: levels.map(() => null) }
   try {
     const current = localStorage.getItem(key)
     const save = JSON.parse(current ?? localStorage.getItem('vana.safar.2') ?? localStorage.getItem('vana.safar.1') ?? 'null')
@@ -150,6 +153,7 @@ export function loadJourney(): Journey {
         const seconds = save.best?.[i], score = save.scores?.[i]
         if (Number.isFinite(seconds) && seconds > 0) journey.best[i] = seconds
         if (Number.isSafeInteger(score) && score > 0) journey.scores[i] = score
+        if (journey.best[i] && isLine(save.lines?.[i])) journey.lines[i] = save.lines[i]
       }
     }
   } catch { /* A missing or damaged save starts the journey again. */ }

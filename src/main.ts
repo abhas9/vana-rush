@@ -15,6 +15,7 @@ import { collections, Passport } from './passport'
 import { chapterAt, chapters, completeLevel, finishDistance, levels, levelsPerChapter, loadJourney, storeJourney, totalStars } from './safar'
 import { makers } from './makers'
 import { playFilm } from './film'
+import { lineMoves, lineName, style, type TailCue } from './tailLines'
 
 const el = (id: string) => document.getElementById(id)!
 const canvas = document.querySelector('canvas')!
@@ -54,6 +55,9 @@ let vibrateAfter = 0
 let effectsOnly = false
 let vibration = true
 let firstRun = true
+let tailLesson = 0
+let lessonJump = -1
+let introJump: Thing | undefined
 let holdNoticeUntil = 0
 let ending = 0
 let lastBell = -1
@@ -75,6 +79,7 @@ try {
   vibration = localStorage.getItem('vana.vibration') !== '0'
   best = Number(localStorage.getItem('rush2.best')) || 0
   firstRun = !best && !localStorage.getItem('vana.started')
+  tailLesson = Number(localStorage.getItem('vana.tailLesson')) || 0
   if (localStorage.getItem('vana.moon')) secrets.add('moon')
   if (localStorage.getItem('vana.crown')) secrets.add('crown')
 } catch { /* The game also works without persistent storage. */ }
@@ -130,6 +135,9 @@ el('vibration').onclick = () => {
 }
 el('resetHints').onclick = () => {
   mobile?.resetHints()
+  learnTail(0)
+  lessonJump = -1
+  introJump = undefined
   teachWell = true
   text('resetHints', 'Hints reset')
 }
@@ -361,6 +369,15 @@ function showCampaign(clear?: LevelClear) {
   const duration = firstTime ? '60–90 sec  ·  Finish to unlock the next level' : '60–90 sec  ·  No personal best yet'
   text('records', journey.best[i] ? `Best  ${clock(journey.best[i], true)}  ·  ${points.format(journey.scores[i])} pts` +
     (clear?.record ? `  /  ${clear.record}` : '') : ready ? duration : '')
+  const best = journey.lines[i]
+  const line = ready ? best : run.lines?.best
+  el('bestLine').hidden = !line
+  if (line) {
+    const title = ready ? 'Best Line' : clear && line === best ? 'New best line' : 'Best this run'
+    text('lineTitle', `${title}  /  ${lineName(line)}`)
+    text('lineStyle', `${points.format(style(line))} style`)
+    text('lineMoves', lineMoves(line))
+  }
   el('unlock').hidden = !clear?.rewards.length
   if (clear?.rewards.length) {
     text('unlock', `Unlocked: ${clear.rewards.map(i => hides[i].name).join(' + ')}  ›`)
@@ -417,7 +434,7 @@ async function finishLevel() {
   const higher = run.score > journey.scores[i]
   const record = first ? 'First clear' : faster && higher ? 'New bests' : faster ? 'New best time' : higher ? 'New top score' : ''
   const locked = hides.map((_, index) => !trials.unlocked(index))
-  const mask = completeLevel(journey, i, run.levelTime, run.skillMet, run.score)
+  const mask = completeLevel(journey, i, run.levelTime, run.skillMet, run.score, run.lines?.best)
   journey.tapes |= run.tapes
   storeJourney(journey)
   trials.safarStars = totalStars(journey)
@@ -693,10 +710,31 @@ function flash(message: string, milestone: boolean | 'titan' = false) {
   if (!run.newYear && milestone !== 'titan' && run.titan && run.time < run.titanAt + 1.25) return
   if (!milestone && run.time < holdNoticeUntil) return
   if (milestone) holdNoticeUntil = run.time + 1.25
+  notice.removeAttribute('data-tail')
   notice.textContent = message
   for (const a of notice.getAnimations()) a.cancel()
   notice.animate([{ opacity: 0 }, { opacity: 1, offset: 0.09 }, { opacity: 1, offset: 0.74 }, { opacity: 0 }],
     { duration: milestone ? 1450 : 990, fill: 'forwards' })
+}
+
+function learnTail(stage: number) {
+  tailLesson = stage
+  try { localStorage.setItem('vana.tailLesson', String(stage)) } catch { /* This tab only. */ }
+}
+
+function tailNotice(cue: TailCue) {
+  const line = run.lines!
+  if (cue === 'carry' && tailLesson < 2) learnTail(2)
+  if (cue === 'bank' && !tailLesson && line.banked?.moves.includes('whip')) learnTail(1)
+  if (cue === 'peak' || cue === 'windup' || run.nearCollapse || run.nearWell || run.swing || run.hit ||
+    (run.level === 29 && run.levelDistance > 1675) || el('trialUpdate').getAnimations().length) return
+  const bank = cue === 'bank'
+  const result = bank ? line.banked : line.live
+  const name = result && (bank || cue === 'carry') ? lineName(result) : 'Linked'
+  if (cue === 'drop' && run.events.some(e => e.cue === 'blocked' || e.cue === 'graze')) return
+  if (run.titan && run.time < run.titanAt + 1.25) return
+  flash(result ? `${name}  ·  ${style(result)} ${bank ? 'style' : 'live'}` : 'Line dropped', true)
+  notice.dataset.tail = bank ? 'bank' : 'live'
 }
 
 async function play(resumeCheckpoint = false, safarLevel = nextLevel() ? run.level + 1 : pick, replay = false) {
@@ -756,7 +794,10 @@ async function play(resumeCheckpoint = false, safarLevel = nextLevel() ? run.lev
     lastBell = -1
     el('continued').hidden = !run.continuedFrom || run.safar
     skipIntro = true
+    for (const a of notice.getAnimations()) a.cancel()
+    delete notice.dataset.tail
     notice.textContent = ''
+    lessonJump = -1
     holdNoticeUntil = 0
     sinceHit = 0
     if (story && !guided) chapterCard()
@@ -1196,6 +1237,11 @@ function hud() {
   }
   if (move === 'jump' || move === 'leap') {
     label = proximity < 0.71 ? 'Jump now' : move === 'leap' ? 'Bridge gap' : 'Spikes ahead'
+    if (run.lines && move === 'jump' && !tailLesson && !run.y && !run.nearWell && !run.nearCollapse &&
+      !radioUntil && !cardUntil && proximity > .9 && (!introJump || introJump === next)) {
+      introJump = next
+      label = mobile?.gestures ? 'Spikes · Jump, then tap in air' : mobile ? 'Spikes · Jump, then Jump in air' : 'Spikes · Jump, then Space in air'
+    }
     if (run.y) label = ''
   }
   const split = run.fork
@@ -1213,7 +1259,7 @@ function hud() {
     }
     label = ''
   }
-  if (!next && !run.smash?.contains(run.at) && !run.newYear && !run.raasta && !run.chasing && !run.y && !run.lantern && !run.sprinting &&
+  if (!next && !run.lines?.live && !run.smash?.contains(run.at) && !run.newYear && !run.raasta && !run.chasing && !run.y && !run.lantern && !run.sprinting &&
     torches.some(s => s > run.at && s - run.at < run.speed * 1.28)) {
     label = touch.matches ? 'Hold Rush to light' : 'Hold Shift to light'
   }
@@ -1258,6 +1304,29 @@ function hud() {
         : cue === 'stomp' ? 'Swipe down to stomp' : cue.endsWith('-left') ? `${mobile!.steering} left`
         : cue.endsWith('-fork') ? `${mobile!.steering} to choose` : `${mobile!.steering} to steer`)
     }
+  }
+  const line = run.lines
+  if (line && !label && !cue && choice.hidden && fork.hidden && !run.nearCollapse && !run.nearWell &&
+    (!move || move === 'jump') && !run.launched && run.y && !line.move && !run.diving &&
+    line.takeoff >= 0 && (line.marked || move === 'jump') && run.levelDistance < finishDistance - 110) {
+    const tap = mobile?.gestures ? 'Tap' : mobile ? 'Jump' : 'Space'
+    if (line.live) {
+      label = line.falling ? `${tap} to extend` : `${tap} to bank`
+    } else if (tailLesson < 2 && (lessonJump < 0 || lessonJump === line.takeoff)) {
+      const followUp = run.terrain === 'steps' || run.terrain === 'chute' || run.things.some(item =>
+        item.s > run.at + 27 && item.s < run.at + 97 && (item.kind === 'low' || item.rack === item.s))
+      if (!tailLesson || followUp || lessonJump === line.takeoff) {
+        lessonJump = line.takeoff
+        label = !tailLesson ? `${tap} in air · ${line.falling ? 'Tail Drag' : 'Tail Whip'}` :
+          line.falling ? `${tap} now · Carry the line` : `${tap} on descent to link`
+      }
+    }
+    if (label) { type = 'tail'; arrow = undefined }
+  }
+  if (notice.dataset.tail === 'live' && line?.move) {
+    for (const a of notice.getAnimations()) a.cancel()
+    notice.textContent = ''
+    delete notice.dataset.tail
   }
   if (hint.dataset.action !== type) hint.dataset.action = type
   if (hint.dataset.move !== (arrow ?? '')) hint.dataset.move = arrow ?? ''
@@ -1342,6 +1411,7 @@ function frame(now: number) {
       for (const event of run.events) {
         scene.cue(run, event)
         sound?.cue(run, event)
+        if (event.tail) tailNotice(event.tail)
         if (run.smash && !reduced.matches) {
           const slam = event.cue === 'stomp' || event.cue === 'shatter'
           const impact = event.piece || event.cue === 'smash' || event.cue === 'cascade' || (event.item?.vehicle && event.cue === 'break')
@@ -1519,8 +1589,7 @@ canvas.onpointermove = e => {
   el('nub').style.transform = `translateX(${steer * 33}px)`
 }
 canvas.onpointerup = e => {
-  mobile?.move(e, run)
-  mobile?.end(e.pointerId)
+  if (mode === 'play' && mobile?.gestures) mobile.release(e, run)
 }
 canvas.onpointercancel = e => mobile?.end(e.pointerId, true)
 canvas.onlostpointercapture = e => {

@@ -7,6 +7,64 @@ import { propTile, type PropTile } from './materials'
 import { spectrum, type Piece } from './smash'
 
 const powerColours = { Thunder: 0xffe064, Monsoon: 0x53f2ff, Earthquake: 0xff9037, Pralay: 0xff76c7 }
+const tailColours = { metal: 0xffcb68, water: 0x8dfff5, clay: 0xff995b, stone: 0xffdc96, flowers: 0xffc32b }
+
+// A strip through the actual tail-tip positions. Keep samples in journey
+// coordinates so the whole trail crosses a section seam with the runner.
+function tailTrail(scene: T.Scene) {
+  const count = 24, samples = Array.from({ length: count }, () => new T.Vector3())
+  const ages = new Float64Array(count)
+  const geometry = new T.BufferGeometry(), indices = []
+  const positions = new T.BufferAttribute(new Float32Array(count * 9), 3).setUsage(T.DynamicDrawUsage)
+  const colours = new T.BufferAttribute(new Float32Array(count * 12), 4).setUsage(T.DynamicDrawUsage)
+  for (let i = 0; i < count - 1; i++) for (const n of [i * 3, i * 3 + 1]) {
+    indices.push(n, n + 1, n + 3, n + 1, n + 4, n + 3)
+  }
+  geometry.setAttribute('position', positions)
+  geometry.setAttribute('color', colours)
+  geometry.setIndex(indices)
+  const strip = new T.Mesh(geometry, new T.MeshBasicMaterial({
+    transparent: true, depthWrite: false, vertexColors: true, side: T.DoubleSide, forceSinglePass: true,
+  }))
+  strip.frustumCulled = false
+  strip.visible = false
+  scene.add(strip)
+  let used = 0
+  const ink = new T.Color()
+  function reset() { used = 0; strip.visible = false }
+  function draw(run: Run, tip: T.Vector3 | undefined) {
+    if (!run.lines || run.hit || run.finished || run.swing || run.diving) return reset()
+    const offset = run.levelDistance - run.at
+    while (used && run.time - ages[used - 1] > .28) used--
+    if (tip && (!used || run.time > ages[0])) {
+      used = Math.min(count, used + 1)
+      for (let i = used - 1; i > 0; i--) {
+        samples[i].copy(samples[i - 1])
+        ages[i] = ages[i - 1]
+      }
+      samples[0].copy(tip).z -= offset
+      ages[0] = run.time
+      ink.setHex(run.lines.live ? tailColours[run.lines.surface] : 0xffd476)
+    }
+    strip.visible = used > 1
+    if (!strip.visible) return
+    const strength = run.lines.live ? .35 + .65 * T.MathUtils.smoothstep(run.lines.until - run.time, 0, 1) : 1
+    for (let i = 0; i < used; i++) {
+      const p = samples[i], before = samples[Math.max(0, i - 1)], after = samples[Math.min(used - 1, i + 1)]
+      const fade = 1 - (run.time - ages[i]) / .28
+      const dx = after.x - before.x, dz = after.z - before.z
+      const width = (.1 + .23 * Math.sin(fade * Math.PI)) * run.size / Math.max(.01, Math.hypot(dx, dz))
+      for (const side of [-1, 0, 1]) {
+        const n = i * 3 + side + 1
+        positions.setXYZ(n, p.x + dz * side * width, p.y, p.z + offset - dx * side * width)
+        colours.setXYZW(n, ink.r, ink.g, ink.b, side ? 0 : .86 * fade * strength)
+      }
+    }
+    geometry.setDrawRange(0, (used - 1) * 12)
+    positions.needsUpdate = colours.needsUpdate = true
+  }
+  return { draw, reset }
+}
 
 // Four narrow, tapered ribbons. They sit outside the runner's silhouette, never across a hazard.
 function powerTrails(scene: T.Scene) {
@@ -102,7 +160,17 @@ function tire() {
   return propTile(mergeGeometries([tyre, rim, hub]), 'metal')
 }
 
-export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Material, air: Atmosphere, maps: Record<string, T.Texture>) {
+export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Material, air: Atmosphere,
+  maps: Record<string, T.Texture>, tailTip: (out: T.Vector3) => T.Vector3) {
+  const trail = tailTrail(scene), tip = new T.Vector3()
+  const ripples = [0, 1].map(() => {
+    const ring = new T.Mesh(new T.RingGeometry(.91, 1, 36).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({
+      transparent: true, depthWrite: false, color: 0xa8fff5, side: T.DoubleSide,
+    }))
+    ring.visible = false
+    scene.add(ring)
+    return { ring, born: -1 }
+  })
   const trails = powerTrails(scene)
   const dummy = new T.Object3D()
   const tint = new T.Color()
@@ -288,8 +356,25 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
       }
     }
   }
-  function emit(run: Run, { cue, item, piece, power, side = 1 }: Event) {
+  function emit(run: Run, { cue, item, piece, power, side = 1, tail }: Event) {
     if (piece) return burst(run, piece)
+    if (cue === 'land' && run.lines?.live && run.terrain === 'steps' && air.motion) {
+      const ripple = ripples[run.at < 215 ? 0 : 1]
+      ripple.born = run.time
+      ripple.ring.position.set(bend(run.at) + run.x, run.ground(run.at, run.x) + .14, -run.at)
+    }
+    if (cue === 'clearBeam') return
+    if (cue === 'tail') {
+      if (tail !== 'bank' || !run.lines || air.quiet) return
+      const colour = tailColours[run.lines.surface]
+      const x = bend(run.at) + run.x, y = run.ground(run.at, run.x)
+      for (let i = 0; i < 18 * density; i++) {
+        const angle = i * 2.4
+        glitter.spawn(x, y + .17, -run.at + 1, Math.cos(angle) * 9, 1 + rand() * 4, 4 + Math.sin(angle) * 4,
+          .07, .11, .24, .32, colour)
+      }
+      return
+    }
     if (cue === 'route' || cue === 'perfect' || cue === 'power' || cue === 'chain') {
       const line = cue === 'route' || cue === 'chain'
       const colour = cue === 'power' ? powerColours.Pralay : cue === 'chain' ? 0xff782d : 0xffda44
@@ -496,6 +581,32 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
     setBudget(low: boolean) { density = low ? 0.52 : 1 },
     update(dt: number, run: Run, reduced: boolean) {
       trails(run, reduced)
+      const line = run.lines
+      for (const { ring, born } of ripples) {
+        const t = (run.time - born) / .52
+        ring.visible = !reduced && !!line?.live && t >= 0 && t < 1
+        if (ring.visible) {
+          ring.scale.setScalar(.5 + 3.1 * t)
+          ring.material.opacity = .68 * (1 - t)
+        }
+      }
+      if (reduced || (run.level === 29 && run.levelDistance > 1675)) trail.reset()
+      else if (line && (line.move || line.live) && !run.diving && !run.nearCollapse && !run.hit && !run.finished) {
+        tailTip(tip)
+        const scrape = line.live && !run.y
+        if (scrape) {
+          const s = -tip.z
+          tip.y = run.ground(s, tip.x - bend(s)) + .11
+          if (run.inPool) tip.y = Math.max(tip.y, poolHeight(run) + .09)
+        }
+        trail.draw(run, tip)
+        if (dt > 0 && (scrape || line.move === 'chakri') && rand() < dt * 42 * density) {
+          const kind = line.move === 'chakri' ? 'flowers' : line.surface
+          const dust = kind === 'water' ? spray : kind === 'metal' ? glitter : kind === 'flowers' ? florets : bits
+          dust.spawn(tip.x, tip.y, tip.z, (rand() - .5) * 5, 1.5 + rand() * 2.7, 3 + rand() * 3,
+            .077, kind === 'metal' ? .036 : .11, kind === 'metal' ? .32 : .066, .34, tailColours[kind])
+        }
+      } else trail.draw(run, undefined)
       if (dt > 0 && (run.nearCollapse || run.nearWell) && !run.hit && !run.finished) {
         const s = run.at - run.trailLead
         for (let i = 0; i < dt * density * (reduced ? 40 : 138); i++) {
@@ -562,6 +673,8 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
     clear() {
       life = 0
       lap = -1
+      trail.reset()
+      for (const ripple of ripples) ripple.born = -1
       for (const p of pools) p.reset()
     },
   }

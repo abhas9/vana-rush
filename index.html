@@ -75,6 +75,10 @@
         <div id="attempt"></div>
         <div id="pauseStats"></div>
         <div id="records"></div>
+        <div id="bestLine" hidden>
+          <b id="lineTitle"></b><strong id="lineStyle"></strong>
+          <span id="lineMoves"></span>
+        </div>
         <button id="unlock" aria-haspopup="dialog" hidden></button>
       </div>
       <div id="rules"><span><i class="claws"></i>Smash gold</span><span><i class="danger"></i>Avoid red</span></div>
@@ -141,6 +145,19 @@
       </section>
       <section id="guide" hidden>
         <div id="safarFeel">
+          <h3>Tail Lines</h3>
+          <p>Jump over spikes, a well or a gap. <b>Tap once in the air</b>, or press Jump or Space again. Tap while rising for a <b>Tail Whip</b> that banks on landing. Tap while falling for a <b>Tail Drag</b> that keeps the line open.</p>
+          <p>Link a new Drag, smash a gate or duck a beam within four seconds. Bank with a Whip, a loaded cart chain or a precise axle, pool or log Stomp. Swipe down always wins. On a long glide, tap after the axle for <b>Chakri</b>.</p>
+          <p>Each move earns 100 style. Add 50 for changing moves and 50 for a Perfect landing. A miss, save or timeout drops the open line. Finish to save your <b>Best Line</b> separately from points and stars.</p>
+          <details id="lineExamples">
+            <summary>Try these lines</summary>
+            <p><b>Double Crest · 2–4</b> Jump the first spikes and tap on the way down. Jump the next set and tap on the way up.</p>
+            <p><b>Skipping Stone · 3–2</b> Drag over the first spikes. Let the short hops play out, then Stomp the pool.</p>
+            <p><b>Rail Scrape · 4–4</b> Jump the broken gold roof, tap on descent and smash the next gate.</p>
+            <p><b>Last Orders · 5–5</b> Drag over the first spikes, smash the gate and steer right into the loaded cart.</p>
+            <p><b>Wheel Deal</b> Stomp the axle, let the wheel clear both screens and take the repaired gold shortcut.</p>
+            <p>On flat stretches, duck two beams separately in the Metro or Signal Red, weave between opposite vehicles in Auto Alley or Horn OK, or chain loaded carts on opposite sides of the bazaar.</p>
+          </details>
           <h3>Safar sound &amp; feel</h3>
           <button id="effectsOnly" aria-pressed="false">Effects only</button>
           <button id="vibration" aria-pressed="true" hidden>Impact vibration</button>

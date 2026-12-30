@@ -75,6 +75,15 @@
 #objectives svg,#skillHud svg { flex: none; width: 1.03em; height: 1.03em; }
 #records:not(:empty),#attempt:not(:empty) { margin-top: .44em; color: #adcac5; }
 #attempt:not(:empty) { font-size: 1.2em; color: #d8fff9; margin-top: .7em; }
+#bestLine:not([hidden]) {
+  display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 3px 8px;
+  margin-top: .63em; padding: .48em .64em; background: #73ffe011; border-left: 3px solid var(--aqua);
+}
+#lineTitle { color: var(--aqua); text-transform: uppercase; letter-spacing: .03em; }
+#lineStyle { color: var(--gold); white-space: nowrap; font: var(--heavy); font-size: 1.08em; }
+#lineMoves { grid-column: 1 / -1; color: #d3eae3; font-size: .94em; line-height: 1.2; }
+.safar[data-mode="ready"] #lineMoves { display: none; }
+#lineExamples summary { cursor: pointer; color: var(--aqua); font: 700 18px/44px var(--face); }
 #unlock:not([hidden]) {
   margin-top: .65em; width: 100%; min-height: 44px; border-radius: 5px;
   padding: .55em; color: var(--gold); border: 1px solid #ffc65691; background: #6b460747;
@@ -254,6 +263,14 @@ body:not(.kuan):has(#scoreHud:not([hidden])) #distance { display: inline-block; 
 @keyframes cardIn { 0% { opacity: 0; } 14%,78% { opacity: 1; } 100% { opacity: 0; } }
 .safar[data-mode="play"]:has(#card:not([hidden])) :is(#notice,#trialUpdate) { visibility: hidden; }
 .safar:has(#hint[data-action="danger"]:not(:empty)) #card { visibility: hidden; }
+.safar #hint[data-action="tail"] { border-color: var(--aqua); color: #caffee; }
+.safar #hud #notice[data-tail] {
+  color: var(--gold); padding: .27em .62em; border-radius: 5px; background: #092120de;
+  font-size: clamp(17px,3vh,31px); letter-spacing: .01em;
+}
+.safar #hud #notice[data-tail="live"] { color: var(--aqua); }
+.safar #hud #notice[data-tail]:empty { display: none; }
+.safar:has(:is(#choice,#fork,#lesson):not([hidden]),#hint[data-action="danger"]:not(:empty)) #notice[data-tail] { visibility: hidden; }
 body:not([data-mode="play"]) :is(#radio,#card) { display: none; }
 
 #tapeList p,#credits p { margin: 0 0 11px; font-size: 14px; line-height: 1.45; user-select: text; -webkit-user-select: text; }

@@ -394,7 +394,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   const rifts = createRifts(scene, street, glow, air, low)
   const wells = createWells(scene, kit, maps, rex, hatchling)
   const landscape = scenery(scene, air, maps.powder, glow, maps.detail)
-  const effects = createEffects(scene, glow, kit.Wood, air, maps)
+  const effects = createEffects(scene, glow, kit.Wood, air, maps, rex.tailTip)
   const shadow = new T.Mesh(new T.PlaneGeometry(2.6, 4.5), new T.MeshBasicMaterial({
     map: glow, color: 0x351501, depthWrite: false, transparent: true,
   }))
@@ -655,7 +655,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     const echo = !run.safar || reduced.matches || idle || run.hit ? 0 : Math.max(warp, intensity * .75, smoothstep(run.rush, 0, 1) * .55)
     rex.echo(echo, clock, yaw)
     rex.weather(run.safar ? air.rain : 0, run.safar ? looks[air.here].dust : 0)
-    rex.pose(run, clock, idle || reunion, bite, landing, crash, boost, smoothstep(ending, 2.76, 3.9))
+    rex.pose(run, clock, idle || reunion, bite, landing, crash, boost, smoothstep(ending, 2.76, 3.9), reduced.matches)
     shadow.position.set(x, run.safar && run.inPool ? poolHeight(run) + .04 : y + .045, -s)
     shadow.rotation.set(-Math.PI / 2 + tilt, yaw, 0, 'YXZ')
     shadow.scale.setScalar(run.size)

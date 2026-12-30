@@ -311,8 +311,31 @@ export class Sound {
     if (cue === 'shortcut' && run.level === 27) this.sample('wood', .29, pan, .79)
   }
 
-  cue(run: Run, { cue, power, item, piece, bell = 0 }: Event) {
+  cue(run: Run, { cue, power, item, piece, bell = 0, tail }: Event) {
     if (piece) return this.burst(piece)
+    if (cue === 'clearBeam') return
+    if (tail && run.lines) {
+      if (run.level === 29 && run.levelDistance > 1675) return
+      const pan = run.x * .17
+      if (tail === 'peak') this.hit(1170, 980, .042, .084)
+      if (tail === 'windup') this.hit(435, run.lines.move === 'drag' ? 198 : 1910, .26, .32, true)
+      if (tail === 'carry') {
+        this.sample(run.lines.surface, .29, pan, .79)
+        if (run.lines.surface === 'metal') {
+          for (const delay of [.09, .175, .26]) this.sample('metal', .15, pan, 1.6, delay)
+        }
+        this.hit(910, 218, .16, .45, true)
+        this.hit(554, 554, .105, .68)
+      }
+      if (tail === 'link') this.hit(740, 740, .1, .31)
+      if (tail === 'bank') {
+        this.hit(831, 831, .13, .32)
+        this.hit(1108, 1108, .13, .65, false, .097)
+      }
+      if (tail === 'drop') this.hit(415, 220, .064, .22)
+      return
+    }
+    if (cue === 'land' && run.lines?.live && run.terrain === 'steps') this.sample('water', .24, run.x * .17, 1.35)
     const water = run.inPool ? 1 : run.flooded ? wet(run.at) : 0
     const heavy = run.size
     if (run.smash) {
