@@ -1007,6 +1007,9 @@ export class Run {
       return 0.32 + 0.68 * ease((this.distance - this.continuedFrom) / 36)
     }
     if (this.finisher && !this.diving && this.onTarget) return 0.65
+    if (this.cargo?.special && !this.y && !this.hit && !this.finished && !this.nearWell && !this.nearCollapse) {
+      return 1 - .62 * this.cargo.focus(this.time)
+    }
     if (this.lap || !this.launched || this.diving || this.at >= axle || !this.onTarget) return 1
     // Keep roughly 600 ms of real aiming time as the approach gets faster.
     return clamp(18 / this.speed, 0.56, 0.8)

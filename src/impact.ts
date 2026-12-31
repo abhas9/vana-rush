@@ -378,10 +378,11 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
     }
     if (sweep) {
       if (air.quiet || !sweep.target) return
-      if (sweep.shot === 'Drop Shot') {
-        wave.material.color.setHex(0xffbf57)
-        wave.position.set(bend(run.at) + run.x, run.ground(run.at, run.x) + .12, -run.at)
-        wave.rotation.x = -Math.PI / 2
+      if (sweep.shot === 'Drop Shot' || sweep.finisher === 'Shockwave') {
+        wave.material.color.setHex(sweep.finisher ? 0x9ef5ff : 0xffbf57)
+        const s = run.at + (sweep.finisher ? 5 : 0)
+        wave.position.set(bend(s) + run.x, run.ground(s, run.x) + (sweep.finisher ? .42 : .12), -s)
+        wave.rotation.x = -Math.PI / 2 + Math.atan((run.ground(s + 2, run.x) - run.ground(s - 2, run.x)) / 4)
         life = 1
       }
       const n = (sweep.heavy ? 42 : 20) * density
@@ -644,8 +645,23 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
             .077, kind === 'metal' ? .036 : .11, kind === 'metal' ? .32 : .066, .34, tailColours[kind])
         }
       } else trail.draw(run, undefined)
-      if (run.cargo && !air.quiet && dt > 0) for (const { load, front, heavy, flight, shot } of run.cargo.waves) {
-        if (!heavy || flight || shot === 'Gully Six') continue
+      const special = run.cargo?.special
+      if (special && !air.quiet && dt > 0) {
+        const t = (run.time - special.start) / .53
+        const shock = special.name === 'Shockwave', fruit = special.name === 'Fruit Storm'
+        if (t < 1) for (let i = 0; i < 180 * density * dt; i++) {
+          const a = shock ? rand() * Math.PI * 2 : t * Math.PI * 4 + rand() * .49
+          const radius = shock ? 8 * t : 3.5
+          const offset = radius * Math.cos(a) * special.side
+          const s = run.at + 3.5 + radius * Math.sin(a)
+          const y = run.ground(s, offset) + (shock ? .16 : fruit ? 4.3 : .5 + t * 2.9)
+          const pool = fruit ? florets : glitter
+          pool.spawn(bend(s) + offset, y, -s, offset * .91, fruit ? -5 : 1 + rand() * 4, -11,
+            .08, .1, shock ? .57 : .24, .29, fruit ? 0xff5e36 : shock || special.name === 'Boomerang' ? 0xa0fff8 : 0xffcf56)
+        }
+      }
+      if (run.cargo && !air.quiet && dt > 0) for (const { load, front, heavy, flight, shot, delayUntil } of run.cargo.waves) {
+        if (!heavy || flight || delayUntil !== undefined || shot === 'Gully Six') continue
         const side = load.side, x = bend(front) + side * 4.15, y = run.ground(front, side * 4.15)
         const water = load.reaction === 'water'
         if (water) clouds.spawn(x, y + .47, -front, side * 3, 2, -19, 2, 1.8, 1, .27, 0xaeecff)
@@ -700,9 +716,10 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
             0.06, 0.06, 0.24, 0.23, spray ? 0xe8ffff : 0xffc111)
         }
       }
-      life = Math.max(0, life - dt * 2.8)
+      const shockwave = special?.name === 'Shockwave'
+      life = Math.max(0, life - dt * (shockwave ? 1.85 : 2.8))
       wave.visible = life > 0
-      wave.scale.setScalar((1 - life ** 3) * run.reach)
+      wave.scale.setScalar(shockwave ? (1 - life * life) * 10 : (1 - life ** 3) * run.reach)
       wave.material.opacity = life * 0.85
       if (air.quiet) {
         colours.reset()

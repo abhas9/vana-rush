@@ -4,6 +4,20 @@ import type { Piece } from './smash.ts'
 
 type Reaction = 'tyre' | 'spill' | 'water' | 'market'
 export type Shot = 'Straight Drive' | 'Carrom Cut' | 'Gully Six' | 'Drop Shot'
+const followUps = {
+  'Straight Drive': 'Spin Shot', 'Carrom Cut': 'Boomerang',
+  'Gully Six': 'Fruit Storm', 'Drop Shot': 'Shockwave',
+} as const
+export type Finisher = typeof followUps[Shot]
+const quickFinish: Record<Reaction, Finisher> = {
+  tyre: 'Spin Shot', spill: 'Fruit Storm', water: 'Shockwave', market: 'Boomerang',
+}
+// Near shelf, overhead sling, opposite shelf. Start each hit before Rex
+// reaches it, even at sprint speed.
+const delays: Record<Finisher, [number, number, number]> = {
+  'Spin Shot': [.08, .24, .45], Boomerang: [.2, .31, .05],
+  'Fruit Storm': [.17, .09, .34], Shockwave: [.08, .19, .08],
+}
 export const chargeMs = 320
 type Load = {
   s: number
@@ -13,11 +27,12 @@ type Load = {
   decks: { s: number; depth: number; last: Piece; double: boolean }[]
   taken: number
   sling?: Load
+  shortcut?: Finisher
   bank?: Load
   bonus?: 'sling' | 'bank'
   runway?: number
 }
-type Rally = { load: Load; phase: 'hub' | 'low' | 'high'; since: number; until: number }
+type Rally = { load: Load; phase: 'hub' | 'low' | 'high'; since: number; until: number; count: number }
 type Wave = {
   load: Load
   origin: number
@@ -27,11 +42,13 @@ type Wave = {
   speed: number
   heavy: boolean
   shot?: Shot
+  finisher?: Finisher
   relay?: boolean
+  delayUntil?: number
   flight?: { start: number; duration: number; s: number; side: number; height: number }
 }
 type Hit = { count: number; target: Piece; wave: Wave }
-export type Sweep = { side: number; count: number; heavy: boolean; landing: boolean; target?: Piece; shot?: Shot; lift?: boolean }
+export type Sweep = { side: number; count: number; heavy: boolean; landing: boolean; target?: Piece; shot?: Shot; lift?: boolean; finisher?: Finisher }
 
 // These are props, never Run.things. Even the rolling tyre cannot touch a
 // scoring cart, an obstacle, the player's Guard or the real shortcut wheel.
@@ -87,6 +104,10 @@ export class Cargo {
   readonly extras: Load[] = []
   readonly waves: Wave[] = []
   rally?: Rally
+  followUp?: { load: Load; name: Finisher; until: number; count: number }
+  special?: { name: Finisher; start: number; side: number; count: number; slow: boolean }
+  slowMotion = true
+  private slowAt = -10
   charged = false
   lastShot?: Shot
   shotAt = -1
@@ -101,6 +122,7 @@ export class Cargo {
 
   interrupt() {
     this.rally = undefined
+    this.followUp = this.special = undefined
     this.charged = false
     this.taps.length = 0
     this.buffered = this.landing = undefined
@@ -171,6 +193,7 @@ export class Cargo {
       const stop = Math.min(end, next?.s ?? end, ...obstacles.map(([start]) => start > pile.s ? start : end))
       pile.runway = Math.max(0, stop - pile.s - span - 3)
       pile.sling = sling(pile.s + span - 1.54, pile.side)
+      pile.shortcut = quickFinish[pile.reaction]
       this.extras.push(pile.sling)
       if (across) pile.bank = next
       else {
@@ -185,6 +208,14 @@ export class Cargo {
 
   tap(heavy = false) { this.taps.push(heavy) }
   land(wide: boolean) { this.landing = wide ? 'both' : 'single' }
+
+  // Scale wall time, not the size of a simulation step.
+  focus(time: number) {
+    const t = time - this.slowAt
+    if (!this.slowMotion || !this.special?.slow || t < 0 || t >= .5) return 0
+    const u = Math.min(1, t / .07, (.5 - t) / .2)
+    return u * u * (3 - 2 * u)
+  }
 
   private safe(run: Run) {
     return !run.nearCollapse && !run.swing && !run.launched && !run.branch &&
@@ -205,9 +236,15 @@ export class Cargo {
     return best
   }
 
-  ready(run: Run) {
+  ready(run: Run, reach = 32) {
     if (run.y || run.diving || !this.safe(run)) return
-    return this.rally?.load ?? this.target(run, 32)
+    return this.rally?.load ?? this.target(run, reach)
+  }
+
+  shortcutCart(run: Run) {
+    if (this.rally || this.followUp || this.waves.some(w => w.relay)) return
+    const pile = this.ready(run)
+    if (pile?.shortcut && !pile.taken) return pile
   }
 
   private send(pile: Load, at: number, amount: number, heavy: boolean): Hit | undefined {
@@ -246,7 +283,7 @@ export class Cargo {
   }
 
   private finish(run: Run, name?: Shot) {
-    const { load: pile, phase } = this.rally!
+    const { load: pile, phase, count } = this.rally!
     this.rally = undefined
     const far = name === 'Carrom Cut' ? pile.bank : name === 'Gully Six' ? pile.sling : undefined
     // A bank into another marked cart opens its hub instead of consuming
@@ -263,6 +300,10 @@ export class Cargo {
       const { wave, target } = hit
       wave.shot = this.lastShot = name
       this.shotAt = run.time
+      // A live relay already owns the next input, even before its impact.
+      if (!wave.relay && !run.y && !run.diving) {
+        this.followUp = { load: pile, name: followUps[name], until: run.time + 1.1, count: count + hit.count }
+      }
       if (name === 'Drop Shot') wave.speed = 86
       if (name !== 'Straight Drive') {
         const duration = Math.min(.48, (target.s - run.at - 1) / (run.speed + 21))
@@ -275,12 +316,52 @@ export class Cargo {
     return true
   }
 
+  private unleash(run: Run, pile: Load, name: Finisher) {
+    const previous = this.followUp?.count ?? 0
+    this.followUp = undefined
+    this.primedUntil = -1
+    // Reserve all remaining targets together. A fourth tap can overlap
+    // the third hit, but each piece can only belong to one wave.
+    let count = 0
+    let target: Piece | undefined
+    const targets = [pile, pile.sling, pile.bank]
+    for (const [index, rack] of targets.entries()) {
+      if (!rack) continue
+      const hit = this.send(rack, run.at, rack.pieces.length, true)
+      if (!hit) continue
+      count += hit.count
+      target ??= hit.target
+      const { wave } = hit
+      wave.finisher = name
+      if (rack === pile.sling) wave.shot = 'Gully Six'
+      const delay = delays[name][index]
+      wave.delayUntil = run.time + Math.min(delay, Math.max(0, wave.origin - run.at - 2) / (run.speed + 5))
+      wave.speed = name === 'Shockwave' ? 85 : 53
+    }
+    if (!count) return false
+    for (const wave of this.waves) {
+      if (wave.heavy && targets.includes(wave.load) && !wave.finisher) {
+        if (wave.load === pile) wave.speed = Math.max(63, wave.speed)
+        if (name === 'Boomerang') wave.flight = undefined
+        wave.finisher = name
+      }
+    }
+    this.side = pile.side
+    this.swung = run.time
+    const slow = this.slowMotion && run.time - this.slowAt >= 6 && !run.nearWell
+    this.special = { name, start: run.time, side: pile.side, count: count + previous, slow }
+    if (slow) this.slowAt = run.time
+    run.events.push({ cue: 'sweep', sweep: { side: pile.side, count, heavy: true, landing: false, target, finisher: name } })
+    return true
+  }
+
   private follow(run: Run, heavy: boolean) {
     const rally = this.rally!
     if (rally.phase === 'low') return this.finish(run, heavy ? 'Carrom Cut' : 'Straight Drive')
     if (rally.phase === 'high') return this.finish(run, heavy ? 'Drop Shot' : 'Gully Six')
     const hit = this.send(rally.load, run.at, run.titan ? 10 : 5, false)
     if (!hit) { this.rally = undefined; return false }
+    rally.count += hit.count
     rally.phase = heavy ? 'high' : 'low'
     rally.since = run.time
     rally.until = run.time + 1.2
@@ -295,12 +376,13 @@ export class Cargo {
     const light = this.beat === 1 ? (run.titan ? 10 : 5) : (run.titan ? 5 : 1)
     const hit = pile && this.send(pile, run.at, heavy ? pile.pieces.length : landing ? 6 : light, heavy)
     if (pile && hit) {
+      this.followUp = undefined
       if (wide || (heavy && run.titan)) {
         const other = this.loads.find(p => p !== pile && p.side !== pile.side && p.taken < p.pieces.length &&
           p.s >= pile.s && p.s - run.at <= 39)
         if (other) hit.count += this.send(other, run.at, other.pieces.length, true)?.count ?? 0
       }
-      if (opener) this.open(pile, run.time)
+      if (opener) this.open(pile, run.time, hit.count)
       else this.beat = (this.beat + 1) % 3
       this.primedUntil = -1
     } else if (!buffered) {
@@ -311,11 +393,13 @@ export class Cargo {
     this.swing(run, hit, heavy, landing)
   }
 
-  private open(load: Load, time: number) {
-    this.rally = { load, phase: 'hub', since: time, until: time + 1.2 }
+  private open(load: Load, time: number, count: number) {
+    this.rally = { load, phase: 'hub', since: time, until: time + 1.2, count }
   }
 
   private play(run: Run) {
+    if (this.followUp && (run.time > this.followUp.until || run.y || run.diving)) this.followUp = undefined
+    if (this.special && run.time - this.special.start > 1) this.special = undefined
     if (this.rally) this.coast(run, this.rally.load)
     if (this.rally && run.time > this.rally.until + 1e-9) {
       if (this.rally.phase === 'hub') {
@@ -336,13 +420,22 @@ export class Cargo {
     else if (this.taps.length) {
       for (const heavy of this.taps) {
         if (this.waves.some(w => w.relay)) this.buffered ??= heavy
-        else if (!this.rally || !this.follow(run, heavy)) this.strike(run, false, false)
+        else if (this.rally) {
+          if (!this.follow(run, heavy)) this.strike(run, false, false)
+        } else if (this.followUp) {
+          if (!this.unleash(run, this.followUp.load, this.followUp.name)) this.strike(run, false, false)
+        } else {
+          const cart = heavy ? this.shortcutCart(run) : undefined
+          if (cart?.shortcut) this.unleash(run, cart, cart.shortcut)
+          else this.strike(run, false, false)
+        }
       }
     } else if (run.time <= this.primedUntil) this.strike(run, false, false, true)
   }
 
   update(run: Run, dt: number) {
-    if (!this.rally && !this.taps.length && !this.landing && run.time > this.primedUntil && !this.waves.length) return
+    if (!this.rally && !this.followUp && !this.special && !this.taps.length && !this.landing &&
+      run.time > this.primedUntil && !this.waves.length) return
     const safe = this.safe(run) && !run.events.some(e => e.cue === 'blocked' || e.cue === 'graze' || e.cue === 'shatter')
     if (safe) this.play(run)
     else {
@@ -353,6 +446,10 @@ export class Cargo {
     this.landing = undefined
     for (let i = this.waves.length - 1; i >= 0; i--) {
       const wave = this.waves[i]
+      if (wave.delayUntil !== undefined) {
+        if (run.time < wave.delayUntil) continue
+        wave.delayUntil = undefined
+      }
       if (wave.flight) {
         if (run.time - wave.flight.start < wave.flight.duration) continue
         wave.flight = undefined
@@ -381,7 +478,7 @@ export class Cargo {
         if (wave.relay) {
           wave.relay = false
           if (safe && !run.y) {
-            this.open(wave.load, run.time)
+            this.open(wave.load, run.time, wave.end - wave.next + 1)
             if (this.buffered !== undefined) this.tap(this.buffered)
           }
           this.buffered = undefined

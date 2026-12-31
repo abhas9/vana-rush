@@ -16,6 +16,7 @@ import { chapterAt, chapters, completeLevel, finishDistance, levels, levelsPerCh
 import { makers } from './makers'
 import { playFilm } from './film'
 import { lineMoves, lineName, style, type TailCue } from './tailLines'
+import type { Finisher } from './cargo'
 
 const el = (id: string) => document.getElementById(id)!
 const canvas = document.querySelector('canvas')!
@@ -34,6 +35,10 @@ const chase = el('chase')
 const shade = el('shade')
 const leadBar = chase.querySelector('i')!
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const finishCue: Record<Finisher, { label: string; lesson: number }> = {
+  'Spin Shot': { label: 'Spin', lesson: 8 }, 'Fruit Storm': { label: 'Storm', lesson: 16 },
+  Boomerang: { label: 'Return', lesson: 32 }, Shockwave: { label: 'Wave', lesson: 64 },
+}
 type Mode = 'loading' | 'ready' | 'play' | 'pause' | 'lost' | 'ending'
 let mode: Mode = 'loading'
 let run = new Run()
@@ -54,6 +59,7 @@ let animation = 0
 let impactUntil = 0
 let vibrateAfter = 0
 let effectsOnly = false
+let slowMotion = true
 let vibration = true
 let firstRun = true
 let wreckLesson = 0
@@ -75,6 +81,7 @@ let record = false
 try {
   muted = localStorage.getItem('rush2.mute') === '1'
   effectsOnly = localStorage.getItem('vana.effectsOnly') === '1'
+  slowMotion = localStorage.getItem('vana.slowMotion') !== '0'
   vibration = localStorage.getItem('vana.vibration') !== '0'
   best = Number(localStorage.getItem('rush2.best')) || 0
   firstRun = !best && !localStorage.getItem('vana.started')
@@ -132,6 +139,11 @@ el('vibration').onclick = () => {
   el('vibration').setAttribute('aria-pressed', String(vibration))
   try { localStorage.setItem('vana.vibration', vibration ? '1' : '0') } catch { /* Session only. */ }
 }
+el('slowMotion').onclick = () => {
+  slowMotion = !slowMotion
+  el('slowMotion').setAttribute('aria-pressed', String(slowMotion))
+  try { localStorage.setItem('vana.slowMotion', slowMotion ? '1' : '0') } catch { /* Session only. */ }
+}
 el('resetHints').onclick = () => {
   mobile?.resetHints()
   learnWreck(0)
@@ -151,6 +163,8 @@ function showJournal(page = mode === 'pause' ? 'guide' : run.safar ? 'tapes' : '
   if (preparing) return
   el('safarFeel').hidden = !run.safar
   el('vibration').hidden = !mobile || !navigator.vibrate || reduced.matches
+  el('slowMotion').hidden = reduced.matches
+  el('slowMotion').setAttribute('aria-pressed', String(slowMotion))
   el('vibration').setAttribute('aria-pressed', String(vibration))
   el('effectsOnly').setAttribute('aria-pressed', String(effectsOnly))
   const k = run.kuan
@@ -1132,7 +1146,13 @@ function hud() {
     if (charged && !cargo.charged) sound?.chargeWheel()
     cargo.charged = charged
   }
-  el('heavy').hidden = !mobile || mobile.gestures || !cargo?.rally || !!run.y || run.nearCollapse || run.nearWell
+  const shortcut = cargo?.shortcutCart(run)?.shortcut
+  el('heavy').hidden = !mobile || mobile.gestures || !(cargo?.rally || shortcut) || !!run.y || run.nearCollapse || run.nearWell
+  if (!el('heavy').hidden) {
+    const control = shortcut ? finishCue[shortcut].label : 'Smash'
+    text('heavy', control)
+    el('heavy').setAttribute('aria-label', shortcut ?? 'Heavy wheel strike')
+  }
   text('duckLabel', run.y ? 'Stomp' : 'Duck')
   el('duck').classList.toggle('air', !!run.y)
   if (run instanceof Tutorial) return tutorialHud(run)
@@ -1318,6 +1338,15 @@ function hud() {
       label = cargo.charged ? `Release to ${action}` : `${light}: ${quick}  /  ${hold}: ${action}`
       type = cargo.charged ? 'charged' : 'wheel'
       arrow = undefined
+    } else if ((!next || move === 'smash') && !run.y && cargo?.followUp) {
+      const extra = finishCue[cargo.followUp.name].label
+      label = `${cargo.lastShot}  /  ${mobile ? 'Tap' : 'X'}: ${extra}`
+      type = 'follow'
+      arrow = undefined
+    } else if ((!next || move === 'smash') && !run.y && cargo?.special) {
+      label = `${cargo.special.name}  ·  ${cargo.special.count} cargo`
+      type = 'charged'
+      arrow = undefined
     } else if ((!next || move === 'smash') && !run.y && cargo?.lastShot && run.time - cargo.shotAt < .85) {
       label = cargo.lastShot
       type = 'charged'
@@ -1329,6 +1358,11 @@ function hud() {
     } else if (!label && run.y && run.tailTap && (line.marked || move === 'jump') && (line.live || !(wreckLesson & 2))) {
       label = line.live ? `${tap} to finish` : `${tap} in air to smash`
       type = 'tail'
+    } else if ((!next || move === 'smash') && shortcut && (cargo?.charged || !(wreckLesson & finishCue[shortcut].lesson))) {
+      label = cargo?.charged ? `Release · ${shortcut}` : mobile && !mobile.gestures
+        ? `Press ${finishCue[shortcut].label}` : `${mobile ? 'Hold' : 'Z'} for ${shortcut}`
+      type = cargo?.charged ? 'charged' : 'wheel'
+      arrow = undefined
     } else if (!run.y && !next && !(wreckLesson & 4) && cargo?.ready(run)?.sling) {
       label = `${tap} to free the wheel`
       type = 'wheel'
@@ -1380,6 +1414,7 @@ function frame(now: number) {
     }
   }
   if (mode === 'play') {
+    if (run.cargo) run.cargo.slowMotion = slowMotion && !reduced.matches
     accumulator += dt
     while (accumulator + 1e-9 >= step / run.timeScale) {
       accumulator -= step / run.timeScale
@@ -1428,7 +1463,8 @@ function frame(now: number) {
         sound?.cue(run, event)
         if (event.tail) tailNotice(event.tail)
         if (event.sweep) {
-          const learned = event.sweep.shot ? 5 : event.sweep.landing ? 2 : event.sweep.heavy ? 1 : 0
+          const learned = event.sweep.finisher ? 5 | finishCue[event.sweep.finisher].lesson :
+            event.sweep.shot ? 5 : event.sweep.landing ? 2 : event.sweep.heavy ? 1 : 0
           if ((wreckLesson | learned) !== wreckLesson) learnWreck(wreckLesson | learned)
         }
         if (run.smash && !reduced.matches) {
@@ -1578,7 +1614,7 @@ el('full').onclick = () => {
 }
 el('jump').onpointerdown = () => run.jump()
 el('heavy').onpointerdown = () => {
-  if (mode === 'play' && run.cargo?.rally && !run.y) run.tap(-1, true)
+  if (mode === 'play' && !run.y && (run.cargo?.rally || run.cargo?.shortcutCart(run))) run.tap(-1, true)
 }
 el('sprint').onpointerdown = e => {
   el('sprint').setPointerCapture(e.pointerId)

@@ -130,7 +130,7 @@ test('a loose wheel rolls out on timeout, but an interrupted charge cannot prime
   assert.equal(run.ranks.guard, 0)
 })
 
-test('Ring Road taps single, shelf and tyre without advancing the ordinary smash score', () => {
+test('a fourth tap spins the tyre through the remaining cargo without changing gameplay', () => {
   const plain = Run.journey(), run = Run.journey()
   function advance(s: number) {
     while (run.at < s && !run.hit) {
@@ -154,13 +154,92 @@ test('Ring Road taps single, shelf and tyre without advancing the ordinary smash
   advance(57)
   assert.ok(wheel.speed > speed)
   advance(78)
-  assert.equal(run.cargo!.broken, 31)
+  assert.equal(run.cargo!.special?.name, 'Spin Shot')
+  assert.equal(run.cargo!.broken, 98)
   assert.equal(plain.cargo!.broken, 0)
   for (const key of ['distance', 'time', 'score', 'energy', 'speed', 'lead', 'combo', 'crushed', 'wrecked', 'skillCount'] as const) {
     assert.equal(run[key], plain[key], key)
   }
   assert.deepEqual(run.things, plain.things)
   assert.equal(run.lines!.best, undefined)
+})
+
+test('one extra tap completes each shot, breaking the near, far and high loads exactly once', () => {
+  for (const [buttons, name] of [
+    ['AAAA', 'Spin Shot'], ['AABA', 'Boomerang'], ['ABAA', 'Fruit Storm'], ['ABBA', 'Shockwave'],
+  ]) {
+    const run = Run.journey(), cargo = run.cargo!
+    const pile = cargo.loads[0]
+    const expected = new Set([...pile.pieces, ...pile.bank!.pieces, ...pile.sling!.pieces])
+    to(run, 34)
+    for (let i = 0; i < 140; i++) {
+      if (i % 12 === 0 && i <= 36) run.tap(-1, buttons[i / 12] === 'B')
+      run.step(0, false)
+      if (i === 36) {
+        assert.equal(cargo.special?.name, name)
+        assert.equal(cargo.special?.count, 98)
+      }
+      for (const e of run.events) if (e.piece?.cargo) assert.ok(expected.delete(e.piece))
+    }
+    assert.equal(expected.size, 0)
+    assert.equal(cargo.followUp, undefined)
+  }
+})
+
+test('one hold picks the cart finisher; steering instead of releasing cancels it', () => {
+  Object.defineProperties(globalThis, {
+    window: { configurable: true, value: { isSecureContext: false } },
+    innerWidth: { configurable: true, value: 390 },
+  })
+  const point = (timeStamp: number, clientX = 100) => ({ pointerId: 1, clientX, clientY: 360, timeStamp }) as PointerEvent
+  try {
+    for (const [i, name] of [[0, 'Spin Shot'], [5, 'Fruit Storm'], [12, 'Shockwave'], [20, 'Boomerang']] as const) {
+      const run = Run.journey(Math.floor(i / 5), i % 5), input = new MobileControls()
+      input.select('touch')
+      // Begin slightly early on Ring Road; the hold is ready as the cart arrives.
+      to(run, i === 0 ? 24 : 5)
+      input.begin(point(0), run)
+      input.move(point(330, 137), run)
+      input.release(point(340), run)
+      run.step(0, false)
+      assert.equal(run.cargo!.special, undefined)
+      input.begin(point(400), run)
+      for (let tick = 0; tick < 20; tick++) run.step(0, false)
+      assert.ok(input.charged(run, 730))
+      input.release(point(750), run)
+      run.step(0, false)
+      assert.equal(run.cargo!.special?.name, name)
+    }
+  } finally {
+    Reflect.deleteProperty(globalThis, 'window')
+    Reflect.deleteProperty(globalThis, 'innerWidth')
+  }
+})
+
+test('combo slow-mo eases off, respects the toggle and stops immediately at a hazard', () => {
+  const run = Run.journey()
+  to(run, 35)
+  run.tap(-1, true)
+  to(run, 39)
+  assert.ok(run.timeScale > 0 && run.timeScale < .5)
+  run.cargo!.slowMotion = false
+  assert.equal(run.timeScale, 1)
+  run.cargo!.slowMotion = true
+  to(run, 48)
+  assert.equal(run.timeScale, 1)
+  to(run, 116)
+  run.tap(-1, true)
+  to(run, 120)
+  assert.ok(run.cargo!.special)
+  assert.equal(run.timeScale, 1, 'no back-to-back slowdown')
+  const hazard = Run.journey()
+  to(hazard, 35)
+  hazard.tap(-1, true)
+  to(hazard, 39)
+  hazard.things.unshift({ kind: 'low', s: hazard.at + 8, x: 0, half: 5.9, lift: 0, used: false })
+  hazard.step(0, false)
+  assert.equal(hazard.timeScale, 1)
+  assert.equal(hazard.cargo!.special, undefined)
 })
 
 test('a held steering finger can coexist with a second tap; drag, swipe, pause and cancel cannot smash', () => {

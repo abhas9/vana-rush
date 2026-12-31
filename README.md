@@ -41,20 +41,22 @@ Safar uses the same controls and powers as Endless. It never touches your Endles
 
 ### Ek Pahiya · One wheel
 
-Tap a **gold-rimmed cart** to pull a wheel loose. Tap for light or hold anywhere on the playfield until the rim turns gold (320 ms), then release for heavy. Each hit gives you up to 1.2 seconds for the next one while the road is clear. A drag or swipe cancels the charge. In Buttons mode you can use the contextual **Smash** button; on desktop use X and Z, or click and hold.
+**Easy finish:** hold anywhere at a fresh gold-rimmed cart and release on the gold cue (320 ms). Rex picks Spin Shot for tyres, Fruit Storm for melons, Shockwave for water tanks or Boomerang for market stalls. In Buttons mode use the gold button; on desktop press Z or hold the mouse. Try Spin Shot after Ring Road's first gate.
 
-| Input | Shot | Target |
+**Call your shot:** tap first instead. Tap for light, hold and release for heavy (X and Z on desktop). Each hit gives you up to 1.2 seconds to follow up. One extra tap on the aqua cue clears the remaining cargo, including the sling. No aiming needed. A drag or swipe cancels a charge.
+
+| Input | Shot | Tap once more |
 | --- | --- | --- |
-| Tap, tap, tap | Straight Drive | Roll through the near row. |
-| Tap, tap, hold | Carrom Cut | Bank across the road. A second gold hub can start a new shot. |
-| Tap, hold, tap | Gully Six | Lift the wheel and volley it into a hanging melon sling. |
-| Tap, hold, hold | Drop Shot | Spike the wheel down through the near stack. |
+| Tap, tap, tap | Straight Drive through the near row | Spin Shot sweeps both shoulders. |
+| Tap, tap, hold | Carrom Cut across the road | Boomerang hooks back, unless a linked gold hub starts a new shot instead. |
+| Tap, hold, tap | Gully Six into the hanging melons | Fruit Storm showers both sides. |
+| Tap, hold, hold | Drop Shot into the near stack | Shockwave blasts the remaining shelves. |
 
 Try the bank after Ring Road's first gate, then chain it into a volley in **5–1 Shutters Up**. Jumping with a loose wheel lifts it too: tap in the air to volley or Stomp to drive it down. If you stop after the second hit, the wheel rolls out locally. A hazard interrupts the sequence. This wheel never substitutes for an axle Stomp or redirects its shortcut wheel.
 
 Each level has four stretches to line up a smash before the finale. Follow the curve through 50 filled **matkas** (clay pots), run between paired rows of melons, marigolds and water tanks, burst seven colours of gulal, tip a bamboo domino chain or punch through 20 progressively thicker barricades. On the stepwell drops, the rows burst along the shoulders to keep your landing in view. Stomp the cart axle on a ramp to send its wheel through both screens and into a pyramid of pots.
 
-These extra breakables are optional. They don't count towards stars, award protection or slow the collapsing trail. You can still fall or be caught. Open **Pause → Guide → Effects only** to turn off Safar's running music without losing impacts or warnings. Supported phones also have an **Impact vibration** switch. Reduced motion disables the impact freeze and vibration.
+These extra breakables are optional. They don't count towards stars, award protection or change your lead over the collapsing trail. You can still fall or be caught. **Pause → Guide → Combo slow-mo** toggles brief slow-motion finishes, at most once every six seconds of game time. The level timer follows game time. **Effects only** turns off Safar's running music without losing impacts or warnings. Supported phones also have an **Impact vibration** switch. Reduced motion disables combo slow-mo, the impact freeze and vibration.
 
 ## Aage Kuan, Peeche Khai
 

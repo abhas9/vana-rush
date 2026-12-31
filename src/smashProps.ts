@@ -188,9 +188,59 @@ function hammock() {
   return mergeGeometries(parts)
 }
 
+// Sample both the rim and its afterimage on the same curved road. Rebuilding
+// the short ribbon from simulation time keeps it smooth on 30 Hz phones.
+function wheelArc(group: T.Group) {
+  const steps = 24, indices = []
+  const geometry = new T.BufferGeometry()
+  const positions = new T.BufferAttribute(new Float32Array((steps + 1) * 9), 3).setUsage(T.DynamicDrawUsage)
+  const colours = new T.BufferAttribute(new Float32Array((steps + 1) * 12), 4).setUsage(T.DynamicDrawUsage)
+  for (let i = 0; i < steps; i++) for (const k of [3 * i, 3 * i + 1]) {
+    indices.push(k, k + 3, k + 1, k + 1, k + 3, k + 4)
+  }
+  geometry.setIndex(indices)
+  geometry.setAttribute('position', positions)
+  geometry.setAttribute('color', colours)
+  const mesh = new T.Mesh(geometry, new T.MeshBasicMaterial({
+    transparent: true, vertexColors: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true,
+  }))
+  mesh.frustumCulled = mesh.visible = false
+  group.add(mesh)
+  const head = new T.Vector3()
+  return (run: Run, enabled: boolean) => {
+    const shot = run.cargo?.special
+    mesh.visible = false
+    if (!enabled || !shot || (shot.name !== 'Spin Shot' && shot.name !== 'Boomerang')) return
+    const age = (run.time - shot.start) / .56
+    if (age >= 1) return
+    const back = shot.name === 'Boomerang'
+    mesh.visible = true
+    for (let i = 0; i <= steps; i++) {
+      const fade = 1 - i / steps
+      const u = Math.max(0, age - .42 * (1 - fade))
+      const a = Math.PI * u
+      const offset = shot.side * (back ? -Math.cos(a) : Math.cos(a * 3)) * (2.65 + 1.5 * u)
+      const s = run.at + (back ? 17 - 11 * Math.sin(a) : 4 + 2.6 * Math.sin(3 * a) + 7 * u) + 5 * u
+      const x = bend(s) + offset
+      const y = run.ground(s, offset) + 1.04 + (back ? 2.1 : 2.77) * Math.sin(a)
+      if (!i) head.set(x, y, -s)
+      const size = Math.sqrt(fade) * .76
+      for (const edge of [-1, 0, 1]) {
+        const n = i * 3 + edge + 1
+        positions.setXYZ(n, x, y + size * edge, -s + .67 * size * edge)
+        const alpha = Math.sqrt(fade) * Math.min(1, (1 - age) * 6)
+        colours.setXYZW(n, back ? .11 : 1, back ? 1 : .66, back ? .92 : .06, alpha * (edge ? 0 : 1))
+      }
+    }
+    positions.needsUpdate = colours.needsUpdate = true
+    return head
+  }
+}
+
 // One draw per visible material, even for the fifty-pot run. Only the
 // instance transforms change when a domino tips or a pot bursts.
 export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string, T.Texture>, low: boolean) {
+  const arc = wheelArc(group)
   const material = new T.MeshStandardMaterial({
     vertexColors: true, map: maps.smash, bumpMap: maps.smash, bumpScale: .025, roughness: .84,
   })
@@ -213,7 +263,7 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
   }
   const meshes = {
     clay: batch(paint(matka()), material, 224),
-    melon: batch(stripedMelon(), fresh, 224),
+    melon: batch(stripedMelon(), fresh, 256),
     water: batch(tank(), metal, 128),
     flowers: batch(basket(), material, 128), wood: batch(crate()), bamboo: batch(bundle()),
     cart: batch(handcart(), material, 24), tyre: batch(shotWheel(), metal, 16),
@@ -329,7 +379,7 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
         if (pile.side < 0) pose.rotateY(Math.PI)
         pose.scale.setScalar(1)
         show(meshes.hoist)
-        if (!pile.taken || wave?.flight) {
+        if (!pile.taken || wave?.flight || wave?.delayUntil !== undefined) {
           if (!reduced && rally?.load.sling === pile && rally.phase === 'high') pose.rotateZ(.025 * Math.sin(t * 16))
           show(meshes.sling)
           slingBase.copy(pose.position)
@@ -365,7 +415,8 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
       if (pile.sling && !pile.taken && gap > -1) {
         seat(run, pile.s + 2.4, pile.side * 4.38)
         pose.translateY(1.02)
-        goldWheel(pile === ready ? 1.44 : 1.18, -.39 * pile.side, gold)
+        const armed = stock.charged && pile === ready
+        goldWheel(armed ? 1.88 : pile === ready ? 1.44 : 1.18, -.39 * pile.side, armed ? 0xfff99d : gold)
       }
     }
     if (melon && line) {
@@ -379,6 +430,22 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
       pose.rotateY(t * 11)
       pose.scale.setScalar(.73)
       show(meshes.melon)
+    }
+    const special = stock.special
+    if (special && !reduced) {
+      const age = (run.time - special.start) / .64
+      if (special.name === 'Fruit Storm' && age < 1) {
+        for (let i = 0; i < 14; i++) {
+          const t = clamp(age * 1.45 - i * .033, 0, 1)
+          if (!t || t === 1) continue
+          const side = i % 2 ? -1 : 1
+          seat(run, run.at + 6 + (i % 7) * 1.76, side * (1.33 + t * 3.1))
+          pose.translateY((1 - t * t) * (3.43 + i % 4 * .62))
+          pose.rotateZ(i + t * 7)
+          pose.scale.setScalar(.6 + .2 * Math.sin(i))
+          show(meshes.melon)
+        }
+      }
     }
     if (rally) {
       const side = rally.load.side, age = run.time - rally.since
@@ -397,7 +464,7 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
         reduced ? 0 : -run.time * 9)
     }
     for (const wave of stock.waves) {
-      if (!wave.heavy) continue
+      if (!wave.heavy || wave.delayUntil !== undefined) continue
       const { side, reaction } = wave.load
       if (wave.flight) {
         const f = wave.flight, u = clamp((run.time - f.start) / f.duration, 0, 1)
@@ -420,7 +487,8 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
           pose.scale.setScalar(.67)
           show(meshes.melon)
         }
-      } else if (reaction === 'tyre' || wave.shot === 'Carrom Cut' || wave.shot === 'Straight Drive') {
+      } else if (wave.finisher) continue
+      else if (reaction === 'tyre' || wave.shot === 'Carrom Cut' || wave.shot === 'Straight Drive') {
         const roll = (wave.front - wave.origin) / 10
         const hop = reduced ? 0 : Math.abs(Math.sin(roll * Math.PI * 2))
         seat(run, wave.front, side * (3.62 - 1.18 * Math.sin(roll * Math.PI)))
@@ -447,6 +515,15 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
   }
   return (run: Run, t: number, idle: boolean, reduced: boolean) => {
     for (const mesh of batches) mesh.count = 0
+    const head = arc(run, !idle && !reduced && !run.hit && !run.finished)
+    if (head && run.cargo?.special) {
+      const shot = run.cargo.special
+      const phase = (run.time - shot.start) / .56
+      pose.position.copy(head)
+      pose.rotation.set(Math.sin(phase * Math.PI * 2) * .89, 0, shot.side * .34)
+      goldWheel(1.63 * Math.min(1, (1 - phase) * 6), shot.side * .52,
+        shot.name === 'Spin Shot' ? 0xffcd43 : 0x79ffed, -phase * 34)
+    }
     if (!idle && run.smash) {
       const look = looks[placeAt(run)]
       const rain = look.layers.rain ?? 0

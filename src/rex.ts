@@ -224,7 +224,10 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
     const arc = coil ? Math.sin(t * Math.PI) * jump * (reduced ? .32 : 1) : 0
     const sweep = line && run.cargo ? clamp((run.time - run.cargo.swung) / .32, 0, 1) : 1
     const loft = line && run.cargo?.rally?.phase === 'high' ? (reduced ? .28 : 1) * (1 - jump) : 0
-    const lash = (run.cargo?.side ?? 0) * Math.sin(sweep * Math.PI) * (reduced ? .22 : 1) * (1 - jump)
+    const special = line && !reduced ? run.cargo?.special : undefined
+    const spin = special?.name === 'Spin Shot' || special?.name === 'Boomerang'
+      ? Math.sin(2 * Math.PI * clamp((run.time - special.start) / .56, 0, 1)) * special.side : 0
+    const lash = (spin || (run.cargo?.side ?? 0) * Math.sin(sweep * Math.PI)) * (reduced ? .22 : 1) * (1 - jump)
     const twist = line && coil ? line.side * arc * (move === 'chakri' ? 1.35 : 1) : lash * .48
     const drag = (move === 'drag' ? clamp(age * 8, 0, 1) : line?.live ? 1 - jump : 0) * (reduced ? .65 : 1)
     crown.visible = run.crowned

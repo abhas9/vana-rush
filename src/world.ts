@@ -604,6 +604,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
       anchor + lerp(1.11 + narrow * 0.58, 0.75 + 0.44 * lift + 1.02 * growth + pitch * 3.8, mix),
       -s + lerp(1.14 * (1 - narrow), -5.5, mix) - portrait * 2.6)
     camera.fov = lerp(42 + narrow * 19, 55 + narrow * 10 + rush * 6 + (reduced.matches ? 0 : valley * 6), mix) + portrait * 4
+    if (run.cargo?.special && !reduced.matches && !run.y) camera.fov += 4 * run.cargo.focus(run.time)
     if (run.swing && !reduced.matches) {
       const swing = Math.sin(run.swingProgress * Math.PI)
       target.y += swing * (1.5 + growth * .5)

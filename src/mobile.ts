@@ -123,7 +123,8 @@ export class MobileControls {
     this.fingers.set(e.pointerId, {
       x: e.clientX, y: e.clientY, start: run.x, dragging: false, down: e.timeStamp,
       flight: run.y ? run.tailTap?.takeoff : run.lines?.takeoff,
-      load: run.cargo?.ready(run), rally: run.cargo?.rally,
+      // A thumb can start charging just before the cart enters tap range.
+      load: run.cargo?.ready(run, 39), rally: run.cargo?.rally,
     })
   }
 
@@ -164,10 +165,11 @@ export class MobileControls {
   }
 
   charged(run: Run, now: number) {
-    const rally = run.cargo?.rally
-    if (!rally || run.y) return false
+    if (!run.cargo || run.y || !this.fingers.size) return false
+    const load = run.cargo.rally?.load ?? run.cargo.shortcutCart(run)
+    if (!load) return false
     for (const finger of this.fingers.values()) {
-      if (finger.flight === -1 && finger.load === rally.load && now - finger.down >= chargeMs) return true
+      if (finger.flight === -1 && finger.load === load && now - finger.down >= chargeMs) return true
     }
     return false
   }

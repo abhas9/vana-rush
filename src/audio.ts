@@ -326,6 +326,25 @@ export class Sound {
     }
     if (sweep) {
       const { heavy, count, side } = sweep
+      if (sweep.finisher) {
+        this.softenMusic()
+        const slow = run.cargo?.special?.slow
+        const pace = slow ? .21 : .11
+        if (sweep.finisher === 'Spin Shot' || sweep.finisher === 'Boomerang') {
+          const pan = sweep.finisher === 'Spin Shot' ? side : -side
+          for (let i = 0; i < 3; i++) {
+            this.sample('metal', .44, (i % 2 ? -pan : pan) * .7, .88 + .18 * i, i * pace)
+            this.hit(580, 2250, .26, pace, true, i * pace)
+          }
+        } else if (sweep.finisher === 'Fruit Storm') {
+          for (let i = 0; i < 5; i++) this.sample('melon', .33, (i % 2 ? -.6 : .6), .78 + .13 * i, i * pace * .61)
+        } else {
+          this.hit(179, 38, .86, .52)
+          this.sample('stone', .56, 0, .74)
+        }
+        this.sample('strike', .55, 0, slow ? .71 : .94, pace * 2)
+        return
+      }
       this.hit(1400, 250, count ? .18 : .075, .13, true)
       if (!count) return
       if (sweep.lift) {
