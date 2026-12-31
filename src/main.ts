@@ -46,7 +46,8 @@ const keys = new Set<string>()
 const flames = document.querySelectorAll<SVGElement>('#challenge svg')
 const touch = matchMedia('(pointer: coarse)')
 const portraitTouch = matchMedia('(pointer: coarse) and (orientation: portrait)')
-const mobile = touch.matches ? new MobileControls() : undefined
+const playfield = new MobileControls()
+const mobile = touch.matches ? playfield : undefined
 const lesson = el('lesson')
 let preparing = false
 let animation = 0
@@ -607,6 +608,9 @@ el('saveCard').onclick = () => {
 
 function resetControls() {
   keys.clear()
+  playfield.releaseDrag()
+  if (run.cargo) run.cargo.charged = false
+  el('heavy').hidden = true
   stick = null
   steer = 0
   duck = false
@@ -1122,6 +1126,13 @@ function blessingHint(key: Power) {
 }
 
 function hud() {
+  const cargo = run.cargo
+  if (cargo) {
+    const charged = playfield.charged(run, performance.now())
+    if (charged && !cargo.charged) sound?.chargeWheel()
+    cargo.charged = charged
+  }
+  el('heavy').hidden = !mobile || mobile.gestures || !cargo?.rally || !!run.y || run.nearCollapse || run.nearWell
   text('duckLabel', run.y ? 'Stomp' : 'Duck')
   el('duck').classList.toggle('air', !!run.y)
   if (run instanceof Tutorial) return tutorialHud(run)
@@ -1298,11 +1309,31 @@ function hud() {
   if (line && !cue && choice.hidden && fork.hidden && !run.nearCollapse && !run.nearWell &&
     !run.launched && !run.diving && run.levelDistance < finishDistance - 110) {
     const tap = mobile ? 'Tap' : 'Click or X'
-    if (!label && run.y && run.tailTap && (line.marked || move === 'jump') && (line.live || !(wreckLesson & 2))) {
+    const rally = cargo?.rally
+    if (!run.y && (!next || move === 'smash') && rally) {
+      const hold = !mobile ? 'Z' : mobile.gestures ? 'Hold' : 'Smash'
+      const light = mobile ? 'Tap' : 'X'
+      const action = rally.phase === 'hub' ? 'lift' : rally.phase === 'low' ? 'bank' : 'drop'
+      const quick = rally.phase === 'hub' ? 'low' : rally.phase === 'low' ? 'drive' : 'volley'
+      label = cargo.charged ? `Release to ${action}` : `${light}: ${quick}  /  ${hold}: ${action}`
+      type = cargo.charged ? 'charged' : 'wheel'
+      arrow = undefined
+    } else if ((!next || move === 'smash') && !run.y && cargo?.lastShot && run.time - cargo.shotAt < .85) {
+      label = cargo.lastShot
+      type = 'charged'
+      arrow = undefined
+    } else if (!label && run.y && rally && run.tailTap) {
+      label = `${tap} to volley`
+      type = 'wheel'
+      arrow = undefined
+    } else if (!label && run.y && run.tailTap && (line.marked || move === 'jump') && (line.live || !(wreckLesson & 2))) {
       label = line.live ? `${tap} to finish` : `${tap} in air to smash`
       type = 'tail'
-    } else if (!run.y && !next && !(wreckLesson & 1) && run.cargo?.ready(run)) {
-      label = `${tap} to ${['smash', 'sweep', 'wreck it all'][run.cargo.beat]}`
+    } else if (!run.y && !next && !(wreckLesson & 4) && cargo?.ready(run)?.sling) {
+      label = `${tap} to free the wheel`
+      type = 'wheel'
+    } else if (!run.y && !next && !(wreckLesson & 1) && cargo?.ready(run)) {
+      label = `${tap} to ${['smash', 'sweep', 'wreck it all'][cargo.beat]}`
       type = 'tail'
     }
     if (type === 'tail') arrow = undefined
@@ -1397,8 +1428,8 @@ function frame(now: number) {
         sound?.cue(run, event)
         if (event.tail) tailNotice(event.tail)
         if (event.sweep) {
-          const learned = event.sweep.landing ? 2 : event.sweep.heavy ? 1 : 0
-          if (learned && !(wreckLesson & learned)) learnWreck(wreckLesson | learned)
+          const learned = event.sweep.shot ? 5 : event.sweep.landing ? 2 : event.sweep.heavy ? 1 : 0
+          if ((wreckLesson | learned) !== wreckLesson) learnWreck(wreckLesson | learned)
         }
         if (run.smash && !reduced.matches) {
           const slam = event.cue === 'stomp' || event.cue === 'shatter'
@@ -1546,6 +1577,9 @@ el('full').onclick = () => {
   else void document.documentElement.requestFullscreen()
 }
 el('jump').onpointerdown = () => run.jump()
+el('heavy').onpointerdown = () => {
+  if (mode === 'play' && run.cargo?.rally && !run.y) run.tap(-1, true)
+}
 el('sprint').onpointerdown = e => {
   el('sprint').setPointerCapture(e.pointerId)
   sprint = true
@@ -1557,17 +1591,16 @@ el('duck').onpointerdown = e => {
   duck = true
 }
 el('duck').onlostpointercapture = () => { duck = false }
+canvas.oncontextmenu = e => { if (mode === 'play' && run.cargo) e.preventDefault() }
 canvas.onpointerdown = e => {
   if (mode === 'ready' || (mode === 'lost' && sinceHit > 0.32)) {
     if (mobile?.scheme !== 'tilt') void play()
   } else if (mode === 'play') {
-    if (mobile && (mobile.gestures || run.cargo) && e.pointerType !== 'mouse') {
+    if (run.cargo || (mobile?.gestures && e.pointerType !== 'mouse')) {
+      if (e.button !== 0) return
       canvas.setPointerCapture(e.pointerId)
-      mobile.begin(e, run)
-      if (mobile.gestures || e.clientX > innerWidth * .6) return
-    } else if (run.cargo && e.button === 0) {
-      run.tap()
-      return
+      playfield.begin(e, run)
+      if (!mobile || mobile.gestures || e.pointerType === 'mouse' || e.clientX > innerWidth * .6) return
     } else if (e.pointerType === 'mouse' || e.clientX > innerWidth * 0.6) {
       run.jump()
       return
@@ -1580,17 +1613,17 @@ canvas.onpointerdown = e => {
   }
 }
 canvas.onpointermove = e => {
-  mobile?.move(e, run)
+  playfield.move(e, run)
   if (stick !== e.pointerId) return
   steer = Math.min(1, Math.max(-1, (e.clientX - origin) / 39))
   el('nub').style.transform = `translateX(${steer * 33}px)`
 }
 canvas.onpointerup = e => {
-  if (mode === 'play') mobile?.release(e, run)
+  if (mode === 'play') playfield.release(e, run)
 }
-canvas.onpointercancel = e => mobile?.end(e.pointerId, true)
+canvas.onpointercancel = e => playfield.end(e.pointerId, true)
 canvas.onlostpointercapture = e => {
-  mobile?.end(e.pointerId)
+  playfield.end(e.pointerId)
   if (stick === e.pointerId) {
     stick = null
     steer = 0
@@ -1606,6 +1639,7 @@ window.addEventListener('keydown', e => {
   if (k.startsWith('Arrow') || k === 'Space') e.preventDefault()
   if (e.repeat) return
   if (mode === 'play' && k === 'KeyX') run.tap()
+  if (mode === 'play' && k === 'KeyZ' && !run.y) run.tap(-1, true)
   if (mode === 'play' && (k === 'KeyS' || k === 'ArrowDown')) run.stomp()
   keys.add(k)
   if (k === 'KeyR' && run.ranked && checkpoint && (mode === 'ready' || mode === 'lost')) play(true)

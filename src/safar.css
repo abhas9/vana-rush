@@ -264,6 +264,19 @@ body:not(.kuan):has(#scoreHud:not([hidden])) #distance { display: inline-block; 
 .safar[data-mode="play"]:has(#card:not([hidden])) :is(#notice,#trialUpdate) { visibility: hidden; }
 .safar:has(#hint[data-action="danger"]:not(:empty)) #card { visibility: hidden; }
 .safar #hint[data-action="tail"] { border-color: var(--aqua); color: #caffee; }
+.safar canvas { -webkit-touch-callout: none; }
+.safar #hint[data-action="wheel"] { color: #fff4d8; border-color: var(--gold); }
+.safar #hint[data-action="charged"] { color: #222019; background: var(--gold); border-color: #fff4cf; text-shadow: none; }
+#touch #heavy[hidden] { display: none; }
+#touch #heavy:not([hidden]) {
+  bottom: calc(var(--base) + clamp(140px,26vh,188px)); right: var(--side);
+  color: #211709; background: var(--gold); border-color: #fff5d0;
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  .safar:has(#heavy:not([hidden])) #hint:is([data-action="wheel"],[data-action="charged"]) {
+    left: calc(50% - 41px); font-size: clamp(13px,3.8vw,17px); padding-inline: .68em; letter-spacing: .04em;
+  }
+}
 .safar #hud #notice[data-tail] {
   color: var(--gold); padding: .27em .62em; border-radius: 5px; background: #092120de;
   font-size: clamp(17px,3vh,31px); letter-spacing: .01em;

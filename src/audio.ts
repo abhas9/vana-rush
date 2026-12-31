@@ -312,12 +312,37 @@ export class Sound {
     if (cue === 'shortcut' && run.level === 27) this.sample('wood', .29, pan, .79)
   }
 
-  cue(run: Run, { cue, power, item, piece, bell = 0, tail, sweep }: Event) {
+  chargeWheel() {
+    this.hit(490, 790, .14, .15)
+    this.hit(990, 880, .12, .26, false, .072)
+  }
+
+  cue(run: Run, { cue, power, item, piece, side = 1, bell = 0, tail, sweep }: Event) {
     if (piece) return this.burst(piece)
+    if (cue === 'snap') {
+      this.sample('bamboo', .69, side * .55, 1.21)
+      this.hit(2150, 186, .26, .14, true)
+      return
+    }
     if (sweep) {
       const { heavy, count, side } = sweep
       this.hit(1400, 250, count ? .18 : .075, .13, true)
       if (!count) return
+      if (sweep.lift) {
+        this.sample('metal', .43, side * .48, 1.42)
+        this.hit(320, 1380, .14, .31)
+      }
+      if (sweep.shot === 'Carrom Cut') {
+        this.sample('metal', .66, -side * .74, .85)
+        this.sample('strike', .59, side * .78, 1.23, .21)
+      } else if (sweep.shot === 'Gully Six') {
+        this.softenMusic()
+        this.hit(450, 1800, .24, .25, true)
+        return
+      } else if (sweep.shot === 'Drop Shot') {
+        this.hit(362, 38, .57, .33)
+        this.sample('stone', .65, side * .35, .62, .105)
+      }
       this.hit(heavy ? 190 : 270, heavy ? 39 : 83, heavy ? .75 : .32, heavy ? .32 : .14)
       if (count > 1) this.sample('wood', .36, side * .4, 1.24)
       if (heavy) {

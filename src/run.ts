@@ -181,8 +181,8 @@ export type Cue = 'bite' | 'smash' | 'jump' | 'duck' | 'land' | 'grow' | 'crash'
   | 'span' | 'pass' | 'graze' | 'milestone' | 'jugaad' | 'swing' | 'pail' | 'market'
   | 'perfect' | 'power' | 'route' | 'chain' | 'burst'
   | 'sprint' | 'blessing' | 'blocked' | 'torch' | 'lantern' | 'finish' | 'minute' | 'wish' | 'miss' | 'chapter' | 'tape' | 'slip' | Secret
-  | 'tail' | 'clearBeam' | 'sweep'
-export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; bell?: number; piece?: Piece; tail?: TailCue; direct?: boolean; sweep?: Sweep }
+  | 'tail' | 'clearBeam' | 'sweep' | 'snap'
+export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; at?: number; bell?: number; piece?: Piece; tail?: TailCue; direct?: boolean; sweep?: Sweep }
 
 // This is the only obstacle classification, shared by collision, signs and HUD.
 export function action(o: Thing) {
@@ -942,12 +942,12 @@ export class Run {
     return { takeoff: line.takeoff, trick: this.launched ? 'chakri' : line.trick }
   }
 
-  tap(flight = this.lines?.takeoff) {
+  tap(flight = this.lines?.takeoff, heavy = false) {
     if (!this.cargo || !this.lines || this.finished || this.hit || this.swing || this.diving || this.diveQueued || this.bound) return
     if (this.y) {
       const tap = this.tailTap
       if (tap && tap.takeoff === flight) this.lines.tap(this, tap)
-    } else if (!this.lines.lateTap(this, flight) && flight === -1) this.cargo.tap()
+    } else if (!this.lines.lateTap(this, flight) && flight === -1) this.cargo.tap(heavy)
   }
 
   jump(tricks = true) {
@@ -1382,6 +1382,7 @@ export class Run {
 
   private loseGround(o: Thing) {
     this.lines?.interrupt(this)
+    this.cargo?.interrupt()
     if (o.kind === 'rock' || o.kind === 'low' || o.kind === 'arch') {
       if (this.powerTime > 0 || this.powerName === 'Thunder') {
         if (!this.powerTime) {
@@ -1527,6 +1528,7 @@ export class Run {
       }
       if (challenge.fate) {
         this.lines?.interrupt(this)
+        this.cargo?.interrupt()
         return
       }
       if (this.lines && last < well.s && this.at >= well.s && this.y && !challenge.flewWide && !challenge.built) {

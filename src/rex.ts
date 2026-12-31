@@ -223,6 +223,7 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
     const t = clamp(age / (move === 'chakri' ? .57 : .48), 0, 1)
     const arc = coil ? Math.sin(t * Math.PI) * jump * (reduced ? .32 : 1) : 0
     const sweep = line && run.cargo ? clamp((run.time - run.cargo.swung) / .32, 0, 1) : 1
+    const loft = line && run.cargo?.rally?.phase === 'high' ? (reduced ? .28 : 1) * (1 - jump) : 0
     const lash = (run.cargo?.side ?? 0) * Math.sin(sweep * Math.PI) * (reduced ? .22 : 1) * (1 - jump)
     const twist = line && coil ? line.side * arc * (move === 'chakri' ? 1.35 : 1) : lash * .48
     const drag = (move === 'drag' ? clamp(age * 8, 0, 1) : line?.live ? 1 - jump : 0) * (reduced ? .65 : 1)
@@ -239,7 +240,7 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
     hips.rotation.y = Math.sin(phase) * 0.048 + twist * .79
     chest.rotation.y = -.41 * twist
     chest.rotation.z = 0.026 * Math.sin(phase * 2) - crouch * 0.32 + jump * 0.08 - 0.2 * slam - crash * 0.26 - (run.sprinting ? 0.088 : 0) - drag * .12
-    neck.rotation.z = 0.06 + breath * 0.042 - bite * 0.152 + growth * 0.23 - crouch * 0.19 + roar * 0.37 - bow * 0.35
+    neck.rotation.z = 0.06 + breath * 0.042 - bite * 0.152 + growth * 0.23 - crouch * 0.19 + roar * 0.37 - bow * 0.35 + loft * .17
     skull.rotation.z = -0.045 - chest.rotation.z * 0.27 + 0.05 * bite
     skull.rotation.y = idle ? 0.08 * breath - 0.24 : lean * -0.19 - .38 * twist
     jaw.rotation.z = -0.19 * bite - growth * 0.22 - slam * 0.21 - roar * 0.54 + 0.019 * Math.sin(clock * 4)
@@ -247,7 +248,7 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
       const flick = Math.sin(t * 2 * Math.PI - i * .54) * twist + lash * (1.25 - .27 * i)
       b.rotation.y = Math.sin((idle ? clock * 1.6 : phase) - i * .92) * .179 + lean * .21 + flick * .62
       b.rotation.z = Math.cos(phase * 2 - i * .75) * .042 + jump * .067 - crouch * .045 +
-        drag * (i === 0 ? .32 : .2) - .09 * Math.abs(lash) - .19 * arc
+        drag * (i === 0 ? .32 : .2) - (.09 + .22 * loft) * Math.abs(lash) - .19 * arc
     })
 
     legs.forEach(({ thigh, shin, hock, toes, upper, lower, ankle, bind }, i) => {

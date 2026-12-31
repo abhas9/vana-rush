@@ -1,4 +1,5 @@
 import { bridge, clamp, edge, openingGate, type Run } from './run.ts'
+import { chargeMs, type Cargo } from './cargo.ts'
 
 export type Scheme = 'tilt' | 'touch' | 'buttons'
 type MotionAPI = typeof DeviceOrientationEvent & { requestPermission?: () => Promise<PermissionState> }
@@ -22,7 +23,10 @@ export class MobileControls {
   private center?: number
   private tilt = 0
   private target?: number
-  private fingers = new Map<number, { x: number; y: number; start: number; dragging: boolean; down: number; flight?: number }>()
+  private fingers = new Map<number, {
+    x: number; y: number; start: number; dragging: boolean; down: number; flight?: number
+    load?: ReturnType<Cargo['ready']>; rally?: Cargo['rally']
+  }>()
   private learned = new Set<string>()
 
   constructor() {
@@ -119,6 +123,7 @@ export class MobileControls {
     this.fingers.set(e.pointerId, {
       x: e.clientX, y: e.clientY, start: run.x, dragging: false, down: e.timeStamp,
       flight: run.y ? run.tailTap?.takeoff : run.lines?.takeoff,
+      load: run.cargo?.ready(run), rally: run.cargo?.rally,
     })
   }
 
@@ -127,7 +132,7 @@ export class MobileControls {
     if (!finger) return
     const dx = e.clientX - finger.x, dy = e.clientY - finger.y
     if (dx * dx + dy * dy > 16 * 16) finger.flight = undefined
-    if (!this.gestures) {
+    if (!this.gestures || e.pointerType === 'mouse') {
       if (Math.abs(dx) > 9) finger.flight = undefined
       return
     }
@@ -146,8 +151,25 @@ export class MobileControls {
   release(e: PointerEvent, run: Run) {
     this.move(e, run)
     const finger = this.fingers.get(e.pointerId)
-    if (finger?.flight !== undefined && e.timeStamp - finger.down <= 300) run.tap(finger.flight)
+    if (finger?.flight !== undefined) {
+      const ms = e.timeStamp - finger.down
+      if (finger.flight === -1 && ms >= chargeMs) {
+        // A hold cannot migrate to a new cart after a hazard or timeout.
+        if (finger.load && finger.load === run.cargo?.ready(run) && (!finger.rally || finger.rally === run.cargo.rally)) {
+          run.tap(-1, true)
+        }
+      } else if (finger.flight === -1 || ms <= 300) run.tap(finger.flight)
+    }
     this.end(e.pointerId)
+  }
+
+  charged(run: Run, now: number) {
+    const rally = run.cargo?.rally
+    if (!rally || run.y) return false
+    for (const finger of this.fingers.values()) {
+      if (finger.flight === -1 && finger.load === rally.load && now - finger.down >= chargeMs) return true
+    }
+    return false
   }
 
   end(id: number, cancelled = false) {

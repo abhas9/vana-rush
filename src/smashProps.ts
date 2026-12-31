@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { looks } from './biome'
 import { groundNormal } from './ground'
 import { propTile, type PropTile } from './materials'
-import { bend, obstacleYaw, type Run } from './run'
+import { bend, clamp, obstacleYaw, type Run } from './run'
 import { spectrum, type Piece } from './smash'
 import { placeAt } from './street'
 import { matka, turned } from './valley'
@@ -125,6 +125,19 @@ function tyre() {
   ]).rotateY(Math.PI / 2)
 }
 
+function shotWheel() {
+  const parts = [tyre()]
+  for (let i = 0; i < 18; i++) {
+    const a = Math.PI * i / 9
+    parts.push(paint(new T.BoxGeometry(.26, .031, .088).rotateY(i % 2 ? .18 : -.18)
+      .translate(0, .579, 0).rotateX(a), 'metal', 0x433d39))
+    if (i % 3) continue
+    parts.push(paint(new T.BoxGeometry(.061, .2, .059).translate(.128, .21, 0).rotateX(a), 'brass'))
+    parts.push(paint(new T.SphereGeometry(.033, 6, 4).translate(.154, .215, 0).rotateX(a), 'metal'))
+  }
+  return mergeGeometries(parts)
+}
+
 function handcart() {
   const parts = [
     paint(new T.BoxGeometry(1.06, .12, 4).translate(0, .32, 0), 'plank'),
@@ -140,6 +153,41 @@ function handcart() {
   return mergeGeometries(parts)
 }
 
+function hoist() {
+  const parts = []
+  for (const z of [-1.97, 1.97]) {
+    parts.push(paint(new T.CylinderGeometry(.072, .12, 5.9, 9).translate(1.58, 2.91, z), 'bamboo'))
+    parts.push(paint(new T.BoxGeometry(2.98, .15, .17).translate(.37, 5.64, z), 'trim'))
+    parts.push(paint(new T.BoxGeometry(1.54, .105, .13).rotateZ(-.83).translate(1.08, 5.04, z), 'plank'))
+    parts.push(tyre().scale(.41, .41, .41).translate(1.55, .23, z))
+    for (const h of [.3, 1.1, 4.52, 5.6]) {
+      parts.push(paint(new T.CylinderGeometry(.132, .13, .22, 9).translate(1.58, h, z), 'jute'))
+    }
+    for (const x of [-.8, .8]) {
+      parts.push(paint(new T.CylinderGeometry(.039, .039, 2.1, 6).translate(x, 4.62, z), 'jute'))
+      parts.push(paint(new T.CylinderGeometry(.08, .06, .16, 8).translate(x, 5.47, z), 'brass'))
+    }
+  }
+  return mergeGeometries(parts)
+}
+
+function hammock() {
+  const parts = [paint(new T.BoxGeometry(1.81, .105, 4.04).translate(0, 3.62, 0), 'wicker')]
+  for (const side of [-1, 1]) {
+    parts.push(paint(new T.BoxGeometry(.09, .2, 4.12).translate(.88 * side, 3.74, 0), 'brass'))
+    parts.push(paint(new T.BoxGeometry(1.81, .19, .09).translate(0, 3.74, side * 2), 'trim'))
+    for (let i = 0; i < 13; i++) {
+      const z = (i - 6) * .31
+      parts.push(paint(new T.SphereGeometry(.16, 7, 5).translate(side * .88, 3.47 + .085 * Math.cos(i * 1.03), z),
+        'flower', i % 2 ? 0xff751a : 0xffce21))
+    }
+    for (let i = -3; i <= 3; i++) {
+      parts.push(paint(new T.CylinderGeometry(.024, .024, 1, 5).rotateX(i * .062).translate(.84 * side, 4.26, i * .52), 'jute'))
+    }
+  }
+  return mergeGeometries(parts)
+}
+
 // One draw per visible material, even for the fifty-pot run. Only the
 // instance transforms change when a domino tips or a pot bursts.
 export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string, T.Texture>, low: boolean) {
@@ -150,6 +198,7 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
   metal.metalness = .22
   const fresh = material.clone()
   fresh.bumpScale = .012
+  const rim = new T.MeshBasicMaterial({ color: 0xffffff })
   const ink = new T.Color()
   function batch(geometry: T.BufferGeometry, mat: T.Material = material, capacity = 64) {
     const mesh = new T.InstancedMesh(geometry, mat, capacity)
@@ -163,11 +212,13 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
     return mesh
   }
   const meshes = {
-    clay: batch(paint(matka()), material, 192),
-    melon: batch(stripedMelon(), fresh, 192),
+    clay: batch(paint(matka()), material, 224),
+    melon: batch(stripedMelon(), fresh, 224),
     water: batch(tank(), metal, 128),
     flowers: batch(basket(), material, 128), wood: batch(crate()), bamboo: batch(bundle()),
-    cart: batch(handcart(), material, 24), tyre: batch(tyre(), metal, 8),
+    cart: batch(handcart(), material, 24), tyre: batch(shotWheel(), metal, 16),
+    hoist: batch(hoist(), material, 5), sling: batch(hammock(), material, 5),
+    rim: batch(new T.TorusGeometry(.33, .024, 6, 24).rotateY(Math.PI / 2).translate(.157, 0, 0), rim, 16),
     gulal: batch(mergeGeometries([
       paint(turned([[.45, 0], [.48, .08], [.37, .17], [.38, .26], [.72, .44], [.83, .67], [.84, .78], [.77, .81], [0, .7]]), 'brass'),
       band(.82, .77, 'brass', 0xffdb8c), band(.74, .51, 'brass', 0x8e4424), band(.46, .07, 'brass'),
@@ -183,15 +234,16 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
   const batches = Object.values(meshes)
   const pose = new T.Object3D()
   const up = new T.Vector3(0, 1, 0)
-  // Each piece belongs to exactly one section. Cache the static fit, not
-  // the wobble and tipping that can change every frame.
-  const seats = new WeakMap<Piece, { base: T.Vector3; normal: T.Vector3; bank: T.Quaternion }>()
+  // Only a loose cart moves to a different patch of ground.
+  const seats = new WeakMap<Piece, { s: number; base: T.Vector3; normal: T.Vector3; bank: T.Quaternion }>()
   function fit(run: Run, p: Piece) {
-    const normal = groundNormal(run, p.s, p.x)
-    const bank = new T.Quaternion().setFromUnitVectors(up, normal)
-    const base = new T.Vector3(bend(p.s) + p.x, run.ground(p.s, p.x), -p.s)
-    base.addScaledVector(normal, p.lift - .017)
-    const seat = { normal, bank, base }
+    const cached = seats.get(p)
+    if (cached?.s === p.s) return cached
+    const seat = cached ?? { base: new T.Vector3(), normal: new T.Vector3(), bank: new T.Quaternion(), s: p.s }
+    seat.s = p.s
+    seat.normal.copy(groundNormal(run, p.s, p.x))
+    seat.bank.setFromUnitVectors(up, seat.normal)
+    seat.base.set(bend(p.s) + p.x, run.ground(p.s, p.x), -p.s).addScaledVector(seat.normal, p.lift - .017)
     seats.set(p, seat)
     return seat
   }
@@ -208,9 +260,9 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
     const round = !wall && !pin && p.kind !== 'bamboo'
     const scale = p.cargo?.scale ?? (round ? 1 + .055 * seed : 1)
     const yaw = obstacleYaw(p.s) + (round || pin ? seed * (p.kind === 'water' ? .28 : 1.7) : 0)
-    const { base, normal, bank } = seats.get(p) ?? fit(run, p)
+    const { base, normal, bank } = fit(run, p)
     const sway = !reduced && (run.titan || rattle) ? (.06 * (1 - T.MathUtils.smoothstep(gap, 2, 14)) + rattle) * Math.sin(t * 36 + p.s) : 0
-    const lean = reduced ? 0 : run.smash!.tilt(p)
+    const lean = reduced || p.cargo ? 0 : run.smash!.tilt(p)
     pose.position.copy(base)
     pose.rotation.set(-lean * 1.14, yaw, sway, 'YXZ')
     pose.quaternion.premultiply(bank)
@@ -248,32 +300,127 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
     pose.quaternion.setFromUnitVectors(up, groundNormal(run, s, x))
     pose.rotateY(obstacleYaw(s))
   }
+  function goldWheel(scale: number, angle: number, color: number, spin = 0) {
+    pose.rotateY(-Math.PI / 2 + angle)
+    pose.rotateX(spin)
+    pose.scale.setScalar(scale)
+    show(meshes.tyre)
+    show(meshes.rim, color)
+  }
+  const slingBase = new T.Vector3(), slingBank = new T.Quaternion()
   function cargo(run: Run, t: number, reduced: boolean) {
     const stock = run.cargo!
     const ready = stock.ready(run)
-    for (const pile of stock.loads) {
+    const rally = stock.rally
+    // Rolling Thunder throws one of the actual landing melons into the
+    // jump arc. It still bursts only if the landing earns a sweep.
+    const line = run.lines
+    const melon = !reduced && run.level === 8 && !rally && run.y && line && line.takeoff >= 0
+      ? stock.loads.find(l => l.reaction === 'spill' && !l.taken && l.s > run.at - 12 && l.s < run.at + 43)?.pieces[0]
+      : undefined
+    const gold = 0xffbc43
+    for (const group of [stock.loads, stock.extras]) for (const pile of group) {
       const gap = pile.s - run.at
-      if (gap > 47 || gap < -23) continue
       const wave = stock.waves.find(w => w.load === pile)
+      if ((gap > 47 && !wave) || gap < -23) continue
+      if (pile.bonus === 'sling') {
+        if (gap < -6) continue
+        seat(run, pile.s + 1.54, pile.side * 3.815)
+        if (pile.side < 0) pose.rotateY(Math.PI)
+        pose.scale.setScalar(1)
+        show(meshes.hoist)
+        if (!pile.taken || wave?.flight) {
+          if (!reduced && rally?.load.sling === pile && rally.phase === 'high') pose.rotateZ(.025 * Math.sin(t * 16))
+          show(meshes.sling)
+          slingBase.copy(pose.position)
+          slingBank.copy(pose.quaternion)
+          for (const p of pile.pieces) {
+            pose.position.copy(slingBase)
+            pose.quaternion.copy(slingBank)
+            pose.translateX((p.x - pile.side * 3.815) * pile.side)
+            pose.translateY(p.lift)
+            pose.translateZ((pile.s + 1.54 - p.s) * pile.side)
+            pose.rotateY(p.index * 2.4)
+            pose.scale.setScalar(p.cargo!.scale)
+            show(meshes.melon, p.index % 2 ? 0xf5e9cb : 0xffffff)
+          }
+        }
+        continue
+      }
       for (const p of pile.pieces) {
+        if (melon === p) continue
         const rattle = wave && Math.abs(p.s - wave.front) < 4 ? .22 : pile === ready ? .065 : 0
         draw(run, p, t, reduced, true, rattle)
       }
       for (const deck of pile.decks) {
         if (deck.last.broken || deck.s < run.at - 5) continue
-        seat(run, deck.s, pile.side * 4.65)
-        pose.scale.set(1, 1, deck.depth / 4)
+        seat(run, deck.s, pile.side * (deck.double ? 4.28 : 4.73))
+        pose.scale.set(deck.double ? 1.85 : 1, 1, deck.depth / 4)
         if (wave && !reduced && Math.abs(deck.s - wave.front) < 2.3) pose.rotateZ(-pile.side * .18)
         show(meshes.cart, pile === ready ? 0xffedab : 0xe6dfd5)
         pose.translateY(.07)
         pose.scale.set(2.7, 1, deck.depth * 1.5)
         show(meshes.shadow)
       }
+      if (pile.sling && !pile.taken && gap > -1) {
+        seat(run, pile.s + 2.4, pile.side * 4.38)
+        pose.translateY(1.02)
+        goldWheel(pile === ready ? 1.44 : 1.18, -.39 * pile.side, gold)
+      }
+    }
+    if (melon && line) {
+      const rise = T.MathUtils.smoothstep(run.time - line.takeoff, 0, .31)
+      const volley = line.move ? T.MathUtils.smoothstep(run.time - Math.max(line.started, line.takeoff + .32), 0, .65) : 0
+      const u = rise * (1 - volley)
+      const x = T.MathUtils.lerp(melon.x, run.x + 1.63 * melon.side, u)
+      const s = T.MathUtils.lerp(melon.s, run.at + 2.5, u)
+      seat(run, s, x)
+      pose.translateY((run.y + .62) * u + 2 * Math.sin(Math.PI * volley))
+      pose.rotateY(t * 11)
+      pose.scale.setScalar(.73)
+      show(meshes.melon)
+    }
+    if (rally) {
+      const side = rally.load.side, age = run.time - rally.since
+      const high = rally.phase === 'high'
+      const rise = reduced ? 1 : T.MathUtils.smoothstep(age, 0, .22)
+      const pull = rally.phase === 'hub' ? 1 - rise : 0
+      const s = T.MathUtils.lerp(run.at + 3.6, rally.load.s + 2.4, pull)
+      const x = T.MathUtils.lerp(clamp(run.x + side * (1.72 + run.size * .53), -4.3, 4.3), side * 4.38, pull)
+      seat(run, s, x)
+      pose.translateY(.08)
+      pose.scale.set(2.4, 1, 2.8)
+      show(meshes.shadow)
+      pose.translateY(.8 + (high ? 2.44 * rise : Math.sin(pull * Math.PI) * 1.26) +
+        (reduced ? 0 : .21 * Math.abs(Math.sin(age * 10))))
+      goldWheel(1.48 + (stock.charged ? .13 : 0), side * .56, stock.charged ? 0xffdf52 : 0x7affdc,
+        reduced ? 0 : -run.time * 9)
     }
     for (const wave of stock.waves) {
       if (!wave.heavy) continue
       const { side, reaction } = wave.load
-      if (reaction === 'tyre') {
+      if (wave.flight) {
+        const f = wave.flight, u = clamp((run.time - f.start) / f.duration, 0, 1)
+        const bank = wave.shot === 'Carrom Cut', up = wave.shot === 'Gully Six'
+        const s = f.s + (wave.origin - f.s) * u
+        const x = bank ? f.side * (2.45 + 2 * Math.min(1, u * 4) - 9 * Math.max(0, (u - .25) / .75)) :
+          side * (2.45 + u * 1.47)
+        seat(run, s, x)
+        const h = f.height + ((up ? 3.92 : .83) - f.height) * u
+        pose.translateY(h + (reduced ? 0 : Math.sin(Math.PI * u) * (up ? 1.8 : .92)))
+        goldWheel(1.51, side * .72, gold, reduced ? 0 : -run.time * 16)
+      } else if (wave.shot === 'Gully Six') {
+        if (!reduced) for (let i = wave.next; i < wave.end; i++) {
+          const p = wave.load.pieces[i]
+          const fall = clamp((wave.front - wave.origin) / (p.s - wave.origin), 0, 1)
+          const s = T.MathUtils.lerp(wave.origin + i * .18, p.s, fall)
+          seat(run, s, T.MathUtils.lerp(side * (3.4 + i % 2 * .8), p.x, fall))
+          pose.translateY(3.72 * (1 - fall * fall))
+          pose.rotateY(i * 3 + fall * 8)
+          pose.scale.setScalar(.67)
+          show(meshes.melon)
+        }
+      } else if (reaction === 'tyre' || wave.shot === 'Carrom Cut' || wave.shot === 'Straight Drive') {
         const roll = (wave.front - wave.origin) / 10
         const hop = reduced ? 0 : Math.abs(Math.sin(roll * Math.PI * 2))
         seat(run, wave.front, side * (3.62 - 1.18 * Math.sin(roll * Math.PI)))

@@ -3,14 +3,21 @@ import type { Run } from './run.ts'
 import type { Piece } from './smash.ts'
 
 type Reaction = 'tyre' | 'spill' | 'water' | 'market'
+export type Shot = 'Straight Drive' | 'Carrom Cut' | 'Gully Six' | 'Drop Shot'
+export const chargeMs = 320
 type Load = {
   s: number
   side: number
   reaction: Reaction
   pieces: Piece[]
-  decks: { s: number; depth: number; last: Piece }[]
+  decks: { s: number; depth: number; last: Piece; double: boolean }[]
   taken: number
+  sling?: Load
+  bank?: Load
+  bonus?: 'sling' | 'bank'
+  runway?: number
 }
+type Rally = { load: Load; phase: 'hub' | 'low' | 'high'; since: number; until: number }
 type Wave = {
   load: Load
   origin: number
@@ -19,57 +26,92 @@ type Wave = {
   end: number
   speed: number
   heavy: boolean
+  shot?: Shot
+  relay?: boolean
+  flight?: { start: number; duration: number; s: number; side: number; height: number }
 }
-export type Sweep = { side: number; count: number; heavy: boolean; landing: boolean; target?: Piece }
+type Hit = { count: number; target: Piece; wave: Wave }
+export type Sweep = { side: number; count: number; heavy: boolean; landing: boolean; target?: Piece; shot?: Shot; lift?: boolean }
 
 // These are props, never Run.things. Even the rolling tyre cannot touch a
 // scoring cart, an obstacle, the player's Guard or the real shortcut wheel.
-function load(s: number, side: number, reaction: Reaction, large: boolean, compact: boolean): Load {
+function load(s: number, side: number, reaction: Reaction, large: boolean, compact: boolean, double = true): Load {
   const pieces: Piece[] = []
   const decks: Load['decks'] = []
-  function shelf(at: number, count: number, width: number) {
-    for (let i = 0; i < count; i++) {
-      const row = Math.floor(i / width)
+  function shelf(at: number, count: number, width: number, deep = false) {
+    const first = pieces.length
+    for (let i = 0; i < count + (deep ? width * 2 - 1 : 0); i++) {
+      const inner = i >= count
+      const slot = inner ? i - count : i
+      const row = Math.floor(slot / width)
       const kind = reaction === 'spill' ? 'melon' : reaction === 'water' ? (row === 0 ? 'water' : 'flowers')
         : reaction === 'market' && row > 0 ? 'flowers' : 'clay'
       const scale = kind === 'clay' ? .94 : kind === 'water' ? .55 : .68
       const index = pieces.length
       pieces.push({
-        kind, side, s: s + at + (i % width) * .89 + row * .13, x: side * (4.65 - .07 * row),
+        kind, side, s: s + at + (slot % width) * .89 + row * .13, x: side * ((inner ? 3.84 : 4.73) - .07 * row),
         lift: (count > 1 ? .39 : 0) + row * .79, thickness: 1, index, broken: false, cargo: { scale },
         fill: kind === 'clay' ? (index % 5 === 0 ? 'gulal' : index % 3 === 0 ? 'flowers' : 'mango') : undefined,
       })
     }
     if (count > 1) {
-      const last = pieces.slice(-count).reduce((a, b) => a.s > b.s ? a : b)
+      const last = pieces.slice(first).reduce((a, b) => a.s > b.s ? a : b)
       last.cargo!.deckEnd = true
-      decks.push({ s: s + at + (width - 1) * .445, depth: width * .89, last })
+      decks.push({ s: s + at + (width - 1) * .445, depth: width * .89, last, double: deep })
     }
   }
   shelf(0, large ? 5 : 1, 3)
   shelf(3, large ? 10 : 5, large ? 4 : 3)
-  shelf(7.5, 12, 5)
-  if (!compact) shelf(14, 13, 5)
+  shelf(7.5, 12, 5, double)
+  if (!compact) shelf(14, 13, 5, double)
   pieces.sort((a, b) => a.s - b.s)
   return { s, side, reaction, pieces, decks, taken: 0 }
 }
 
+// A sling sits over the shoulder, not across the running lane. Its fruit
+// breaks from the cord outwards, without becoming collectible Run fruit.
+function sling(s: number, side: number): Load {
+  const pieces: Piece[] = []
+  for (let row = 0; row < 2; row++) for (let i = 0; i < 5 - row; i++) for (const lane of [0, 1]) {
+    pieces.push({
+      kind: 'melon', s: s + (i + row * .5) * .77, x: side * (3.41 + lane * .81),
+      side, lift: 3.68 + row * .63, thickness: 1, index: pieces.length, cargo: { scale: .63 }, broken: false,
+    })
+  }
+  pieces.sort((a, b) => a.s - b.s)
+  return { s, side, reaction: 'spill', pieces, decks: [], taken: 0, bonus: 'sling' }
+}
+
 export class Cargo {
   readonly loads: Load[] = []
+  readonly extras: Load[] = []
   readonly waves: Wave[] = []
+  rally?: Rally
+  charged = false
+  lastShot?: Shot
+  shotAt = -1
   broken = 0
   beat = 0
   swung = -1
   side = 1
-  private taps = 0
+  private taps: boolean[] = []
   private landing?: 'single' | 'both'
   private primedUntil = -1
+  private buffered?: boolean
+
+  interrupt() {
+    this.rally = undefined
+    this.charged = false
+    this.taps.length = 0
+    this.buffered = this.landing = undefined
+    this.primedUntil = -1
+  }
 
   // Place the shelves in the negative space between decisions. A paired
   // landing gets first pick; the regular rows and the quiet ending keep theirs.
   stock(run: Run) {
-    this.loads.length = this.waves.length = 0
-    this.primedUntil = -1
+    this.loads.length = this.waves.length = this.extras.length = 0
+    this.interrupt()
     const segment = run.segment!, row = run.smash!.pieces
     const part = run.lap % lapsPerLevel
     const end = part !== lapsPerLevel - 1 ? 338 : run.level === 29 ? 210 : 320
@@ -83,6 +125,7 @@ export class Cargo {
       if (o.kind === 'low' || o.kind === 'arch' || o.kind === 'rock') reserved.push([o.s - (o.train ? 37 : 16), o.s + 7])
       if (o.kind === 'tape') reserved.push([o.s - 5, o.s + 5])
     }
+    const obstacles = reserved.slice()
     const room = (s: number, span = 18) => s + span < end && !reserved.some(([a, b]) => s <= b && s + span >= a)
     const place = (s: number, paired = false, compact = false) => {
       const side = segment.side * (this.loads.length % 2 ? -1 : 1)
@@ -90,7 +133,8 @@ export class Cargo {
       const reaction = feature === 'market' ? 'market' : feature === 'water' || feature === 'river' || feature === 'roof'
         ? 'water' : feature === 'slope' || feature === 'canyon' || (feature === 'street' && this.loads.length % 3 === 1)
           ? 'spill' : 'tyre'
-      this.loads.push(load(s, side, reaction, part >= 2, compact))
+      // Keep the opening 1 + 5 + 25 demonstration intact.
+      this.loads.push(load(s, side, reaction, part >= 2, compact, run.lap !== 0 || s !== 58))
       if (paired) this.loads.push(load(s, -side, reaction, part >= 2, compact))
       reserved.push([s - 15, s + 34])
     }
@@ -110,13 +154,40 @@ export class Cargo {
       }
     }
     this.loads.sort((a, b) => a.s - b.s)
+    for (const pile of this.loads) {
+      // Paired loads follow jumps. Resolve the landing there instead of
+      // requiring three more inputs in a fraction of a second.
+      if (this.loads.some(o => o !== pile && o.s === pile.s)) continue
+      const next = this.loads.find(o => o.s > pile.s)
+      const across = next && next.s - pile.s <= 48 && next.side !== pile.side &&
+        !run.things.some(o => o.s > pile.s && o.s < next.s &&
+          ['low', 'arch', 'rock', 'fork', 'gap', 'blessing', 'tape'].includes(o.kind)) &&
+        !(run.kuan && pile.s < run.kuan.well.s && next.s > run.kuan.well.s) &&
+        !(segment.ramp && pile.s < 66 && next.s > 66)
+      if (!across && this.loads.some(o => o.bank === pile)) continue
+      const span = pile.decks.at(-1)!.s - pile.s
+      // The rear carts can coast with the wheel, but never into the
+      // next load, a smash row or the player's next decision.
+      const stop = Math.min(end, next?.s ?? end, ...obstacles.map(([start]) => start > pile.s ? start : end))
+      pile.runway = Math.max(0, stop - pile.s - span - 3)
+      pile.sling = sling(pile.s + span - 1.54, pile.side)
+      this.extras.push(pile.sling)
+      if (across) pile.bank = next
+      else {
+        // A facing tray gives isolated carts a real cross-lane target.
+        const tray = load(pile.s + span - 9.5, -pile.side, 'tyre', false, true, false)
+        tray.bonus = 'bank'
+        pile.bank = tray
+        this.extras.push(tray)
+      }
+    }
   }
 
-  tap() { this.taps++ }
+  tap(heavy = false) { this.taps.push(heavy) }
   land(wide: boolean) { this.landing = wide ? 'both' : 'single' }
 
-  private clear(run: Run) {
-    return !run.nearCollapse && !run.swing && !run.y && !run.diving && !run.launched && !run.branch &&
+  private safe(run: Run) {
+    return !run.nearCollapse && !run.swing && !run.launched && !run.branch &&
       !(run.level === 29 && run.levelDistance > 1675) &&
       !(run.kuan && Math.abs(run.at - run.kuan.well.s) < 27) &&
       !run.things.some(o => !o.used && o.s > run.at && o.s - run.at < Math.max(25, run.speed * .86) &&
@@ -135,10 +206,11 @@ export class Cargo {
   }
 
   ready(run: Run) {
-    return this.clear(run) && this.target(run, 32)
+    if (run.y || run.diving || !this.safe(run)) return
+    return this.rally?.load ?? this.target(run, 32)
   }
 
-  private send(pile: Load, at: number, amount: number, heavy: boolean) {
+  private send(pile: Load, at: number, amount: number, heavy: boolean): Hit | undefined {
     // Never award a missed pot behind the camera. The surviving shelf is
     // still fair game if the player only started tapping as it drew level.
     let next = pile.taken
@@ -146,59 +218,174 @@ export class Cargo {
     const end = Math.min(pile.pieces.length, next + amount)
     if (next === end) return
     const origin = pile.pieces[next].s
-    this.waves.push({ load: pile, next, end, origin, front: origin, speed: heavy ? 36 : 25, heavy })
+    const wave: Wave = { load: pile, next, end, origin, front: origin, speed: heavy ? 36 : 25, heavy }
+    this.waves.push(wave)
     pile.taken = end
-    return { count: end - next, target: pile.pieces[next] }
+    return { count: end - next, target: pile.pieces[next], wave }
+  }
+
+  private coast(run: Run, load: Load) {
+    if (!load.runway || this.waves.some(w => w.load === load)) return
+    const d = Math.min(load.runway, run.at + 3 - load.s)
+    if (d <= 0) return
+    load.runway -= d
+    for (const rack of [load, load.sling, load.bank?.bonus ? load.bank : undefined]) {
+      if (!rack) continue
+      rack.s += d
+      for (let i = rack.taken; i < rack.pieces.length; i++) rack.pieces[i].s += d
+      for (const deck of rack.decks) if (!deck.last.broken) deck.s += d
+    }
+  }
+
+  private swing(run: Run, hit: Hit | undefined, heavy: boolean, landing = false, lift = false) {
+    this.swung = run.time
+    this.side = hit?.target.side ?? -this.side
+    run.events.push({ cue: 'sweep', sweep: {
+      side: this.side, count: hit?.count ?? 0, heavy: heavy && !!hit, landing, target: hit?.target, shot: hit?.wave.shot, lift,
+    } })
+  }
+
+  private finish(run: Run, name?: Shot) {
+    const { load: pile, phase } = this.rally!
+    this.rally = undefined
+    const far = name === 'Carrom Cut' ? pile.bank : name === 'Gully Six' ? pile.sling : undefined
+    // A bank into another marked cart opens its hub instead of consuming
+    // the entire rack. Only the impact can start that second string.
+    const relay = far?.sling && !far.taken
+    let hit = far && this.send(far, run.at, relay ? (run.titan ? 5 : 1) : far.pieces.length, true)
+    if (hit && relay) hit.wave.relay = true
+    if (!hit) {
+      if (far) name = phase === 'high' ? 'Drop Shot' : 'Straight Drive'
+      hit = this.send(pile, run.at, pile.pieces.length, true)
+    }
+    if (!hit) return false
+    if (name) {
+      const { wave, target } = hit
+      wave.shot = this.lastShot = name
+      this.shotAt = run.time
+      if (name === 'Drop Shot') wave.speed = 86
+      if (name !== 'Straight Drive') {
+        const duration = Math.min(.48, (target.s - run.at - 1) / (run.speed + 21))
+        if (duration > 0) wave.flight = {
+          start: run.time, duration, s: run.at + 3, side: pile.side, height: phase === 'high' ? 3.3 : .9,
+        }
+      }
+    }
+    this.swing(run, hit, true)
+    return true
+  }
+
+  private follow(run: Run, heavy: boolean) {
+    const rally = this.rally!
+    if (rally.phase === 'low') return this.finish(run, heavy ? 'Carrom Cut' : 'Straight Drive')
+    if (rally.phase === 'high') return this.finish(run, heavy ? 'Drop Shot' : 'Gully Six')
+    const hit = this.send(rally.load, run.at, run.titan ? 10 : 5, false)
+    if (!hit) { this.rally = undefined; return false }
+    rally.phase = heavy ? 'high' : 'low'
+    rally.since = run.time
+    rally.until = run.time + 1.2
+    this.swing(run, hit, false, false, heavy)
+    return true
   }
 
   private strike(run: Run, landing: boolean, wide: boolean, buffered = false) {
     const pile = this.target(run, landing ? 38 : 32)
-    const heavy = this.beat === 2 || wide
-    const strength = run.titan ? [5, 10] : [1, 5]
-    const hit = pile && this.send(pile, run.at, heavy ? pile.pieces.length : landing ? 6 : strength[this.beat], heavy)
+    const opener = !landing && pile?.sling && !pile.taken && pile.s >= run.at - 1
+    const heavy = (!opener && this.beat === 2) || wide
+    const light = this.beat === 1 ? (run.titan ? 10 : 5) : (run.titan ? 5 : 1)
+    const hit = pile && this.send(pile, run.at, heavy ? pile.pieces.length : landing ? 6 : light, heavy)
     if (pile && hit) {
-      this.side = pile.side
       if (wide || (heavy && run.titan)) {
         const other = this.loads.find(p => p !== pile && p.side !== pile.side && p.taken < p.pieces.length &&
           p.s >= pile.s && p.s - run.at <= 39)
         if (other) hit.count += this.send(other, run.at, other.pieces.length, true)?.count ?? 0
       }
-      this.beat = (this.beat + 1) % 3
+      if (opener) this.open(pile, run.time)
+      else this.beat = (this.beat + 1) % 3
       this.primedUntil = -1
     } else if (!buffered) {
       const rolling = this.waves.find(w => w.heavy)
-      if (rolling) rolling.speed = 63
+      if (rolling) rolling.speed = Math.max(63, rolling.speed)
       else if (!landing && this.target(run, 39)) this.primedUntil = run.time + .3
-      this.side = rolling?.load.side ?? -this.side
     } else return
-    this.swung = run.time
-    run.events.push({ cue: 'sweep', sweep: {
-      side: this.side, count: hit?.count ?? 0, heavy: heavy && !!hit, landing, target: hit?.target,
-    } })
+    this.swing(run, hit, heavy, landing)
+  }
+
+  private open(load: Load, time: number) {
+    this.rally = { load, phase: 'hub', since: time, until: time + 1.2 }
+  }
+
+  private play(run: Run) {
+    if (this.rally) this.coast(run, this.rally.load)
+    if (this.rally && run.time > this.rally.until + 1e-9) {
+      if (this.rally.phase === 'hub') {
+        if (!this.beat) this.beat = 1
+        this.rally = undefined
+      } else this.finish(run)
+    }
+    if (this.rally && run.events.some(e => e.cue === 'jump')) {
+      this.rally.phase = 'high'
+      this.rally.since = run.time
+      this.rally.until = run.time + 1.2
+    }
+    if (run.events.some(e => e.cue === 'stomp')) {
+      if (this.rally) this.finish(run, 'Drop Shot')
+    } else if (this.rally && run.events.some(e => e.tail === 'windup')) this.finish(run, 'Gully Six')
+    else if (run.y || run.diving) this.primedUntil = -1
+    else if (this.landing) this.strike(run, true, this.landing === 'both')
+    else if (this.taps.length) {
+      for (const heavy of this.taps) {
+        if (this.waves.some(w => w.relay)) this.buffered ??= heavy
+        else if (!this.rally || !this.follow(run, heavy)) this.strike(run, false, false)
+      }
+    } else if (run.time <= this.primedUntil) this.strike(run, false, false, true)
   }
 
   update(run: Run, dt: number) {
-    if (!this.taps && !this.landing && run.time > this.primedUntil && !this.waves.length) return
-    if (this.clear(run) && !run.events.some(e => e.cue === 'blocked' || e.cue === 'graze' || e.cue === 'stomp' || e.cue === 'shatter')) {
-      if (this.landing) this.strike(run, true, this.landing === 'both')
-      else if (this.taps) {
-        for (let i = 0; i < this.taps; i++) this.strike(run, false, false)
-      } else if (run.time <= this.primedUntil) this.strike(run, false, false, true)
-    } else this.primedUntil = -1
-    this.taps = 0
+    if (!this.rally && !this.taps.length && !this.landing && run.time > this.primedUntil && !this.waves.length) return
+    const safe = this.safe(run) && !run.events.some(e => e.cue === 'blocked' || e.cue === 'graze' || e.cue === 'shatter')
+    if (safe) this.play(run)
+    else {
+      this.interrupt()
+      for (const wave of this.waves) wave.relay = false
+    }
+    this.taps.length = 0
     this.landing = undefined
     for (let i = this.waves.length - 1; i >= 0; i--) {
       const wave = this.waves[i]
+      if (wave.flight) {
+        if (run.time - wave.flight.start < wave.flight.duration) continue
+        wave.flight = undefined
+      }
       const pieces = wave.load.pieces
+      if (wave.shot === 'Gully Six' && wave.front === wave.origin) {
+        run.events.push({ cue: 'snap', side: wave.load.side, at: wave.origin })
+        // Only detach at contact. Stagger real impacts along the shoulder
+        // rather than bursting a second copy of the fruit in midair.
+        for (let j = wave.next; j < wave.end; j++) {
+          const fruit = pieces[j]
+          fruit.s = wave.origin + 6 + (j - wave.next) * .52
+          fruit.x -= fruit.side * (.31 + j % 3 * .47)
+          fruit.lift = 0
+        }
+      }
       wave.front += wave.speed * dt
       while (wave.next < wave.end) {
         const p = pieces[wave.next]
-        const last = wave.heavy && wave.next === wave.end - 1
+        const last = wave.heavy && !wave.relay && wave.next === wave.end - 1
         if (p.s + (last ? 3.6 : 0) > wave.front) break
         p.broken = true
         wave.next++
         this.broken++
         run.events.push({ cue: 'burst', piece: p })
+        if (wave.relay) {
+          wave.relay = false
+          if (safe && !run.y) {
+            this.open(wave.load, run.time)
+            if (this.buffered !== undefined) this.tap(this.buffered)
+          }
+          this.buffered = undefined
+        }
       }
       if (wave.next === wave.end) this.waves.splice(i, 1)
     }

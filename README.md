@@ -37,7 +37,20 @@ Safar uses the same controls and powers as Endless. It never touches your Endles
 
 ### Smash stretches
 
-**Tap to Wreck:** tap the playfield, click or press X when cargo rattles beside the road. On Ring Road, try three taps after the first gold gate: break one matka, sweep five more, then send a tyre through 25. No aiming or rhythm required. Steer to favour a side. A pause between hits costs nothing, and a fresh tap can speed up a rolling chain. Rex takes out larger loads as he grows. The extra cargo is optional: it cannot earn stars, change score, open shortcuts or destroy hazards.
+**Tap to Wreck:** tap the playfield, click or press X when cargo rattles beside the road. On Ring Road, try three taps after the first gold gate: break one matka, sweep five more, then send a tyre through 25. No aiming or rhythm required. Steer to favour a side. On ordinary shelves a pause between hits costs nothing, and a fresh tap can speed up a rolling chain. Rex takes out larger loads as he grows. The extra cargo is optional: it cannot earn stars, change score, open shortcuts or destroy hazards.
+
+### Ek Pahiya · One wheel
+
+Tap a **gold-rimmed cart** to pull a wheel loose. Tap for light or hold anywhere on the playfield until the rim turns gold (320 ms), then release for heavy. Each hit gives you up to 1.2 seconds for the next one while the road is clear. A drag or swipe cancels the charge. In Buttons mode you can use the contextual **Smash** button; on desktop use X and Z, or click and hold.
+
+| Input | Shot | Target |
+| --- | --- | --- |
+| Tap, tap, tap | Straight Drive | Roll through the near row. |
+| Tap, tap, hold | Carrom Cut | Bank across the road. A second gold hub can start a new shot. |
+| Tap, hold, tap | Gully Six | Lift the wheel and volley it into a hanging melon sling. |
+| Tap, hold, hold | Drop Shot | Spike the wheel down through the near stack. |
+
+Try the bank after Ring Road's first gate, then chain it into a volley in **5–1 Shutters Up**. Jumping with a loose wheel lifts it too: tap in the air to volley or Stomp to drive it down. If you stop after the second hit, the wheel rolls out locally. A hazard interrupts the sequence. This wheel never substitutes for an axle Stomp or redirects its shortcut wheel.
 
 Each level has four stretches to line up a smash before the finale. Follow the curve through 50 filled **matkas** (clay pots), run between paired rows of melons, marigolds and water tanks, burst seven colours of gulal, tip a bamboo domino chain or punch through 20 progressively thicker barricades. On the stepwell drops, the rows burst along the shoulders to keep your landing in view. Stomp the cart axle on a ramp to send its wheel through both screens and into a pyramid of pots.
 
@@ -86,7 +99,7 @@ Catch all twelve in one run to see the ending and unlock **Celestial Rex** in Fo
 | Steer | A/D or Left/Right | Tilt left/right or drag horizontally in Touch mode |
 | Sprint (optional) | Hold Shift | Hold Rush |
 | Jump | Space or Up | Swipe up |
-| Safar smash / landing sweep | X or click; Jump again in the air also works | Tap the playfield on the ground or in the air |
+| Safar smash / landing sweep | X or click, Z for heavy; Jump again in the air also works | Tap the playfield; hold and release for a heavy wheel strike |
 | Stomp while airborne | Tap S or Down | Swipe down in the air |
 | Duck | Hold S or Down | Swipe down; the Rex stands up automatically |
 | Switch camera | C | Camera button |

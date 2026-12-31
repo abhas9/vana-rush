@@ -364,10 +364,26 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
       }
     }
   }
-  function emit(run: Run, { cue, item, piece, power, side = 1, tail, sweep }: Event) {
+  function emit(run: Run, { cue, item, piece, power, side = 1, at, tail, sweep }: Event) {
     if (piece) return burst(run, piece)
+    if (cue === 'snap') {
+      if (at === undefined || air.quiet) return
+      const x = bend(at) + 3.82 * side, y = run.ground(at, 3.82 * side) + 3.66
+      for (let i = 0; i < 36 * density; i++) {
+        const dx = rand() * 7 - 3.5
+        if (i % 4 === 0) planks.spawn(x, y, -at, dx, -rand() * 3, -9, .88, .08, .17, .54, 0xffb069)
+        else florets.spawn(x, y, -at, dx, 4 * rand(), -12, .18, .13, .19, .61, i % 3 ? 0xff7518 : 0xffc64a)
+      }
+      return
+    }
     if (sweep) {
       if (air.quiet || !sweep.target) return
+      if (sweep.shot === 'Drop Shot') {
+        wave.material.color.setHex(0xffbf57)
+        wave.position.set(bend(run.at) + run.x, run.ground(run.at, run.x) + .12, -run.at)
+        wave.rotation.x = -Math.PI / 2
+        life = 1
+      }
       const n = (sweep.heavy ? 42 : 20) * density
       for (let i = 0; i < n; i++) {
         const t = i / n, s = run.at + t * (sweep.target.s - run.at)
@@ -628,8 +644,8 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
             .077, kind === 'metal' ? .036 : .11, kind === 'metal' ? .32 : .066, .34, tailColours[kind])
         }
       } else trail.draw(run, undefined)
-      if (run.cargo && !air.quiet && dt > 0) for (const { load, front, heavy } of run.cargo.waves) {
-        if (!heavy) continue
+      if (run.cargo && !air.quiet && dt > 0) for (const { load, front, heavy, flight, shot } of run.cargo.waves) {
+        if (!heavy || flight || shot === 'Gully Six') continue
         const side = load.side, x = bend(front) + side * 4.15, y = run.ground(front, side * 4.15)
         const water = load.reaction === 'water'
         if (water) clouds.spawn(x, y + .47, -front, side * 3, 2, -19, 2, 1.8, 1, .27, 0xaeecff)
