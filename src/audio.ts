@@ -49,6 +49,8 @@ export class Sound {
   private filter = this.ctx.createBiquadFilter()
   private noise = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate)
   private beat = -1
+  private phase = 0
+  private heard = 0
   private combo = 1
   private power = ''
   private train?: Thing
@@ -290,7 +292,7 @@ export class Sound {
 
   // The journey's score. Each place has its own scale, pulse and lead, all plucked from oscillators.
   private score(run: Run, beat: number) {
-    if (!this.musicOn || (run.level === 29 && run.levelDistance > 1675)) return
+    if (!this.musicOn || (run.level === 29 && run.storyDistance > 1675)) return
     const play = (from: number, to: number, volume: number, duration: number, noise = false, delay = 0) =>
       this.hit(from, to, volume, duration, noise, delay, this.music)
     const { root, scale, drone, pace } = scores[run.chapter]
@@ -343,12 +345,12 @@ export class Sound {
         case 3: this.sample('stone', .16, pan, 1.47); break
         case 5: this.hit(3870, 3910, .018, .21, false, .2); break
         case 7: this.sample('gulal', .089, -.65, 1.12); break
-        case 9: if (run.levelDistance > 1400) this.hit(3400, 630, .09, .14, true); break
+        case 9: if (run.storyDistance > 1400) this.hit(3400, 630, .09, .14, true); break
         case 10: this.hit(865, 1360, .059, .24, false, .15); break
         case 12: this.sample('water', .12, pan, .78); break
         case 14: this.sample('gulal', .13, .55, .58); break
         case 17: this.sample('wood', .12, -.56, .73); break
-        case 19: if (run.levelDistance < 1640) for (const delay of [0, .12]) this.sample('metal', .094, .76, 1.32, delay); break
+        case 19: if (run.storyDistance < 1640) for (const delay of [0, .12]) this.sample('metal', .094, .76, 1.32, delay); break
         case 21: this.sample('wood', .107, pan, 1.35); break
         case 25: this.hit(172, 93, .16, .42, false, .23); break
         case 26: this.sample('water', .195, -.5, 1.26); break
@@ -401,6 +403,17 @@ export class Sound {
       this.sample('stone', .5, side * .4, 1.25 - .5 * at)
       this.sample('strike', .34 + .4 * at, -side * .3, 1.2 - .45 * at)
       this.hit(210 - 90 * at, 42, .62 + .3 * at, .2)
+      return
+    }
+    if (cue === 'ram') {
+      this.softenMusic()
+      this.play('punch2', 1.3, 0, .82)
+      this.play('punch1', 1.1, .3, .74, .03)
+      this.play('thud', .9, 0, .7)
+      this.play('crate1', .6, -.4, .7, .06)
+      this.play('collapse', .8 * at + .3, 0, 1.4, .05)
+      this.sample('strike', .8, 0, .7)
+      this.hit(170, 27, 1.1, .55)
       return
     }
     if (cue === 'topple' || cue === 'through') return this.rubble(run, cue === 'topple')
@@ -533,7 +546,7 @@ export class Sound {
     }
     if (cue === 'clearBeam') return
     if (tail && run.lines) {
-      if (run.level === 29 && run.levelDistance > 1675) return
+      if (run.level === 29 && run.storyDistance > 1675) return
       const pan = run.x * .17
       if (tail === 'windup') this.hit(435, run.lines.move === 'drag' ? 198 : 1910, .26, .32, true)
       if (tail === 'carry') {
@@ -788,12 +801,15 @@ export class Sound {
     }
     const wetness = Math.max(run.flooded ? wet(run.at) : 0, run.tide, power === 'Monsoon' ? .71 : 0)
     const wind = Math.min(1, run.time * 2.2) * (0.054 + run.speed * 0.006 + 0.12 * run.rush + wetness * 0.29)
-    const hush = run.level === 29 && run.levelDistance > 1675 || run.level === 5 && run.launched ||
+    const hush = run.level === 29 && run.storyDistance > 1675 || run.level === 5 && run.launched ||
       run.udaan?.soaring || run.udaan?.loaded
-    this.wind.gain.setTargetAtTime(wind * run.timeScale * (hush ? .14 : 1) * (run.growth ? .42 : 1), this.ctx.currentTime, 0.13)
+    this.wind.gain.setTargetAtTime(wind * run.timeScale * (hush ? .14 : 1) * (run.growth ? .42 + .4 * (run.gear - 1) : 1), this.ctx.currentTime, 0.13)
     this.filter.frequency.setTargetAtTime(512 + run.speed * 17 + (run.sprinting ? 820 : 0) + wetness * 1100 + (run.udaan?.streak ?? 0) * 950,
       this.ctx.currentTime, 0.18)
-    const beat = Math.floor(run.time * 4.5)
+    // The song keeps up with him.
+    this.phase = run.time < this.heard ? 0 : this.phase + (run.time - this.heard) * 4.5 * (1 + .43 * (run.gear - 1))
+    this.heard = run.time
+    const beat = Math.floor(run.growth ? this.phase : run.time * 4.5)
     if (this.beat === beat || run.launched || run.roarAge < 1.24) return
     this.beat = beat
     if (run.safar) {

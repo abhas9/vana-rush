@@ -173,7 +173,7 @@ export class Atmosphere {
       if (run.smash) {
         const [tone, fracture, offset] = routes[run.level]
         this.uniforms.skyline.value = offset * (1 - .65 * smoothstep(aspect, .65, 1.95))
-        const travel = run.levelDistance
+        const travel = run.storyDistance
         const exit = smoothstep(travel, 1480, 1750)
         this.local.setHex(tone).lerp(this.tint.setHex(0xffffff), .62)
         rift = fracture * smoothstep(travel, 45, 185)
@@ -250,7 +250,8 @@ export const valleyShader = `
   vec3 panorama(vec2 uv) {
     // Where the land falls away below the painting, let it carry on as its own reflection.
     uv.y = abs(uv.y);
-    vec3 c = texture2D(skyA,uv + vec2(skyline,0.)).rgb;
+    // Past the edge of the painting, fold back rather than smear its last column.
+    vec3 c = texture2D(skyA,vec2(1.-abs(1.-abs(uv.x+skyline)),uv.y)).rgb;
     if (slip > 0.) c = mix(c,texture2D(bygone,vec2(uv.x*1.5-.25,uv.y)).rgb*1.15,slip);
     return c * localLight;
   }

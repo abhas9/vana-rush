@@ -282,11 +282,12 @@ function flock(scene: T.Scene) {
     for (let i = 0; i < birds.count / 2; i++) {
       const age = Math.max(0, run.roarAge - (i % 6) * 0.065)
       const side = i % 2 ? 1 : -1
-      const s = 257 + (i * 17 % 23) + age * 9
+      // They have to clear off faster from a faster Rex, and never fill the lens.
+      const s = 257 + (i * 17 % 23) + age * (9 + 34 * (run.gear - 1))
       dummy.position.set(bend(s) + side * (6.2 - age * (5 + Math.sin(i) * 4)),
         3.2 + run.ground(s, 0) - ground(s, 0) + (i % 5) * 0.65 + age * (3.6 + Math.sin(i * 6.7) * 1.65), -s)
       const size = (0.47 + (i % 4) * 0.09) * T.MathUtils.smoothstep(age, 0, 0.14) *
-        (1 - T.MathUtils.smoothstep(run.roarAge, 1.6, 2.48))
+        (1 - T.MathUtils.smoothstep(run.roarAge, 1.6, 2.48)) * (run.growth ? T.MathUtils.smoothstep(s - run.at, 3, 10) : 1)
       for (const sign of [-1, 1]) {
         dummy.scale.set(sign * size, size, size)
         dummy.rotation.set(0, side * 0.64, sign * Math.sin(age * 19 + i) * 0.94, 'YXZ')

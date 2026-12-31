@@ -27,7 +27,7 @@ Follow the signal south through six chapters:
 
 The road rolls, dips and banks between ravines, mustard hills and marble cliffs. Cross Dilli’s flyovers and rooftops, leap between trucks on the highway, outrun rising water in the stepwell and switch tracks as empty trains roll across the sidings. The red X marks the blocked side; the carriage settles before you reach it.
 
-Each chapter has **five handcrafted levels** of about 60–90 seconds each. Clear a level to open the next one, or retry it immediately. The three stars are independent: finish, beat or match the target time, and finish with the skill objective met. You can earn them on different attempts. Unlocked levels, stars, tapes and hides carry over from earlier versions. Old scores and times stay behind in the previous browser save.
+Each chapter has **five handcrafted levels** of about a minute each, and up to a minute and a half if you never touch Rush. Clear a level to open the next one, or retry it immediately. The three stars are independent: finish, beat or match the target time, and finish with the skill objective met. You can earn them on different attempts. Unlocked levels, stars, tapes and hides carry over from earlier versions. Old scores and times stay behind in the previous browser save.
 
 In **Shutters Up**, hit a loaded stand to light the next row of shops. In **Five Pots**, aim for the cart at the head of the fan. Breaking the loose pots alone doesn't start a chain. **Closing Time** and **Akela Nahi** ask for damage: ₹1.1 crore and ₹1.15 crore.
 
@@ -39,18 +39,19 @@ Safar never touches your Endless records, checkpoints, Trials or stamps.
 
 The first run opens 66 million years ago, with Rex at full size and the sky coming down. Tap to flatten everything, all the way to the tear. He comes out of it knee-high.
 
-**Everything he breaks or eats makes him bigger.** He grows in sudden spurts, from a third of a normal Rex to more than four times one, and he starts small again on every level.
+**Everything he breaks or eats makes him bigger, and bigger is faster.** He grows in sudden spurts, from a third of a normal Rex to more than three times one, and shifts up a gear with each: about 85 km/h knee-high, about 150 fully grown. He starts small again on every level.
 
 - **Knee-high**, he runs straight under beams.
-- **Bigger**, spikes, then wrecks, then loose gantries start to crack and glow. Run through them.
-- **Red still hurts.** A hit costs him one size. At his smallest, it ends the run.
+- **Bigger**, spikes, then wrecks, then loose gantries start to crack and glow. Tap as he reaches them, or be Rushing. You can still jump, duck or go round, but walking into one hurts.
+- **A giant** is too tall for the road gantries, channels and walkways he used to run under. Once the red chevrons show, duck.
+- **Red still hurts.** A hit costs him one size, and the speed that came with it. At his smallest, it ends the run.
 - **Size doesn't help** with wells, gaps, the collapsing road or a train head-on. Clip a train with your side and it only costs a size.
 
 At the forks, **Grow a size** takes the place of Guard.
 
 ### The last smash
 
-Every level ends at something big: a flyover, a toll plaza, a flood gate, a signal gantry, a market hall or a rockfall. The clock has already stopped. Tap as fast as you can. The bigger Rex is, the fewer blows it takes. If it doesn't come down in about four seconds, he shoulders through and you are billed for the part you broke.
+Every level ends at something big: a flyover, a toll plaza, a flood gate, a signal gantry, a market hall or a rockfall. The clock has already stopped. He hits it at full speed, and a giant does nearly half the damage in that one blow. Then tap as fast as you can. The bigger Rex is, the fewer blows it takes. If it doesn't come down in about four seconds, he shoulders through and you are billed for the part you broke.
 
 ### Nuksaan ka bill
 
@@ -60,7 +61,7 @@ Safar has no points. It has an itemised bill, in invented rupees, for everything
 
 Break the front of a loaded shelf and a wheel comes loose. Tap or hold again within about a second to send it through the rest: tyres spin, melons rain, water tanks blow out and market stalls get swept from both sides. Holding Rush does the same without any timing.
 
-Yellow petals and a kite mark the ramps that carry him high. Land cleanly to keep the speed. Follow a line of breakables on an open stretch and he accelerates past 120 km/h on his own.
+Yellow petals and a kite mark the ramps that carry him high. Land cleanly to keep the speed. Follow a line of breakables on an open stretch and he accelerates far past his usual pace on his own.
 
 **Guide** has the six things worth knowing, in pictures, along with switches for **Slow-mo finishes**, **Effects only** (no music) and, on phones that support it, **Vibration**. Reduced motion turns off slow motion, the impact freeze, camera kicks and vibration.
 

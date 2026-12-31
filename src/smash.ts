@@ -113,7 +113,7 @@ export class SmashLane {
     if (this.front >= 0) {
       // Keep the front just catchable on a speed row. Steering away
       // still lets the dominoes fall, but no longer feeds the run.
-      const pace = run.udaan?.fastRow ? run.speed : 23.6 + 5.2 * this.next / this.pieces.length
+      const pace = run.udaan?.fastRow ? run.speed : (23.6 + 5.2 * this.next / this.pieces.length) * run.gear
       this.front += pace * dt
     }
     // A small Rex still sweeps a whole row: his run makes up for his size.

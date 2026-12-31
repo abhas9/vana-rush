@@ -240,7 +240,7 @@ export class Cargo {
   // A strike never moves his feet, so an obstacle ahead is no reason to
   // ignore a thumb. Prompts still wait for a clear road.
   private safe(run: Run) {
-    return !run.swing && !run.launched && !(run.level === 29 && run.levelDistance > 1675)
+    return !run.swing && !run.launched && !(run.level === 29 && run.storyDistance > 1675)
   }
 
   clear(run: Run) {
@@ -249,7 +249,8 @@ export class Cargo {
         (o.kind === 'low' || o.kind === 'arch' || o.kind === 'rock' || o.kind === 'fork'))
   }
 
-  private target(run: Run, reach: number) {
+  private target(run: Run, range: number) {
+    const reach = range * run.gear
     let best: Load | undefined, cost = Infinity
     const lean = run.x + run.vx * .25
     for (const pile of this.loads) {
@@ -427,7 +428,7 @@ export class Cargo {
     if (this.rally || run.time < this.ploughAt || this.waves.some(w => w.relay)) return
     const cart = this.shortcutCart(run)
     if (cart?.shortcut) {
-      if (cart.s - run.at < 15 + run.size) this.unleash(run, cart, cart.shortcut)
+      if (cart.s - run.at < (15 + run.size) * run.gear) this.unleash(run, cart, cart.shortcut)
       return
     }
     if (this.followUp) {
@@ -517,7 +518,8 @@ export class Cargo {
           fruit.lift = 0
         }
       }
-      wave.front += wave.speed * dt
+      // Wreckage has to outrun him at any size.
+      wave.front += wave.speed * run.gear * dt
       while (wave.next < wave.end) {
         const p = pieces[wave.next]
         const last = wave.heavy && !wave.relay && wave.next === wave.end - 1

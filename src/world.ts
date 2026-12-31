@@ -502,6 +502,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
       case 'pound': tremor = .1 + .12 * (event.at ?? 0); landing = Math.max(landing, .5); break
       case 'meteor': tremor = Math.max(tremor, .2); break
       case 'topple': tremor = .4; boost = 1; break
+      case 'ram': tremor = .34; boost = 1; landing = 1.4; break
       case 'through': tremor = .22; boost = .6; break
       case 'bound': boost = 0.35; break
       case 'shatter':
@@ -601,11 +602,14 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     // In Safar the camera is slow to step back, so a spurt fills the screen before the road opens up again.
     framing = reduced.matches || idle ? run.size : damp(framing, run.size, run.growth ? 1.55 : 4, sceneDt)
     // Let growth fill the frame. Gain more height than distance to keep the trail visible.
-    const growth = framing - 1
+    // Every step back makes the road crawl, so a growing Rex mostly fills the frame instead.
+    const growth = run.growth && framing > 1 ? (framing - 1) * .42 : framing - 1
     // Past Titan size he would hide the road, so look over his shoulder and further on.
     // Knee-high, get right down behind him and let the street tower over both of you.
-    const small = run.growth ? Math.max(0, 1 - framing) : 0
-    const giant = run.growth ? Math.max(0, framing - 1.8) : 0
+    // He keeps some of that closeness for good.
+    const small = run.growth ? .56 * Math.max(0, 1 - framing) + .3 : 0
+    const giant = run.growth ? Math.max(0, framing - 1.8) * .35 : 0
+    const gear = run.growth && !idle ? clamp((run.speed / 24 - 1) / .8, 0, 1) * (reduced.matches ? 0 : 1) : 0
     stage = damp(stage, run.arrived && !idle ? 1 : 0, reduced.matches ? 30 : 3.4, dt)
     const distance = 6.99 + growth * 1.94 - small * (1.7 + 2.6 * narrow) + giant * .5 + stage * (2.4 + .5 * growth) + narrow * 3.38 + valley * 1.85 + portrait * 0.8 + overlook * 1.45
     const height = 3.15 + growth * 2.21 - small * (.35 + 2 * narrow) + giant * 1.75 - stage * (1.6 + 1.9 * growth) + narrow * 1.56 + valley * (3.15 + growth) + portrait * 1.8 + overlook * 3.35 + strike * 2 - surge * .52
@@ -616,14 +620,16 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     const camZ = -s + Math.cos(angle + yaw) * arm
     const center = bend(-camZ)
     const camX = bend(s) + follow * 0.84 + Math.sin(angle + yaw) * arm
+    // In the air a big Rex needs the camera to come up with him, or he leaves the frame.
+    const carry = run.growth && !idle ? lift * .34 * clamp((framing - 1) / 2, 0, 1) : 0
     // Ride the broad slope instead of pitching the phone camera over each stair.
     const anchor = overlook ? lerp(y, (run.ground(s - 9, 0) + 2 * run.ground(s, 0) + run.ground(s + 9, 0)) / 4, overlook) : y
     camera.position.set(lerp(camX, clamp(camX, center - 4.5, center + 4.42), mix),
-      anchor + lerp(1.19 + narrow * 0.97, height + lift * (0.28 + 0.55 * valley) - Math.sin(pitch) * distance * 0.52, mix) + shake, camZ)
+      anchor + lerp(1.19 + narrow * 0.97, height + carry + lift * (0.28 + 0.55 * valley) - Math.sin(pitch) * distance * 0.52, mix) + shake, camZ)
     target.set(bend(s + 6) * mix + bend(s) * (1 - mix) + run.x * 0.68 + shoulder * mix * 0.2,
-      anchor + lerp(1.11 + narrow * 0.58, 0.75 + 0.44 * lift + 1.02 * growth + pitch * 3.8, mix) + stage * (3.4 - .1 * growth),
+      anchor + lerp(1.11 + narrow * 0.58, 0.75 + carry + 0.44 * lift + 1.02 * growth + pitch * 3.8, mix) + stage * (3.4 - .1 * growth),
       -s + lerp(1.14 * (1 - narrow), -5.5, mix) - portrait * 2.6 - giant * 2.3)
-    camera.fov = lerp(42 + narrow * 19, 55 + narrow * 10 + rush * 6 + (reduced.matches ? 0 : valley * 6), mix) + portrait * 4
+    camera.fov = lerp(42 + narrow * 19, 55 + narrow * 10 + rush * 6 + gear * 9 + (reduced.matches ? 0 : valley * 6), mix) + portrait * 4
     // Frame both Rex and the run-out over the ford as the ramp camera settles.
     camera.position.y += altitude * (1.15 + .25 * lift)
     target.y += altitude * .17 * lift
@@ -687,7 +693,8 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     rex.root.position.set(x + Math.sin(yaw) * back, y + run.y - drop, -s + Math.cos(yaw) * back)
     rex.root.rotation.set(0, Math.PI / 2 + yaw - run.vx * 0.024, run.launched ? (run.diving ? -0.16 : 0.04) : tilt, 'YXZ')
     const echo = !run.safar || reduced.matches || idle || run.hit ? 0 : run.era === 'past' ? warp : Math.max(warp, surge * .51, intensity * .75, smoothstep(run.rush, 0, 1) * .55)
-    rex.echo(echo, clock, yaw)
+    // Up close and enormous, the same ghosting would wash out his skin.
+    rex.echo(echo * (run.growth ? 1 - .16 * clamp(framing - 1, 0, 2.3) : 1), clock, yaw)
     rex.weather(run.safar ? air.rain : 0, run.safar ? looks[air.here].dust : 0)
     rex.pose(run, clock, idle || reunion, bite, landing, Math.max(crash, .4 * flinch), boost, smoothstep(ending, 2.76, 3.9), reduced.matches)
     shadow.position.set(x, run.safar && run.inPool ? poolHeight(run) + .04 : y + .045, -s)

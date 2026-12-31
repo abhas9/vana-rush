@@ -95,7 +95,7 @@ export class Udaan {
     this.loaded = this.soaring = false
     this.lift = 0
     if (this.invalid || (!glide && !cleared) || run.nearCollapse || run.nearWell || run.branch ||
-      (run.level === 29 && run.levelDistance > 1675)) return
+      (run.level === 29 && run.storyDistance > 1675)) return
     const next = this.next(run.at)
     const room = next - run.at
     if (perfect && this.upcomingCrest(run, 68)) {
@@ -107,7 +107,7 @@ export class Udaan {
     const carry = Math.min(run.speed * 1.32, room - (gift ? 21 : glide ? 8 : 30))
     if (carry < 9) return
     const bonus = room >= 64 && !high ? 2.7 : glide && !high ? .55 : 0
-    this.floor = Math.min(33, Math.max(this.takeoffSpeed, run.speed) + bonus)
+    this.floor = Math.min(33 * run.gear, Math.max(this.takeoffSpeed, run.speed) + bonus)
     this.until = run.distance + carry
     // The high line often has just one second of ground before the
     // blessing cue. Let the normal velocity smoothing handle the exit.
@@ -125,7 +125,8 @@ export class Udaan {
     this.streak = t * t * (3 - 2 * t)
     if (!this.streak) return
     if (index === run.smash!.pieces.at(-1)!.index && this.streak > .95) run.events.push({ cue: 'surfrun' })
-    this.floor = 23 + 12 * this.streak
+    // A giant is most of the way there already. Any more and the next hazard is a blur.
+    this.floor = (23 + 12 * this.streak) * run.gear ** .6
     this.fade = 15
     this.until = run.distance + (run.smash!.pattern === 'rainbow' ? 37 : 23)
   }

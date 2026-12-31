@@ -432,10 +432,10 @@ export function createValley(models: T.Group, kit: Kit, fruit: T.Group, maps: Re
   tracks.instanceMatrix.setUsage(T.DynamicDrawUsage)
   models.add(ramp, ring, aim, stomp, wheel, log, prize, footprint, prints, fish, tracks)
   function followTracks(run: Run) {
-    const start = run.era === 'past' ? Infinity : run.level === 28 ? 5 : run.level === 29 ? 1725 : run.level === 27 ? 1698 :
-      run.level === 21 ? 1741 : Infinity
+    const start = run.era === 'past' ? Infinity : run.level === 28 ? 5 : run.level === 29 ? 2085 : run.level === 27 ? 2058 :
+      run.level === 21 ? 2101 : Infinity
     tracks.count = 0
-    const from = Math.max(start, run.levelDistance - 6), end = Math.min(1777, run.levelDistance + 58)
+    const from = Math.max(start, run.levelDistance - 6), end = Math.min(2137, run.levelDistance + 58)
     for (let d = Math.ceil(from / 3) * 3; d < end; d += 3) {
       const s = d % length
       if (run.kuan && Math.abs(run.kuan.well.s - s) < 16) continue

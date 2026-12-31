@@ -175,7 +175,7 @@ function blueCurrent(a: Art, d: number, i: number, section: number) {
       a.box('light', side * 9, .39, z, .13, .13, 9.1, 0x92e2ed)
       if (i < 94) a.box('light', side * 12.4, .39, z, .13, .13, 9.1, 0x92e2ed)
       else if (i < 96) {
-        const x = 9 + 3.4 * (1719 - z) / 36
+        const x = 9 + 3.4 * (1719 - i * 18 + d - z) / 36
         a.beam('light', side * (x + .425), .39, z - 4.5, side * (x - .425), .39, z + 4.5, .13, 0x92e2ed)
       }
     }

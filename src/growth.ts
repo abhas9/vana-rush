@@ -2,20 +2,23 @@ import { levels } from './levels.ts'
 import { length, type Run, type Thing } from './run.ts'
 
 // He grows in spurts, not gradually: a small creep, then a jump you can see.
-// `bulk` is how much he has broken. The last three open up one kind of red
-// obstacle each: spikes, then wrecks, then loose gantries.
+// `bulk` is how much he has broken. Every size is also a gear: he starts at the
+// pace of a small animal in a hurry and never slows down from there.
 const stages = [
-  { bulk: 0, size: .24 }, { bulk: 18, size: .32 }, { bulk: 44, size: .5 }, { bulk: 92, size: .82 },
-  { bulk: 175, size: 1.35 }, { bulk: 300, size: 2 }, { bulk: 470, size: 2.7 }, { bulk: 836, size: 3.4 },
+  { bulk: 0, size: .24, gear: 1 }, { bulk: 18, size: .32, gear: 1 }, { bulk: 44, size: .5, gear: 1.08 }, { bulk: 100, size: .8, gear: 1.17 },
+  { bulk: 200, size: 1.2, gear: 1.26 }, { bulk: 370, size: 1.7, gear: 1.36 }, { bulk: 620, size: 2.25, gear: 1.45 }, { bulk: 1000, size: 2.8, gear: 1.58 },
 ] as const
 export const sizes = stages.map(stage => stage.size)
-export const largest = 4.3
-const last = { bulk: 1500, size: largest }
+export const largest = 3.3
+const last = { bulk: 1700, size: largest, gear: 1.7 }
+// The last three open up one kind of red obstacle each: spikes, then wrecks, then loose gantries.
 const opens = { low: 4, rock: 6, arch: 7 } as const
 // Below this he runs clean under anything a grown Rex has to duck.
 const slips = 3
+// From here the wires and girders he used to run under are at head height.
+const looms = 6
 
-// Size is his health, his reach and the player's progress. Only Safar has it.
+// Size is his health, his reach, his speed and the player's progress. Only Safar has it.
 export class Growth {
   // He starts one size up, so the first mistake never ends a level.
   bulk: number = stages[1].bulk + 1
@@ -23,26 +26,35 @@ export class Growth {
   tier = 1
   grewAt = -10
 
-  get size() {
+  private between(of: 'size' | 'gear', ease: number) {
     const from = stages[this.tier], to = stages[this.tier + 1] ?? last
     const t = Math.min(1, Math.max(0, (this.bulk - from.bulk) / (to.bulk - from.bulk)))
-    return from.size * (to.size / from.size) ** (t * (this.tier === stages.length - 1 ? 1 : .3))
+    return from[of] * (to[of] / from[of]) ** (t * (this.tier === stages.length - 1 ? 1 : ease))
   }
+  get size() { return this.between('size', .3) }
+  get gear() { return this.between('gear', .5) }
   get slips() { return this.tier <= slips }
+  get looms() { return this.tier >= looms }
 
   breaks(run: Run, o: Thing) {
-    if (o.train || !(o.kind === 'low' || o.kind === 'rock' || o.kind === 'arch')) return false
+    if (o.train || o.high || !(o.kind === 'low' || o.kind === 'rock' || o.kind === 'arch')) return false
     // These places are about ducking, so their beams never give way.
     if (o.kind === 'arch' && (levels[run.level].skill === 'duck' || run.segment?.feature === 'tunnel')) return false
     return this.tier >= opens[o.kind]
   }
 
-  // A gilded obstacle stays gold, even if he shrinks on the way to it.
+  // A cracked obstacle stays cracked, even if he shrinks on the way to it.
   private gild(run: Run) {
     for (const [batch, offset] of [[run.things, 0], [run.next, length]] as const) for (const o of batch) {
       const ahead = o.s + offset - run.at
-      if (ahead > 76) break
-      if (ahead < 2 || o.used || o.gold || !this.breaks(run, o)) continue
+      if (ahead > 84) break
+      if (o.high && !this.looms) o.looms = false
+      if (ahead < 26 || o.used) continue
+      if (o.high && this.looms && !o.looms) {
+        o.looms = true
+        run.events.push({ cue: 'loom', item: o })
+      }
+      if (o.gold || !this.breaks(run, o)) continue
       o.gold = true
       run.events.push({ cue: 'gild', item: o })
     }

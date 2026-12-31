@@ -295,8 +295,8 @@ function mustard(group: T.Group, air: Atmosphere) {
   const dummy = new T.Object3D()
   let previous = -1
   return (run: Run, low: boolean) => {
-    field.visible = run.level === 5 || (run.level === 8 && run.levelDistance < 750) ||
-      (run.level === 4 && run.levelDistance > 1620)
+    field.visible = run.level === 5 || (run.level === 8 && run.storyDistance < 750) ||
+      (run.level === 4 && run.storyDistance > 1620)
     const step = Math.floor(run.distance / 2.4)
     if (!field.visible || step === previous) return
     previous = step

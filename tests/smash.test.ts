@@ -102,9 +102,10 @@ test('a fourth tap spins the tyre through the remaining cargo and all of it feed
   assert.equal(run.cargo!.special?.name, 'Spin Shot')
   assert.equal(run.cargo!.broken, 98)
   assert.equal(plain.cargo!.broken, 0)
-  for (const key of ['distance', 'time', 'lead', 'combo', 'crushed', 'wrecked'] as const) {
+  for (const key of ['time', 'lead', 'combo', 'crushed', 'wrecked'] as const) {
     assert.equal(run[key], plain[key], key)
   }
+  assert.ok(run.distance > plain.distance, 'bigger is faster')
   assert.ok(run.growth!.size > plain.growth!.size + .3)
   assert.ok(run.bill!.total > plain.bill!.total)
   assert.equal(run.lines!.best, undefined)

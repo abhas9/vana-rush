@@ -400,7 +400,7 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
       }
       return
     }
-    if (cue === 'pound' || cue === 'topple' || cue === 'through') {
+    if (cue === 'ram' || cue === 'pound' || cue === 'topple' || cue === 'through') {
       const huge = cue !== 'pound', x = bend(run.at) + run.x, reach = run.at + 1.95 * run.size
       const y = run.ground(run.at, run.x) + (huge ? 2 : 1.1 * run.size)
       for (let i = 0; i < (huge ? 120 : 26) * density; i++) {
@@ -758,7 +758,7 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
           ring.material.opacity = .68 * (1 - t)
         }
       }
-      if (reduced || (run.level === 29 && run.levelDistance > 1675)) trail.reset()
+      if (reduced || (run.level === 29 && run.storyDistance > 1675)) trail.reset()
       else if (line && (line.move || line.live || (run.cargo && run.time - run.cargo.swung < .32)) &&
         !run.diving && !run.nearCollapse && !run.hit && !run.finished) {
         tailTip(tip)

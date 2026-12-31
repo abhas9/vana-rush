@@ -166,7 +166,7 @@ function showJournal(page = mode === 'pause' ? 'guide' : run.safar ? 'tapes' : '
   el('endlessNote').hidden = run.safar
   el('cards').hidden = !run.safar
   const keys = !mobile, thumbs = mobile?.gestures
-  text('tapHow', keys ? 'Click, or press X. Everything he breaks or eats makes him bigger.' : 'Anywhere. Everything he breaks or eats makes him bigger.')
+  text('tapHow', keys ? 'Click, or press X. Everything he breaks or eats makes him bigger and faster.' : 'Anywhere. Everything he breaks or eats makes him bigger and faster.')
   text('rushHow', `${keys ? 'Hold Shift or the mouse. ' : thumbs ? 'Rest a thumb anywhere. ' : 'Hold the Rush button. '}He ploughs through carts. Smashing refills it.`)
   text('moves', keys ? 'A D to steer · Space to jump · S to duck, or stomp in the air' : thumbs
     ? `${mobile!.steering} to steer · Flick up to jump · Flick down to duck, or stomp in the air` : 'Stick to steer · Jump, Duck and Rush on the right')
@@ -413,7 +413,7 @@ function showCampaign(clear?: LevelClear) {
   document.body.classList.toggle('cleared', cleared)
   text('attempt', ready || cleared ? '' : `${clock(run.levelTime, true)}  ·  ${rupees(run.bill?.total ?? 0)}`)
   const firstTime = i === journey.unlocked && !journey.home && i < levels.length - 1
-  const duration = firstTime ? '60–90 sec  ·  Finish to unlock the next level' : '60–90 sec  ·  No personal best yet'
+  const duration = firstTime ? 'About a minute  ·  Finish to unlock the next level' : 'About a minute  ·  No personal best yet'
   text('records', cleared ? clear.record : journey.best[i] ? `Best  ${clock(journey.best[i], true)}  ·  ${rupees(journey.bills[i])}` : ready ? duration : '')
   if (dare && dare.level === i) {
     const gap = (run.bill?.total ?? 0) - dare.total
@@ -1229,7 +1229,8 @@ function blessingHint(key: Power) {
 
 function hud() {
   const cargo = run.cargo
-  el('heavy').hidden = !mobile || mobile.gestures || !(cargo?.rally || cargo?.shortcutCart(run)) || !!run.y || run.nearCollapse || run.nearWell
+  el('heavy').hidden = !mobile || mobile.gestures ||
+    !(run.crack || ((cargo?.rally || cargo?.shortcutCart(run)) && !run.y && !run.nearCollapse && !run.nearWell))
   text('duckLabel', run.y ? 'Stomp' : 'Duck')
   el('duck').classList.toggle('air', !!run.y)
   if (run instanceof Prologue) return prologueHud(run)
@@ -1322,7 +1323,8 @@ function hud() {
   const next = run.things.find(o => !o.used && !o.gold && !(run.routeOpen && o.kind === 'gap') && o.s - run.at > (o.kind === 'arch' ? -1.6 : 0) && o.s - run.at <
     (o.kind === 'blessing' ? 21 : run.speed * 1.82 + 2.5 * run.size) &&
     (o.kind === 'blessing' || action(o) && !(o.kind === 'arch' && run.growth?.slips) && (o.kind !== 'gate' || !run.wrecked))) ??
-    run.next.find(o => o.s + length - run.at < run.speed * 1.5 && (o.kind === 'low' || o.kind === 'arch'))
+    run.next.find(o => o.s + length - run.at < run.speed * 1.5 && (o.kind === 'low' || o.kind === 'arch') &&
+      (!run.growth || (!o.gold && action(o) && !(o.kind === 'arch' && run.growth.slips))))
   choice.hidden = next?.kind !== 'blessing'
   if (next?.kind === 'blessing') {
     for (const side of ['left', 'right']) {
@@ -1341,7 +1343,7 @@ function hud() {
     ? (gap - 2.49 * run.size - 0.83) / run.speed <= 0.65 : proximity <= 0.8
   let label = next ? message(next) : ''
   if (move === 'duck') {
-    if (!duckNow) label = 'Low arch ahead'
+    if (!duckNow) label = next?.high ? 'Duck ahead' : 'Low arch ahead'
     else if (mobile?.gestures) label = run.autoDuck ? '' : 'Duck now'
   }
   if (move === 'jump' || move === 'leap') {
@@ -1410,7 +1412,14 @@ function hud() {
         : cue.endsWith('-fork') ? `${mobile!.steering} to choose` : `${mobile!.steering} to steer`)
     }
   }
-  if (cargo && !cue && choice.hidden && fork.hidden && !run.nearCollapse && !run.nearWell && (!next || move === 'smash') && !run.launched && !run.diving) {
+  // Whatever else is going on, a cracked thing in reach wants a thumb.
+  const crack = run.crack
+  if (crack && !cue && (!next || next.s > crack.s)) {
+    label = !mobile ? 'Smash!  Click / X' : mobile.gestures ? 'Tap! Smash it' : 'Tap Smash!'
+    type = 'smash'
+    arrow = undefined
+  }
+  if (cargo && !crack && !cue && choice.hidden && fork.hidden && !run.nearCollapse && !run.nearWell && (!next || move === 'smash') && !run.launched && !run.diving) {
     const ready = !run.y && cargo.ready(run), tap = mobile ? 'Tap' : 'Click'
     const idea = ready && !(taught & 1) ? `${tap} to smash & grow`
       : run.y && run.tailTap && !(taught & 2) ? `${tap} in the air`
@@ -1425,7 +1434,7 @@ function hud() {
   if (hint.dataset.action !== type) hint.dataset.action = type
   if (hint.dataset.move !== (arrow ?? '')) hint.dataset.move = arrow ?? ''
   text('hint', label)
-  el('streaks').style.opacity = String(Math.min(1, (run.udaan?.streak ?? 0) * .85 + run.rush * .76 + (run.sprinting ? .85 : 0)))
+  el('streaks').style.opacity = String(Math.min(1, (run.udaan?.streak ?? 0) * .85 + run.rush * .76 + (run.sprinting ? .85 : 0) + (run.gear - 1) * .6))
 }
 
 // Safar stays quiet: a near miss, a tape, and each new idea once.
@@ -1436,10 +1445,14 @@ function storyCue({ cue, item }: Event) {
     case 'pail': mobile?.releaseDrag(); break
     case 'slip': sound?.slip(); break
     case 'gild':
-      if (!(taught & 8) && item && item.s - run.at < 60) { teach(8); announce('Cracking! Run through it') }
+      if (!(taught & 128) && item && item.s - run.at < 70) { teach(128); announce(`Cracking! ${mobile ? 'Tap' : 'Click'} to smash it`) }
+      break
+    case 'loom':
+      if (!(taught & 64)) { teach(64); announce('Too tall now. Duck!') }
       break
     case 'blocked':
-      if (!(taught & 16)) { teach(16); announce('Smaller! Smash to grow back') }
+      if (item?.gold && !(taught & 32)) { teach(32); announce('Cracked things only break if you hit them') }
+      else if (!(taught & 16)) { teach(16); announce('Smaller and slower! Smash to grow back') }
       break
     case 'tape': {
       const i = chapterAt(item!.s + run.lap * length), fresh = !(journey.tapes & (1 << i))
@@ -1545,11 +1558,12 @@ function frame(now: number) {
         sound?.cue(run, event)
         if (event.sweep?.count) teach(event.sweep.landing ? 2 : run.sprinting ? 4 : 1)
         if (run.smash && !reduced.matches) {
-          const slam = event.cue === 'stomp' || event.cue === 'shatter' || event.cue === 'topple' || event.cue === 'through' || event.cue === 'blocked'
+          const slam = event.cue === 'stomp' || event.cue === 'shatter' || event.cue === 'ram' || event.cue === 'topple' || event.cue === 'through' || event.cue === 'blocked'
           const impact = event.sweep?.count || (event.piece && !event.piece.cargo) || event.cue === 'smash' ||
             event.cue === 'cascade' || event.cue === 'pound' || ((event.item?.vehicle || event.item?.gold) && event.cue === 'break')
           if (slam && !run.inDanger) impactUntil = now + 50
           if (event.cue === 'pound') impactUntil = now + 22
+          if (event.cue === 'ram') impactUntil = now + 80
           if (event.item?.gold && event.cue === 'break') impactUntil = now + 45
           if (event.sweep?.heavy && !run.udaan?.carrying && !run.nearCollapse && !run.nearWell) impactUntil = Math.max(impactUntil, now + 32)
           if (mobile && vibration && (slam || (impact && now >= vibrateAfter))) {
@@ -1687,7 +1701,7 @@ el('full').onclick = () => {
 }
 el('jump').onpointerdown = () => run.jump()
 el('heavy').onpointerdown = () => {
-  if (mode === 'play' && !run.y && (run.cargo?.rally || run.cargo?.shortcutCart(run))) run.tap(-1, true)
+  if (mode === 'play' && (run.crack || (!run.y && (run.cargo?.rally || run.cargo?.shortcutCart(run))))) run.tap(-1, true)
 }
 el('sprint').onpointerdown = e => {
   el('sprint').setPointerCapture(e.pointerId)

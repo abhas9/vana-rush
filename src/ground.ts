@@ -631,7 +631,7 @@ export function buildTrail(textures: Record<string, T.Texture>, low: boolean, ai
       [1, 7, 9, 15, 16, 17, 25, 27].includes(run.level) ? 'weeds' : 'bare'
     const apron = run.level === 21 && run.flooded
     const lit = run.level === 20 ? T.MathUtils.smoothstep(run.litTo - run.levelDistance, 0, 42) :
-      run.level === 24 ? 1 - T.MathUtils.smoothstep(run.levelDistance, 1510, 1740) : 0
+      run.level === 24 ? 1 - T.MathUtils.smoothstep(run.storyDistance, 1510, 1740) : 0
     district.value.set(deck ? 1 : 0, run.level === 13 ? 1 : 0, run.flooded ? 1 : .036, lit)
     surfaceSeed.value = run.level * 7.31
     roadA.value = deck ? textures.slab : apron ? textures.plank :

@@ -3,7 +3,7 @@ import { Growth, largest, sizes } from './growth.ts'
 import { length, Run, step } from './run.ts'
 import { SmashLane } from './smash.ts'
 import { TailLines } from './tailLines.ts'
-import { segmentAt } from './levels.ts'
+import { lapsPerLevel, segmentAt } from './levels.ts'
 
 export interface Ruin {
   kind: 'tree' | 'mound' | 'boulder'
@@ -34,7 +34,7 @@ export class Prologue extends Run {
     this.safar = true
     // The open earth banks of the last valley, before there was a road.
     this.level = 28
-    this.distance = this.level * 5 * length + start
+    this.distance = this.level * lapsPerLevel * length + start
     this.kuan = undefined
     this.things = this.next = []
     this.fork = undefined

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { lapsPerLevel, levels } from './levels'
 import { bend, bridge, length, type Run } from './run'
 import type { Atmosphere } from './atmosphere'
 import { cityArt } from './cityArt'
@@ -84,6 +85,8 @@ export type LooseFinish = keyof ReturnType<typeof looseFinishes>
 
 export class Art {
   reduced = false
+  // A sprint reuses another stretch's roadside with left and right swapped.
+  private flip = 1
   private run!: Run
   private origin = 0
   private readonly parent: T.Group
@@ -287,8 +290,8 @@ export class Art {
   }
 
   private position(x: number, y: number, d: number, w: number, h: number, z: number, roll: number, yaw: number, pitch: number) {
-    this.pose.position.set(bend(d) + x, this.height(d) + y, this.origin - d)
-    this.pose.rotation.set(pitch, yaw, roll, 'YXZ')
+    this.pose.position.set(bend(d) + x * this.flip, this.height(d) + y, this.origin - d)
+    this.pose.rotation.set(pitch, yaw * this.flip, roll * this.flip, 'YXZ')
     this.pose.scale.set(w, h, z)
   }
 
@@ -308,7 +311,7 @@ export class Art {
   }
 
   beam(m: Finish, x1: number, y1: number, d1: number, x2: number, y2: number, d2: number, width: number, colour = 0xffffff) {
-    x1 += bend(d1); x2 += bend(d2)
+    x1 = x1 * this.flip + bend(d1); x2 = x2 * this.flip + bend(d2)
     y1 += this.height(d1); y2 += this.height(d2)
     const delta = this.direction.set(x2 - x1, y2 - y1, d1 - d2)
     this.pose.position.set((x1 + x2) / 2, (y1 + y2) / 2, this.origin - (d1 + d2) / 2)
@@ -338,7 +341,7 @@ export class Art {
     const s = (d + length) % length
     const under = this.run.fork && Math.abs(s - bridge.gap) < 28
     const width = under ? 56 : 50
-    this.position(side * (56 - width / 2), 0, d, width, 1, 6, 0, side > 0 ? 0 : Math.PI, 0)
+    this.position(side * (56 - width / 2), 0, d, width, 1, 6, 0, side * this.flip > 0 ? 0 : Math.PI, 0)
     this.fit(6, d)
     const m = this.pose.matrix.elements
     m[13] += y - .53
@@ -347,7 +350,7 @@ export class Art {
       const water = (at: number) => T.MathUtils.lerp(bottom, this.height(at) + y - .53,
         T.MathUtils.smoothstep(Math.abs(s + at - d - bridge.gap), 32, 49))
       const front = water(d - 3), back = water(d + 3)
-      m[9] = (front - back) * side
+      m[9] = (front - back) * side * this.flip
       m[13] = (front + back) / 2
     }
     this.river.setMatrixAt(this.river.count, this.pose.matrix)
@@ -385,12 +388,12 @@ export class Art {
     this.tile.setXY(this.panels.count, tile % 2, 5 - Math.floor(tile / 2))
     if (Math.abs(yaw) === Math.PI / 2) {
       // Match the shear of the shop wall instead of floating across a bend.
-      const sign = Math.sign(yaw), a = d - width / 2, b = d + width / 2
+      const sign = Math.sign(yaw) * this.flip, a = d - width / 2, b = d + width / 2
       this.pose.updateMatrix()
       const m = this.pose.matrix.elements
       m[0] = (bend(b) - bend(a)) * sign
       m[1] = (this.height(b) - this.height(a)) * sign
-      m[12] = x + (bend(a) + bend(b)) / 2
+      m[12] = x * this.flip + (bend(a) + bend(b)) / 2
       m[13] = y + (this.height(a) + this.height(b)) / 2
       this.panels.setMatrixAt(this.panels.count, this.pose.matrix)
       this.panels.setColorAt(this.panels.count++, this.tint.setHex(colour))
@@ -406,8 +409,14 @@ export class Art {
     if (run.smash) {
       const draw = [cityArt, highwayArt, landscapeArt, cityArt, marketArt, landscapeArt][run.chapter]
       const first = Math.max(0, Math.floor((run.levelDistance - 18) / 18))
-      const last = Math.min(99, Math.ceil((run.levelDistance + 100) / 18))
-      for (let i = first; i <= last; i++) draw(this, run, i * 18, i)
+      const last = Math.min(lapsPerLevel * 20 - 1, Math.ceil((run.levelDistance + 100) / 18))
+      for (let i = first; i <= last; i++) {
+        const lap = Math.floor(i / 20), from = levels[run.level].sections[lap].art
+        this.flip = from === undefined ? 1 : -1
+        // The scenes are written as five stretches, with the ending in the fifth.
+        draw(this, run, i * 18, (from ?? (lap === lapsPerLevel - 1 ? lap - 1 : lap)) * 20 + i % 20)
+      }
+      this.flip = 1
       this.tile.needsUpdate = true
     }
     for (const mesh of this.batches) {

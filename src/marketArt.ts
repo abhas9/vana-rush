@@ -126,8 +126,8 @@ function lamps(a: Art, d: number, i: number, run: Run) {
 }
 
 export function marketArt(a: Art, run: Run, d: number, i: number) {
-  const closing = run.level === 24, end = d > 1650
-  if ((run.level === 21 && !end && (d < 720 || d >= 1080)) || (run.level === 20 && end)) {
+  const at = i * 18, closing = run.level === 24, end = at > 1650
+  if ((run.level === 21 && !end && (at < 720 || at >= 1080)) || (run.level === 20 && end)) {
     canal(a, d, i)
     if (i % 20 === 3 || i % 20 === 14) {
       for (const side of [-1, 1]) {
@@ -167,7 +167,13 @@ export function marketArt(a: Art, run: Run, d: number, i: number) {
           if (j === 1 || j === 4) a.ivy(edge - side * 1.09, 3.5, z, 3.7, 2.4, -side * Math.PI / 2)
         }
       }
-      if (end) a.cylinder('light', side * 7.5, 2, d, .22, 4, colours[i % 3])
+      if (end) {
+        // Coloured tube lights, tied to bamboo the way every mela does it.
+        a.cylinder('wood', side * 7.62, 2.1, d, .15, 5.6, 0xb08a5e)
+        a.cylinder('light', side * 7.38, 2.9, d, .07, 2.7, colours[i % 3])
+        for (const y of [1.5, 4.3]) a.box('iron', side * 7.46, y, d, .34, .16, .22, 0x57504a)
+        a.glow(side * 7.36, 2.9, d - .12, 1.5, 4, colours[i % 3])
+      }
     }
     return
   }

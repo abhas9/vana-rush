@@ -448,6 +448,11 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
       beam.add(street.model(arch), sign('duck'))
       skins.set(`arch:${id}`, beam)
     }
+    const high = new T.Group(), warning = sign('duck')
+    warning.scale.setScalar(1.24)
+    warning.position.set(0, id === 'baoli' || id === 'narmada' ? 1.88 : 2.3, id === 'baoli' ? .05 : -.28)
+    high.add(street.overhang(id), warning)
+    skins.set(`high:${id}`, high)
   }
   const chain = new T.Mesh(new T.CylinderGeometry(0.034, 0.034, 1, 6).translate(0, 0.5, 0), kit.Brass)
   chain.position.y = 0.55
@@ -548,7 +553,7 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
     const skin = `${kind}:${place}`
     const key = item.fan ? item.kind === 'pots' ? 'single' : 'fanCart' :
       item.train ? 'coach' : item.vehicle ? vehicleAt(run, item.s)
-      : skins.has(skin) ? skin : kind
+      : item.high ? `high:${place}` : skins.has(skin) ? skin : kind
     const model = pools.get(key)!.pop() ?? (skins.get(key) ?? templates[key as keyof typeof templates]).clone()
     model.userData.pool = key
     if (!model.parent) models.add(model)
@@ -629,14 +634,14 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
       if (item.kind === 'brush' && item.s > lip - 10 && item.s < lip + 10) continue
       const move = item.gold ? 'gold' : action(item)
       // Cars and gold go flat, or over, and stay in the road behind him.
-      const wrecked = item.used && !idle && (item.gold || item.vehicle) && item.kind !== 'low' ? active.get(item) : undefined
+      const wrecked = item.used && !idle && (item.gold ? item.deflected : item.vehicle) && item.kind !== 'low' ? active.get(item) : undefined
       if (wrecked && distance > -19) {
         wreck(wrecked, item, t, reduced)
         wrecked.visible = true
         wrecked.position.z = -item.s - (batch === run.next ? length : 0)
         continue
       }
-      if (distance < (move ? -1.56 : -2.4) || (item.deflected && !item.train) || (item.used && (!move || move === 'smash')) ||
+      if (item.high && !item.looms ? distance < -12 : distance < (move ? -1.56 : -2.4) || (item.deflected && !item.train) || (item.used && (!move || move === 'smash')) ||
         (item.kind === 'crown' && run.crowned)) continue
       const model = active.get(item) ?? take(run, item, item.kind, placeAt(run))
       model.visible = true
@@ -690,6 +695,15 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
         model.rotation.x = -0.22 * buckle
         model.rotation.z = 0.07 * buckle * Math.sin(t * 28)
         model.scale.y = 1 - 0.16 * buckle
+      } else if (item.high) {
+        // The paint only shows once it is his problem.
+        const marks = model.userData.sign as T.Object3D
+        if (marks.visible !== !!item.looms) {
+          marks.visible = !!item.looms
+          model.userData.gilded = t
+        }
+        const pop = reduced ? 0 : Math.max(0, 1 - (t - (model.userData.gilded ?? -9)) * 3.2)
+        marks.scale.setScalar(1.24 * (1 + .3 * pop * pop))
       } else if (item.kind === 'arch') {
         // The sculpt clears a 2.4 m opening; the duck pose is about 1.5 m per unit of scale.
         model.scale.y = Math.max(1, run.size * 0.7)

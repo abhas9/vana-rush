@@ -4,14 +4,16 @@ import { bridge, clamp, Run } from '../src/run.ts'
 import { chapters, levels, levelsPerChapter } from '../src/safar.ts'
 
 // Ordinary inputs only. The safe line skips scoring targets and shortcuts.
-function attempt(run: Run, style: 'skill' | 'race' | 'safe') {
+export function attempt(run: Run, style: 'skill' | 'race' | 'safe') {
   const race = style === 'race', safe = style === 'safe'
   const skill = levels[run.level].skill
   let refill = false
   let lastPower = -Infinity
   let nextTap = 0
   while (!run.finished && !run.hit && run.time < 97) {
-    // Only the skill line smashes for its supper. Everyone else still gets past the landmark.
+    // Only the skill line smashes for its supper. The race line just breaks what is in its way,
+    // and the safe line never taps at all.
+    if (!safe && run.crack) run.tap(-1)
     if (!race && !safe && run.time >= nextTap && !run.y) {
       run.tap(-1)
       nextTap = run.time + (run.arrived ? .2 : .5)
@@ -43,10 +45,10 @@ function attempt(run: Run, style: 'skill' | 'race' | 'safe') {
     for (const o of run.things) {
       const gap = o.s - s
       if (gap > 36) break
-      if (o.used || o.gold || gap < -2) continue
+      if (o.used || gap < -2 || (o.gold && !safe) || (o.high && !o.looms)) continue
       if (o.kind === 'rock') x = -Math.sign(o.x) * 3.6
-      if (o.kind === 'arch' && gap < 17) duck = true
-      if (o.kind === 'low' && gap > 6 && gap < Math.min(16, .49 * run.speed) && !run.y) jump = true
+      if (o.kind === 'arch' && gap < Math.max(17, .6 * run.speed)) duck = true
+      if (o.kind === 'low' && gap > 3 && gap < Math.max(6, .4 * run.speed) && !run.y) jump = true
       if (o.kind === 'fork' || o.kind === 'gap') x = safe ? -o.x : o.x
       if (!safe && o.kind === 'gap' && !run.routeOpen && !run.y && gap > 7 && gap < Math.min(15, .46 * run.speed)) jump = true
     }
@@ -81,8 +83,10 @@ export function finishes(i: number) {
       }
       assert.equal(skill.tapes, j === 2 ? 1 << i : 0)
       assert.ok(skill.skillMet, `${skill.skillCount} / ${level.goal}`)
-      for (const run of [skill, race, safe]) {
-        assert.ok(run.levelTime >= 60 && run.levelTime <= 90, `stage duration: ${run.levelTime}s`)
+      // Holding Rush the whole way is the only thing that beats the usual minute by much.
+      assert.ok(race.levelTime >= 45 && race.levelTime < safe.levelTime, `race: ${race.levelTime}s`)
+      for (const run of [skill, safe]) {
+        assert.ok(run.levelTime >= 55 && run.levelTime <= 90, `stage duration: ${run.levelTime}s`)
       }
       assert.ok(race.levelTime <= level.par, `time star: ${race.levelTime}s > ${level.par}s`)
     })

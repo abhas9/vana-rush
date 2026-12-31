@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { looks, type Row } from './biome'
 import { openSpan, shoulder } from './ground'
 import { bend, bridge, ford, ground, heading, length, type Run } from './run'
@@ -113,6 +114,71 @@ export function createStreet(root: T.Group, maps: Record<string, T.Texture>, low
     return group
   }
 
+  // Blockwork in the street's own surfaces. UVs run in metres, so a long beam
+  // has the same grain as the wall beside it.
+  type Block = [surface: 'Stone' | 'Brick' | 'Wood' | 'Rust', x: number, y: number, z: number, w: number, h: number, d: number, roll?: number]
+  function blocks(...list: Block[]) {
+    const group = new T.Group()
+    for (const name of new Set(list.map(b => b[0]))) {
+      const pieces = list.filter(b => b[0] === name).map(([, x, y, z, w, h, d, roll = 0], i) => {
+        const g = new T.BoxGeometry(w, h, d), uv = g.attributes.uv, metres = name === 'Wood' ? 2.7 : 4.4
+        for (let j = 0; j < uv.count; j++) {
+          const face = Math.floor(j / 4), u = face < 2 ? d : w, v = face === 2 || face === 3 ? d : h
+          uv.setXY(j, uv.getX(j) * u / metres + i * .37, uv.getY(j) * v / metres + x * .11)
+        }
+        return g.rotateZ(roll).translate(x, y, z)
+      })
+      const mesh = new T.Mesh(mergeGeometries(pieces), materials[name])
+      mesh.castShadow = mesh.receiveShadow = true
+      group.add(mesh)
+    }
+    return group
+  }
+  function ivy(width: number, drop: number, x: number, top: number, z: number) {
+    const mesh = new T.Mesh(new T.PlaneGeometry(width, drop).translate(x, top - drop / 2, z), materials.Vine)
+    mesh.castShadow = true
+    return mesh
+  }
+
+  // The camera goes under these too, so they dissolve as it arrives.
+  function thin(group: T.Group) {
+    const names = new Map(Object.entries(materials).map(([name, material]) => [material, name]))
+    group.traverse(part => { if (part instanceof T.Mesh) part.material = overhead[names.get(part.material)!] ?? part.material })
+    return group
+  }
+  // What hangs over the road in each place, five metres up. A small Rex never
+  // notices. At three-quarter scale the road signs clear a ducking giant.
+  function overhang(place: Biome) {
+    const group = new T.Group()
+    if (place === 'baoli') {
+      // A stone channel that once carried water across to the far terrace.
+      group.add(blocks(
+        ...[-1, 1].flatMap(s => [
+          ['Stone', s * 6.7, 1.1, 0, 1.7, 8.2, 1.9], ['Stone', s * 6.7, 5.36, 0, 2.2, .5, 2.4], ['Brick', s * 6.5, 3.8, 0, 1.5, .34, 2.1],
+          ['Stone', s * 5.25, 4.72, 0, 1.5, .7, 1.5, s * .5],
+        ] as Block[]),
+        ...[-5, -2.5, 0, 2.5, 5].map((x, i) => ['Stone', x, 5.42 + (i % 2) * .05, 0, 2.52, .74, 1.7] as Block),
+        ['Stone', 0, 5.98, .72, 14.6, .5, .3], ['Stone', 0, 5.98, -.72, 14.6, .5, .3], ['Brick', 0, 6.27, .72, 14.8, .12, .4]),
+        ivy(3.4, 2.1, -4.6, 6.2, .93), ivy(2.3, 1.3, 3.1, 6.2, .93), ivy(2.6, 2.8, 6.6, 5.7, 1.24))
+      return thin(group)
+    }
+    if (place === 'narmada') {
+      // Logs lashed over the track, for hauling boats across.
+      group.add(blocks(
+        ...[-1, 1].flatMap(s => [
+          ['Wood', s * 6.4, 1.6, 0, .62, 9.6, .62, s * -.05], ['Wood', s * 7.5, 2.1, 0, .4, 8.6, .4, s * .3], ['Rust', s * 6.3, 5.2, 0, .82, .34, .82],
+        ] as Block[]),
+        ['Wood', 0, 5.4, .34, 15.4, .6, .56, .012], ['Wood', .3, 5.46, -.34, 14.8, .56, .56, -.016], ['Wood', -.2, 5.98, 0, 13.8, .42, .5, .02],
+        ...[-4.4, -1.6, 1.4, 4.5].map(x => ['Rust', x, 5.58, 0, .2, 1.12, 1.36] as Block)),
+        ivy(2.8, 1.7, -3, 6, .66), ivy(2.2, 2.4, 5.4, 6, .66))
+      return thin(group)
+    }
+    const sign = model(place === 'delhi' ? 'gantry_delhi' : place === 'highway' ? 'gantry_highway' : 'gantry_south')
+    group.add(sign)
+    sign.scale.setScalar(.75)
+    return thin(group)
+  }
+
   // Fit just the solid shell to a unit box, without the hanging ivy. Keep the shared GLB buffers intact.
   function shell(name: string, surface = 'Props') {
     const piece = parts.get(name)!.find(part => part.name === surface)!
@@ -178,7 +244,7 @@ export function createStreet(root: T.Group, maps: Record<string, T.Texture>, low
       for (let i = start; i < start + 8; i++) {
         const distance = i * 14 + motion
         if (distance < run.distance - 18) continue
-        if (run.level === 19 ? distance - run.distance < run.levelDistance - 1660 :
+        if (run.level === 19 ? distance - run.distance < run.storyDistance - 1660 :
           (i + 4 * side + 100) % 11 >= (side < 0 ? 6 : 4)) continue
         const a = distance - 6.9, b = distance + 6.9, y0 = height(a), y1 = height(b)
         matrix.set(3.1, 0, bend(a) - bend(b), (bend(a) + bend(b)) / 2 + x,
@@ -261,7 +327,7 @@ export function createStreet(root: T.Group, maps: Record<string, T.Texture>, low
       if (batch.count) mesh.instanceMatrix.needsUpdate = true
     }
   }
-  return { group, update, model, shell, materials }
+  return { group, update, model, shell, overhang, materials }
 }
 
 export type Street = ReturnType<typeof createStreet>

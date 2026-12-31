@@ -422,9 +422,23 @@ export function createLandmark(scene: T.Scene, maps: Record<string, T.Texture>, 
   }
 
   function cue(run: Run, { cue, side = 1, at = 0 }: Event) {
-    if (!run.finale || (cue !== 'pound' && cue !== 'topple' && cue !== 'through')) return
+    if (!run.finale || (cue !== 'ram' && cue !== 'pound' && cue !== 'topple' && cue !== 'through')) return
     if (current !== run) build(run)
     const reach = Math.min(tall * .72, 1.55 * run.size + 1.2)
+    if (cue === 'ram') {
+      // Straight through the middle: everything in front of him goes, the rest jumps in its joints.
+      settled = false
+      const wide = 1.1 + 1.25 * run.size, high = 1 + 2 * run.size
+      for (const c of chunks) {
+        if (c.state !== 'fixed') continue
+        const d = Math.hypot((c.home.x - run.x) / wide, Math.max(0, c.home.y - high * .5) / high)
+        c.kick = Math.max(c.kick, 1.5 * Math.max(0, 1 - d / 3.4))
+        if (d < 1 || c.barrier) release(c, (c.home.x - run.x) * 2 + (Math.random() - .5) * 6, 2 + Math.random() * 7, -6 - Math.random() * 13)
+      }
+      for (let i = 0; i < 12; i++) puff(run.x + (Math.random() * 2 - 1) * wide * 1.3, Math.random() * high, 1.4, 2.4 + run.size * .7, .8 + Math.random() * .5, Math.random() * 10 - 5, 1.6, 3)
+      smoke = .5
+      return
+    }
     if (cue === 'pound') {
       settled = false
       const x = side * (.9 + Math.random() * Math.min(half - 2, 2.2 * run.size)), y = reach * (.45 + .55 * Math.random())

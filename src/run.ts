@@ -171,8 +171,13 @@ export interface Thing {
   lift: number
   used: boolean
   deflected?: boolean
-  // Painted gold once Rex is big enough to run straight through it.
+  // Cracked and glowing once Rex is big enough to smash it.
   gold?: boolean
+  // He has already swung at it, and it goes as he gets there.
+  struck?: boolean
+  // Hung too high to matter until he is a giant.
+  high?: boolean
+  looms?: boolean
   sliding?: boolean
   train?: boolean
   vehicle?: boolean
@@ -187,12 +192,14 @@ export type Cue = 'bite' | 'smash' | 'jump' | 'duck' | 'land' | 'grow' | 'crash'
   | 'span' | 'pass' | 'graze' | 'milestone' | 'jugaad' | 'swing' | 'pail' | 'market'
   | 'perfect' | 'power' | 'route' | 'chain' | 'burst'
   | 'sprint' | 'blessing' | 'blocked' | 'torch' | 'lantern' | 'finish' | 'minute' | 'wish' | 'miss' | 'chapter' | 'tape' | 'slip' | Secret
-  | 'tail' | 'clearBeam' | 'sweep' | 'snap' | 'udaan' | 'surfrun' | 'gild' | 'pound' | 'topple' | 'through' | 'meteor'
+  | 'tail' | 'clearBeam' | 'sweep' | 'snap' | 'udaan' | 'surfrun' | 'gild' | 'loom' | 'ram' | 'pound' | 'topple' | 'through' | 'meteor'
 export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; at?: number; bell?: number; piece?: Piece; tail?: TailCue; direct?: boolean; sweep?: Sweep }
 
 // This is the only obstacle classification, shared by collision, signs and HUD.
 export function action(o: Thing) {
   if (o.gold) return 'smash'
+  // Wires and girders only concern a giant. Growth marks them as he gets there.
+  if (o.high && !o.looms) return
   switch (o.kind) {
     case 'gate': return 'smash'
     case 'rock': return o.x > 0 ? 'left' : 'right'
@@ -502,6 +509,7 @@ function journeyCourse(lap: number) {
         trail(s - 10, s + 11, -1.4 * side, 1.4 * side, 2)
         break
       case 'duck': place('arch', s, 0, 5.9); break
+      case 'high': place('arch', s, 0, 5.9).high = true; break
       case 'wall': case 'train': {
         const wall = place('rock', s, x, 2.26)
         wall.sliding = false
@@ -849,6 +857,11 @@ export class Run {
   get chapter() { return this.safar ? chapterAt(this.distance) : 0 }
   get levelEnd() { return this.level * levelLength + finishDistance }
   get levelDistance() { return this.distance - this.level * levelLength }
+  // Where he is in the story each level tells. The sprint is an aside just before its last page.
+  get storyDistance() {
+    const d = this.levelDistance, last = (lapsPerLevel - 1) * length
+    return d >= last ? d - length : Math.min(d, last - length - 1)
+  }
   get levelTime() { return this.clearedAt || this.time }
   get arrived() { return this.safar && this.distance >= this.levelEnd }
   get segment() { return this.safar ? segmentAt(this.lap) : undefined }
@@ -869,8 +882,14 @@ export class Run {
   get finished() { return this.arrived ? !this.finale || this.finale.state === 'done' : this.kuan ? !!this.kuan.fate : this.newYear && this.distance >= 700 }
   get won() { return this.newYear && this.finished && this.picked === grapes.length }
   get titanAt() { return titanTime }
+  // How much faster than a small Rex he runs. The last hundred metres are flat out.
+  get gear() {
+    if (!this.growth || this.era === 'past') return 1
+    const home = this.lap % lapsPerLevel === lapsPerLevel - 1 ? .1 * ease((this.at - 236) / 60) : 0
+    return this.growth.gear + home
+  }
   // Short legs go faster, but not so fast that they blur.
-  private get pace() { return 5.46 * (this.size < 1 ? this.size ** .55 : this.size) }
+  private get pace() { return 5.46 * (this.size < 1 ? this.size ** .55 : this.growth ? this.size ** .72 : this.size) }
   get titan() { return this.growth ? this.growth.tier >= 6 : this.time >= this.titanAt || !!(this.months & (1 << 9)) }
   get hunter() { return this.growth ? this.growth.tier >= 1 : this.titan || this.fruit >= threshold }
   get apex() { return this.growth ? this.growth.tier >= 4 : this.titan || this.fruit >= apex }
@@ -881,7 +900,7 @@ export class Run {
   get terrain() { return this.newYear ? 'ridge' : landscape(this.kuan?.invite?.lap ?? this.profile) }
   get flooded() {
     return !this.smash || this.level === 0 || this.level === 10 || (this.level === 21 && this.terrain === 'market') ||
-      this.segment?.feature === 'river' || this.terrain === 'steps' || (this.level === 5 && this.lap % lapsPerLevel === 4)
+      this.segment?.feature === 'river' || this.terrain === 'steps' || (this.level === 5 && this.lap % lapsPerLevel === lapsPerLevel - 1)
   }
   // Level out the approach in built-up corridors, before the fixed ramp.
   get approach() {
@@ -961,6 +980,9 @@ export class Run {
   }
 
   tap(flight = this.lines?.takeoff, heavy = false) {
+    this.struckAt = this.time
+    const crack = this.crack
+    if (crack) crack.struck = true
     if (this.arrived) return this.finale?.tap()
     if (!this.cargo || !this.lines || this.finished || this.hit || this.swing || this.diving || this.diveQueued) return
     if (this.y) {
@@ -999,6 +1021,26 @@ export class Run {
     this.duckUntil = this.time + (this.newYear ? 0.94 : 1.09)
   }
 
+  // A swing breaks what is cracked, on the ground or in the air. Any time after
+  // the prompt will do, and a moment before it too: it is a yes, not a reflex.
+  private struckAt = -10
+  private smashes(o: Thing, gap: number, met: boolean) {
+    const near = .6 + .93 * this.size
+    if (!met && !this.squares(o)) return false
+    if (o.struck || this.time - this.struckAt < .42) return gap <= near + this.speed * .14
+    return (met || gap <= near) && (this.sprinting || this.powerTime > 0 || this.diving)
+  }
+
+  // The next cracked thing close enough that a swing would break it.
+  get crack() {
+    if (!this.growth || this.sprinting) return
+    return this.things.find(o => o.gold && !o.used && !o.struck && o.s > this.at && o.s - this.at < this.speed * .74 + 1.8 * this.size &&
+      this.squares(o))
+  }
+
+  // Anything he would clip, he can swing at. On a bend his nose is a long way wide of his feet.
+  private squares(o: Thing) { return Math.abs(this.x - o.x) <= o.half + .72 * this.size + .2 }
+
   private get axleReach() { return this.months & 2 ? 9 : this.titan ? 7.2 : this.apex ? 6.1 : this.hunter ? 4.9 : 3.8 }
   get reach() {
     const base = this.axleReach
@@ -1018,7 +1060,7 @@ export class Run {
       Math.abs(this.x - this.cart.x) <= this.cart.half + 0.36
   }
   get timeScale() {
-    if (this.arrived) return this.finale?.slow(this.time) && this.cargo?.slowMotion ? .34 : 1
+    if (this.arrived) return this.finale?.slow(this.time) && this.cargo?.slowMotion ? this.finale.state === 'fall' ? .34 : .2 : 1
     if (this.swing) return (this.swing.end - this.swing.start) / (this.speed * .84)
     if (this.kuan?.invite?.practice) return .62
     if (this.kuan?.goal) return 1
@@ -1239,7 +1281,7 @@ export class Run {
     if (log) {
       // The log outruns the Rex through the fences, then lodges in the pile.
       const from = log.s
-      log.s = Math.min(chute.stack, log.s + step * 43)
+      log.s = Math.min(chute.stack, log.s + step * 43 * this.gear)
       log.x = log.side * 2.8 * ease((log.s - chute.wagon) / 33)
       for (const s of chute.fences) {
         if (s <= from || s > log.s) continue
@@ -1276,7 +1318,7 @@ export class Run {
     const w = this.wheel
     if (!w) return
     const start = w.s
-    w.s += 44 * step
+    w.s += 44 * this.gear * step
     w.x += (w.s - start) * w.drift
     if (w.onLine) {
       for (const o of this.things) {
@@ -1343,7 +1385,18 @@ export class Run {
         // A crest immediately before a rooftop or spike can turn downhill to
         // uphill mid-jump. Follow the approaching grade, not the takeoff tangent.
         const rise = this.ground(last + this.speed * .72, oldX) - this.altitude
-        this.airSpeed = 10.2 + clamp(rise / .72, -1, 5)
+        this.airSpeed = 10.2 + clamp(rise / .72, -1, 5 * this.gear)
+        // At a giant's pace a hill comes up faster than he does. Give him whatever
+        // it takes to leave the ground, and to be over the spike when he gets there.
+        if (this.growth) {
+          const clear = (t: number, height: number) => {
+            const lift = (this.ground(last + this.speed * t, oldX) + height - this.altitude) / t + 10 * t
+            this.airSpeed = Math.max(this.airSpeed, Math.min(lift, 11.4 + 6 * this.gear))
+          }
+          for (const t of [.1, .2, .3, .4]) clear(t, Math.min(.9, t * 5))
+          const spike = this.things.find(o => o.kind === 'low' && !o.used && o.s > this.at + 2 && o.s - this.at < this.speed * .62)
+          if (spike) clear((spike.s - last) / this.speed, 1.2)
+        }
       } else if (this.udaan?.soaring) this.airSpeed = 17
       else this.airSpeed = launch ? 12.1 : 9.9 + clamp(slope * this.speed, -2, 3)
       this.buffer = 0
@@ -1363,7 +1416,12 @@ export class Run {
     this.buffer -= step
     if (this.y || this.airSpeed) {
       // Stronger gravity on the short steps keeps each landing on its own terrace at full sprint.
-      const gravity = this.bound && !this.finisher && !this.diving ? 42 : 20
+      let gravity = this.bound && !this.finisher && !this.diving ? 42 : 20
+      // Off a crest at a giant's pace the road drops away and a hop turns into a
+      // flight. Bring him back down once he is well clear of anything he jumped.
+      if (this.growth && !this.launched && !this.bound && this.airSpeed < 3 && !this.udaan?.soaring) {
+        gravity *= 1 + 1.7 * (this.gear - 1) * clamp((this.y - this.udaan!.lift - 2.4) / 1.6, 0, 1)
+      }
       // Compress the kite arc at sprint speed instead of overshooting the
       // landing strip. No change to the central axle line or a player dive.
       const dt = this.udaan?.soaring ? step * Math.max(.93, this.speed / 26.25) : step
@@ -1521,6 +1579,7 @@ export class Run {
     if (this.y) this.flight(last, this.x, false)
     const dx = this.finale!.step(this)
     this.distance += dx
+    this.speed += (dx / step - this.speed) * .2
     this.vx += -this.vx * .2
     this.x += this.vx * step
     this.crouch += -this.crouch * .3
@@ -1569,7 +1628,7 @@ export class Run {
     const target = 17.5 + Math.min(4.5, current / 16) + 2.6 * Math.min(1, this.rush * 2) + sprintBoost + this.momentum
     const boost = 3 * Math.min(1, this.perfect * 2) + (this.skills && this.monsoon ? 1.8 : 0)
     const drag = this.inPool && !this.y && !this.rush ? 4 * this.tide : 0
-    const normal = Math.min(this.safar ? 30 : 31, target + boost) + pressure * 5 + 4 * Math.min(1, this.shortcut * 2) - drag
+    const normal = (Math.min(this.safar ? 30 : 31, target + boost) + pressure * 5 + 4 * Math.min(1, this.shortcut * 2) - drag) * this.gear
     const pace = this.udaan?.pace(this, normal) ?? normal
     if (!this.kuan?.invite) this.speed += (pace - this.speed) * (this.y ? 0.014 : 0.085)
     const dx = this.speed * step
@@ -1760,18 +1819,22 @@ export class Run {
       if (o.used) continue
       if (o.gold) {
         if (gap < -1.6) continue
-        if (o.kind === 'low' && this.y > .89) {
-          if (gap >= -.6) continue
-          o.used = true
-          if (this.lines) this.lines.marked = 'jump'
-        } else if (gap <= .6 + .93 * this.size && Math.abs(this.x - o.x) <= o.half + .38 * this.size) {
+        const met = o.kind === 'low' ? gap <= .63 + this.size * .42 : Number.isFinite(this.impactFraction(o, last, oldX, oldVx))
+        if (this.smashes(o, gap, met)) {
           o.used = o.deflected = true
           this.crushed++
           this.link(100)
           this.lead = Math.min(maxLead, this.lead + 2)
           this.rush = 1.1
           this.events.push({ cue: 'break', item: o, side: Math.sign(o.x - this.x) || 1, direct: true })
+          continue
         }
+        // Cracked is not broken. He can still jump it, duck it or go round it, but not walk through it.
+        if ((o.kind === 'low' && this.y > .89) || (o.kind === 'arch' && duck)) {
+          if (gap >= -.6) continue
+          o.used = true
+          if (o.kind === 'low' && this.lines) this.lines.marked = 'jump'
+        } else if (met && (o.kind !== 'low' || Math.abs(this.x - o.x) <= o.half + .32)) this.loseGround(o)
         continue
       }
       if (o.kind === 'grape') {
@@ -1793,7 +1856,7 @@ export class Run {
         continue
       }
       // Knee-high, he goes clean under what a grown Rex has to duck.
-      if (o.kind === 'arch' && this.growth?.slips) {
+      if (o.kind === 'arch' && this.growth && (o.high ? !o.looms : this.growth.slips)) {
         if (gap < -.6) o.used = true
         continue
       }
