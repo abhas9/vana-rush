@@ -450,3 +450,11 @@ body:not([data-controls="buttons"]) #touch #sprint { pointer-events: none; }
   #billLines { margin: 3px 0; padding: 3px 0; }
   .cleared #campaign { padding-bottom: 7px; }
 }
+
+/* The name is one word, so it sets on one line. */
+.named #panel h1 { white-space: nowrap; line-height: .92; }
+.named #panel h1 br { display: none; }
+.safar.named #panel h1 em { font-size: 1em; margin: 0; display: inline; }
+@media (orientation: landscape) and (min-height: 620px) { .safar.named #panel h1 { font-size: min(8.6vw,12.4vh,116px); } }
+@media (orientation: portrait) { .safar.named #panel h1 { font-size: min(18.4vw,11vh); } }
+@media (orientation: landscape) and (max-height: 619px) { .safar.named #panel h1 { font-size: clamp(43px,5.5vw,68px); } }

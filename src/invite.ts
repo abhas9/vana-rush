@@ -5,7 +5,7 @@ export function shareMove({ number, move }: { number: number; move: Move }) {
 }
 
 export function shareWell(k: Kuan, hide: number) {
-  const title = k.route ? `Aaj Ka Raasta / ${k.day}` : `Vana Rush / Well ${k.number} / ${k.outcome}`
+  const title = k.route ? `Aaj Ka Raasta / ${k.day}` : `Demolisaur / Well ${k.number} / ${k.outcome}`
   return send(k.link(hide), title, k.instruction ? `${title}: ${k.instruction}` : question)
 }
 
@@ -56,7 +56,7 @@ export function saveWellCard(k: Kuan, game: HTMLCanvasElement, framed: boolean) 
   ctx.textAlign = 'center'
   ctx.fillStyle = '#ffe096'
   ctx.font = '700 48px "Barlow Condensed", sans-serif'
-  ctx.fillText(k.route ? `AAJ KA RAASTA    /    ${k.day}` : 'VANA RUSH    /    AAGE KUAN, PEECHE KHAI', 540, 88)
+  ctx.fillText(k.route ? `AAJ KA RAASTA    /    ${k.day}` : 'DEMOLISAUR    /    AAGE KUAN, PEECHE KHAI', 540, 88)
   ctx.fillStyle = '#8fe4c1'
   ctx.fillText(`${k.today ? k.today.title.toUpperCase() : `WELL ${String(k.number).padStart(2, '0')}`}    /    ${k.outcome.toUpperCase()}`, 540, 868)
   const split = k.caption.indexOf(' ', Math.floor(k.caption.length / 2) - 3)
@@ -83,7 +83,7 @@ export function saveWellCard(k: Kuan, game: HTMLCanvasElement, framed: boolean) 
     if (!blob) return
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `Vana-Rush-Well-${k.number}.png`
+    a.download = `Demolisaur-Well-${k.number}.png`
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 30000)
   })

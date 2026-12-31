@@ -70,7 +70,7 @@ function draw(info: BillInfo, game: HTMLCanvasElement) {
   ctx.textAlign = 'center'
   ctx.fillStyle = '#ffd37a'
   ctx.font = 'italic 900 58px "Barlow Condensed", sans-serif'
-  ctx.fillText('VANA RUSH', 540, 100)
+  ctx.fillText('DEMOLISAUR', 540, 100)
   ctx.fillStyle = '#fff4da'
   ctx.font = '700 44px "Barlow Condensed", sans-serif'
   ctx.fillText('CAN YOU BREAK MORE?', 540, 1300)
@@ -80,7 +80,7 @@ function draw(info: BillInfo, game: HTMLCanvasElement) {
 export async function shareBill(info: BillInfo, game: HTMLCanvasElement) {
   const card = draw(info, game)
   const blob = await new Promise<Blob | null>(resolve => card.toBlob(resolve, 'image/png'))
-  const file = blob && new File([blob], `Vana-Rush-${info.number.replace('\u2013', '-')}.png`, { type: 'image/png' })
+  const file = blob && new File([blob], `Demolisaur-${info.number.replace('\u2013', '-')}.png`, { type: 'image/png' })
   const text = `${rupees(info.total)} of damage on ${info.name}. Can you break more?`
   return send(link(info.level, info.total), 'Nuksaan ka bill', text, file ?? undefined)
 }

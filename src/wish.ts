@@ -40,7 +40,7 @@ export async function shareWish(run: Run, game: HTMLCanvasElement) {
   ctx.textAlign = 'center'
   ctx.fillStyle = '#ffd278'
   ctx.font = '700 45px "Barlow Condensed", sans-serif'
-  ctx.fillText('VANA RUSH    /    NEW YEAR 2027', 540, 92)
+  ctx.fillText('DEMOLISAUR    /    NEW YEAR 2027', 540, 92)
   ctx.fillStyle = '#fff6df'
   ctx.font = 'italic 900 120px "Barlow Condensed", sans-serif'
   ctx.fillText(`${run.picked} / 12 GRAPES`, 540, 724)
@@ -67,7 +67,7 @@ export async function shareWish(run: Run, game: HTMLCanvasElement) {
   ctx.fillText('CAN YOU MAKE THE LAST DINOSAUR\'S WISH COME TRUE?', 540, 1290)
   const blob = await new Promise<Blob | null>(resolve => card.toBlob(resolve))
   if (!blob) throw new Error('Could not create card')
-  const file = new File([blob], 'Vana-Rush-2027.png', { type: blob.type })
+  const file = new File([blob], 'Demolisaur-2027.png', { type: blob.type })
   const link = location.protocol.startsWith('http') ? `${location.origin}${location.pathname}#grapes` : ''
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
     try {

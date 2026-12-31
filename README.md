@@ -1,12 +1,12 @@
-# Vana Rush
+# Demolisaur
 
 **Dilli khaali hai. Radio abhi bhi baj raha hai.**
 
-Vana Rush is a 3D browser game about a T-rex loose in a beautiful, empty India. [**Safar**](https://abhas9.github.io/vana-rush/) is the story. [**Aage Kuan, Peeche Khai**](https://abhas9.github.io/vana-rush/#kuan) is the endless run. [**12 Grapes**](https://abhas9.github.io/vana-rush/#grapes) is a separate New Year story. All three run locally with WebGL 2.
+Demolisaur is a 3D browser game about a knee-high T-rex in a beautiful, empty India. Everything he smashes makes him bigger. [**Safar**](https://abhas9.github.io/vana-rush/) is the story. [**Aage Kuan, Peeche Khai**](https://abhas9.github.io/vana-rush/#kuan) is the endless run. [**12 Grapes**](https://abhas9.github.io/vana-rush/#grapes) is a separate New Year story. All three run locally with WebGL 2.
 
-[Play Vana Rush](https://abhas9.github.io/vana-rush/) · [Watch the Safar trailer](media/safar.mp4)
+[Play Demolisaur](https://abhas9.github.io/vana-rush/) · [Watch the trailer](media/safar.mp4)
 
-[![Safar trailer: the Rex leaps through a time portal into an empty Delhi, then runs south through six chapters to the Narmada](media/safar.gif)](media/safar.mp4)
+[![Demolisaur trailer: a knee-high T-rex smashes his way through an empty Delhi, grows into a giant and brings down a market hall](media/safar.gif)](media/safar.mp4)
 
 ## Safar
 
@@ -211,7 +211,7 @@ Open the URL printed by Vite. `npm test` plays every Safar level for the time an
 
 Keep the six optimized `public/rex-*` files and the compact textures in `public/start/` with the game. Vite generates compressed copies of the three startup meshes in `dist/start/` during the build. The original high-resolution model, private generation assets and credentials are not needed.
 
-The first push builds the game but skips publishing if Pages is off. In **Settings → Pages → Build and deployment → Source**, select **GitHub Actions**. Then open **Actions → Publish Vana Rush → Run workflow**, choose `main` and run it. No additional workflow or commit is needed.
+The first push builds the game but skips publishing if Pages is off. In **Settings → Pages → Build and deployment → Source**, select **GitHub Actions**. Then open **Actions → Publish Demolisaur → Run workflow**, choose `main` and run it. No additional workflow or commit is needed.
 
 Once Pages is enabled, the [workflow](.github/workflows/pages.yml) publishes only `dist/` on pushes to `main` or `master`. Assets use relative paths, so repository subpaths and custom domains both work. The workflow creates no commits or deployment branch.
 

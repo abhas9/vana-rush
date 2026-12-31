@@ -538,7 +538,7 @@ function choosePath(path: Path, invite?: Invite, route?: Raasta) {
       ending = 3
     }
     text('eyebrow', invite ? `Well ${String(k.number).padStart(2, '0')}  /  ${reply ? 'Friend reply' : k.rescue ? 'Friend rescue' : 'Friend dare'}`
-      : `Vana Rush  /  Endless  /  Best ${best} m`)
+      : `Demolisaur  /  Endless  /  Best ${best} m`)
     text('topLine', reply ? 'Bhej' : invite ? k.rescue ? 'Dost ko' : 'Dare' : 'Aage Kuan,')
     text('bottomLine', reply ? 'Wapas' : invite ? k.rescue ? 'Bachao!' : 'accepted?' : 'Peeche Khai')
     text('tagline', reply ? k.caption : invite ? k.rescue ? 'Your friend is in this well.' : 'One well. One chance to show them.'
@@ -577,16 +577,16 @@ function choosePath(path: Path, invite?: Invite, route?: Raasta) {
     run.things = run.next = []
     run.size = 1.12
     run.ranks.guard = 0
-    text('eyebrow', `Vana Rush  /  Safar  /  ${levels.length} levels`)
-    text('topLine', chapter ? name.split(' ').slice(0, -1).join(' ') || 'Safar' : 'Samay Ke')
-    text('bottomLine', chapter ? name.split(' ').at(-1)! : 'Us Paar')
+    text('eyebrow', chapter ? `Demolisaur  /  Safar  /  ${levels.length} levels` : `Samay ke us paar  /  ${levels.length} levels`)
+    text('topLine', chapter ? name.split(' ').slice(0, -1).join(' ') || 'Safar' : 'Demoli')
+    text('bottomLine', chapter ? name.split(' ').at(-1)! : 'saur')
     text('tagline', chapter ? where : 'He fell out of his time and into ours.')
     text('result', journey.home ? 'Safar complete. Any level, any time.'
       : pick ? levels[pick].tip : 'Delhi is empty. A radio is still playing. Follow it.')
     const current = run
     scene.prepare(pick).then(() => { if (run === current && mode === 'ready') paint() })
   } else {
-    text('eyebrow', 'Vana Rush  /  New Year 2027')
+    text('eyebrow', 'Demolisaur  /  New Year 2027')
     text('topLine', 'One more')
     text('bottomLine', 'Roar')
     text('tagline', 'For 66 million years, only his echo answered.')
@@ -596,6 +596,7 @@ function choosePath(path: Path, invite?: Invite, route?: Raasta) {
   trials.newHide = ''
   trials.earned = 0
   equipPlayer(invite?.reply?.hide ?? trials.selected)
+  document.body.classList.toggle('named', !!safar && !run.chapter)
   scene.reset(reduced.matches, safar ? run.size : 1)
   change('ready')
   if (safar) text('action', safarAction())
@@ -886,14 +887,14 @@ async function finishPrologue() {
 function pause() {
   if (mode !== 'play') return
   change('pause')
-  text('eyebrow', run.safar ? `Safar  /  Level ${levelNumber(run.level)}` : run.continuedFrom ? `Continued from ${run.continuedFrom} m` : 'Vana Rush')
+  text('eyebrow', run.safar ? `Safar  /  Level ${levelNumber(run.level)}` : run.continuedFrom ? `Continued from ${run.continuedFrom} m` : 'Demolisaur')
   text('title', 'Paused')
   text('action', 'Resume')
   text('result', run.safar ? levels[run.level].tip : run.newYear ? 'Catch all twelve purple grapes in one run.' : run.chasing
     ? 'Dodge red and release Duck after each arch.' : run.y ? 'Tap down to stomp' : 'Sprint for bonus speed and torches.')
   phoneMenu()
   if (run instanceof Prologue) {
-    text('eyebrow', 'Vana Rush')
+    text('eyebrow', 'Demolisaur')
     text('tagline', '66 million years ago')
     text('result', '')
     return
