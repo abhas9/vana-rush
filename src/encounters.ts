@@ -507,7 +507,7 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
   function update(run: Run, t: number, idle: boolean, reduced: boolean) {
     crossing(run)
     sets(run, reduced ? 0 : t)
-    valley(run, t, idle)
+    valley(run, t, idle, reduced)
     smash(run, t, idle, reduced)
     footprints.count = 0
     ward.visible = false
@@ -593,7 +593,8 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
         model.scale.setScalar((1.15 - pull * 0.55) * T.MathUtils.smoothstep(distance, -2, 1))
         model.children[2].rotation.z = t * 0.55
       } else if (item.kind === 'mango' || item.kind === 'guava') {
-        const vertical = Math.abs(run.y - item.lift)
+        const lift = run.udaan?.fruitHeight(item) ?? item.lift
+        const vertical = Math.abs(run.y - lift)
         const arc = item.lift > 1.6
         const aligned = arc ? 1 - T.MathUtils.smoothstep(vertical, 1.65, 2.35)
           : run.ranks.lotus ? 1 : 1 - T.MathUtils.smoothstep(vertical, 0.84, 1.4)
@@ -602,7 +603,7 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
           * (1 - T.MathUtils.smoothstep(Math.abs(run.x - item.x), run.pull - 0.25, run.pull + 0.25))
           * aligned
         model.position.x = bend(item.s) + T.MathUtils.lerp(item.x, run.x, pull)
-        model.position.y = run.ground(item.s, item.x) + T.MathUtils.lerp(1.29 + item.lift +
+        model.position.y = run.ground(item.s, item.x) + T.MathUtils.lerp(1.29 + lift +
           0.11 * Math.sin(t * 3.45 + item.s), 1.45 * run.size + run.y, pull)
         model.rotation.y = item.s * 0.7 + 0.65 * Math.sin(t * 2.4 + item.s)
         model.rotation.z = Math.cos(t * 3.14 + item.s) * 0.13

@@ -117,6 +117,7 @@ export class Cargo {
   side = 1
   private taps: boolean[] = []
   private landing?: 'single' | 'both'
+  private volleyed = false
   private primedUntil = -1
   private buffered?: boolean
 
@@ -126,6 +127,7 @@ export class Cargo {
     this.charged = false
     this.taps.length = 0
     this.buffered = this.landing = undefined
+    this.volleyed = false
     this.primedUntil = -1
   }
 
@@ -208,6 +210,19 @@ export class Cargo {
 
   tap(heavy = false) { this.taps.push(heavy) }
   land(wide: boolean) { this.landing = wide ? 'both' : 'single' }
+
+  // The first handcart bursts just ahead of the feet. Reserve its real
+  // pieces now so the normal landing wave can't hit them a second time.
+  leadVolley(run: Run) {
+    if (this.volleyed || run.nearCollapse || run.nearWell || run.branch) return
+    const rack = this.loads.find(l => l.reaction === 'spill' && !l.taken && l.s >= run.at && l.s < run.at + 15)
+    if (!rack) return
+    const lead = this.send(rack, run.at, run.titan ? 5 : 6, false)
+    if (lead) {
+      lead.wave.speed = 20
+      this.volleyed = true
+    }
+  }
 
   // Scale wall time, not the size of a simulation step.
   focus(time: number) {
@@ -348,7 +363,7 @@ export class Cargo {
     }
     this.side = pile.side
     this.swung = run.time
-    const slow = this.slowMotion && run.time - this.slowAt >= 6 && !run.nearWell
+    const slow = this.slowMotion && !run.udaan?.carrying && run.time - this.slowAt >= 6 && !run.nearWell
     this.special = { name, start: run.time, side: pile.side, count: count + previous, slow }
     if (slow) this.slowAt = run.time
     run.events.push({ cue: 'sweep', sweep: { side: pile.side, count, heavy: true, landing: false, target, finisher: name } })
@@ -414,6 +429,7 @@ export class Cargo {
     }
     if (run.events.some(e => e.cue === 'stomp')) {
       if (this.rally) this.finish(run, 'Drop Shot')
+      else if (this.landing === 'both') this.strike(run, true, true)
     } else if (this.rally && run.events.some(e => e.tail === 'windup')) this.finish(run, 'Gully Six')
     else if (run.y || run.diving) this.primedUntil = -1
     else if (this.landing) this.strike(run, true, this.landing === 'both')
@@ -443,6 +459,7 @@ export class Cargo {
       for (const wave of this.waves) wave.relay = false
     }
     this.taps.length = 0
+    if (!run.y) this.volleyed = false
     this.landing = undefined
     for (let i = this.waves.length - 1; i >= 0; i--) {
       const wave = this.waves[i]

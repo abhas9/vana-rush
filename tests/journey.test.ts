@@ -83,13 +83,17 @@ test('classic chapters migrate; stars, best time and best score accumulate indep
     assert.equal(journey.tapes, 5)
     assert.equal(totalStars(journey), 0)
     const par = levels[15].par
-    assert.equal(completeLevel(journey, 15, par + 1, true, 4000, { moves: ['drag', 'whip'], perfects: 1 }), 5)
+    const splits = [14, 29, 43, 58]
+    assert.equal(completeLevel(journey, 15, par + 1, true, 4000, { moves: ['drag', 'whip'], perfects: 1 }, splits), 5)
     assert.equal(completeLevel(journey, 15, par, false, 1200, { moves: ['whip'], perfects: 0 }), 3)
     completeLevel(journey, 0, 87, false, 800)
     storeJourney(journey)
     const saved = loadJourney()
     assert.equal(saved.unlocked, 16)
     assert.equal(saved.best[15], par)
+    assert.deepEqual(saved.udaanSplits[15], [...splits, par + 1], 'a faster non-clean run must not replace the clean splits')
+    completeLevel(saved, 15, par - 1, false, 2000, undefined, [15, 29, 42, 54])
+    assert.deepEqual(saved.udaanSplits[15], [15, 29, 42, 54, par - 1])
     assert.equal(saved.scores[15], 4000)
     assert.deepEqual(saved.lines[15], { moves: ['drag', 'whip'], perfects: 1 })
     assert.equal(totalStars(saved), 4)

@@ -236,13 +236,16 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
     const crouch = run.crouch
     const breath = idle ? Math.sin(clock * 2.4) : 0
     const bounce = idle ? breath * 0.003 : -Math.cos(phase * 2 - 1.6) * 0.012 * (1 - jump)
-    const height = 0.239 + bounce - 0.072 * crouch - 0.031 * landing - 0.078 * crash - .024 * drag * (1 - crouch)
+    const spring = !idle && run.udaan?.charged ? 1 - jump : 0
+    const flying = !idle && run.udaan?.soaring ? jump : 0
+    const height = 0.239 + bounce - 0.072 * crouch - 0.031 * landing - 0.078 * crash - .024 * drag * (1 - crouch) - .021 * spring
     root.scale.setScalar(bodyLength * run.size)
     hips.position.y = height
     hips.rotation.x = lean * 0.14 + twist * .48
     hips.rotation.y = Math.sin(phase) * 0.048 + twist * .79
     chest.rotation.y = -.41 * twist
-    chest.rotation.z = 0.026 * Math.sin(phase * 2) - crouch * 0.32 + jump * 0.08 - 0.2 * slam - crash * 0.26 - (run.sprinting ? 0.088 : 0) - drag * .12
+    chest.rotation.z = 0.026 * Math.sin(phase * 2) - crouch * 0.32 + jump * 0.08 - 0.2 * slam - crash * 0.26 -
+      (run.sprinting ? 0.088 : 0) - drag * .12 - spring * .085 - (run.udaan?.streak ?? 0) * .078 + flying * .09
     neck.rotation.z = 0.06 + breath * 0.042 - bite * 0.152 + growth * 0.23 - crouch * 0.19 + roar * 0.37 - bow * 0.35 + loft * .17
     skull.rotation.z = -0.045 - chest.rotation.z * 0.27 + 0.05 * bite
     skull.rotation.y = idle ? 0.08 * breath - 0.24 : lean * -0.19 - .38 * twist
@@ -262,7 +265,7 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
       const planted = idle ? (i ? -0.082 : 0.069) : (0.136 - p + advance) * 5.46 / bodyLength
       const target = T.MathUtils.lerp(planted, run.diving ? 0.042 : i ? -0.095 : 0.057, jump)
       const rise = 0.018 + lift * (0.094 - crouch * 0.043) * (1 - jump) + (jump - slam) * (i ? 0.12 : 0.09) +
-        arc * (i ? .062 : -.031)
+        arc * (i ? .062 : -.031) + flying * (i ? .044 : .073)
       const heel = 0.36 + lift * 0.11 + crouch * 0.42 + jump * 0.28
       const dx = target - Math.sin(heel) * ankle
       const dy = height - rise - Math.cos(heel) * ankle

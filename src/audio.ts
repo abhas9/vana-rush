@@ -100,14 +100,14 @@ export class Sound {
     source.start(this.ctx.currentTime + delay, slot * .64, .605)
   }
 
-  private burst({ kind, fill, index, x, thickness, side, cargo }: Piece) {
+  private burst({ kind, fill, index, x, thickness, side, cargo }: Piece, fast: boolean) {
     // A Stomp can flatten a whole row in one tick. Keep one crisp transient
     // instead of summing a dozen copies into the limiter.
     const t = this.ctx.currentTime
     if (t - this.lastBurst < .027) return
     this.lastBurst = t
     if (index === 0 || kind === 'wood') this.softenMusic()
-    const pan = cargo ? side * .54 : side ? .48 * (index % 2 ? -1 : 1) : x * .21
+    const pan = fast ? (index % 2 ? -.53 : .53) : cargo ? side * .54 : side ? .48 * (index % 2 ? -1 : 1) : x * .21
     if (cargo?.deckEnd) this.sample('bamboo', .36, pan, .84, .025)
     const pitch = kind === 'gulal' ? 2 ** ((index - 3) / 12) : kind === 'clay' ? .95 + index * .004 : 1.07 - thickness * .1
     this.sample(kind, kind === 'clay' ? .43 : .53, pan, pitch)
@@ -318,7 +318,23 @@ export class Sound {
   }
 
   cue(run: Run, { cue, power, item, piece, side = 1, bell = 0, tail, sweep }: Event) {
-    if (piece) return this.burst(piece)
+    if (piece) return this.burst(piece, !!run.udaan?.streak && !piece.cargo)
+    if (cue === 'udaan' || cue === 'surfrun') {
+      this.softenMusic()
+      this.hit(178, 41, .74, .38)
+      for (const sign of [-1, 1]) this.sample('flowers', .42, sign * .69, 1.18, sign < 0 ? 0 : .08)
+      return
+    }
+    if (cue === 'launch' && run.udaan?.soaring) {
+      this.hit(177, 2630, .39, .59, true)
+      this.sample('flowers', .42, run.udaan.lane * .67, 1.28)
+      return
+    }
+    if (cue === 'perfect' && run.udaan?.charged) this.hit(112, 52, .46, .24)
+    if (cue === 'jump' && run.udaan?.loaded) this.hit(290, 1770, .28, .37)
+    if (cue === 'step' && run.udaan?.streak) {
+      this.hit(74 + 86 * run.udaan.streak, 52 + 59 * run.udaan.streak, .16, .16)
+    }
     if (cue === 'snap') {
       this.sample('bamboo', .69, side * .55, 1.21)
       this.hit(2150, 186, .26, .14, true)
@@ -615,9 +631,10 @@ export class Sound {
     }
     const wetness = Math.max(run.flooded ? wet(run.at) : 0, run.tide, power === 'Monsoon' ? .71 : 0)
     const wind = Math.min(1, run.time * 2.2) * (0.054 + run.speed * 0.006 + 0.12 * run.rush + wetness * 0.29)
-    const hush = run.level === 29 && run.levelDistance > 1675 || run.level === 5 && run.launched
+    const hush = run.level === 29 && run.levelDistance > 1675 || run.level === 5 && run.launched ||
+      run.udaan?.soaring || run.udaan?.loaded
     this.wind.gain.setTargetAtTime(wind * run.timeScale * (hush ? .14 : 1), this.ctx.currentTime, 0.13)
-    this.filter.frequency.setTargetAtTime(512 + run.speed * 17 + (run.sprinting ? 820 : 0) + wetness * 1100,
+    this.filter.frequency.setTargetAtTime(512 + run.speed * 17 + (run.sprinting ? 820 : 0) + wetness * 1100 + (run.udaan?.streak ?? 0) * 950,
       this.ctx.currentTime, 0.18)
     const beat = Math.floor(run.time * 4.5)
     if (this.beat === beat || run.launched || run.roarAge < 1.24) return

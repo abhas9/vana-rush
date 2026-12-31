@@ -4,6 +4,7 @@ import { finishDistance, lapsPerLevel, levelLength, levels, levelsPerChapter, se
 import { SmashLane, type Piece } from './smash.ts'
 import { Cargo, type Sweep } from './cargo.ts'
 import { TailLines, type TailCue, type TailTap } from './tailLines.ts'
+import { Udaan } from './udaan.ts'
 
 export const step = 1 / 60
 export const length = 360
@@ -181,7 +182,7 @@ export type Cue = 'bite' | 'smash' | 'jump' | 'duck' | 'land' | 'grow' | 'crash'
   | 'span' | 'pass' | 'graze' | 'milestone' | 'jugaad' | 'swing' | 'pail' | 'market'
   | 'perfect' | 'power' | 'route' | 'chain' | 'burst'
   | 'sprint' | 'blessing' | 'blocked' | 'torch' | 'lantern' | 'finish' | 'minute' | 'wish' | 'miss' | 'chapter' | 'tape' | 'slip' | Secret
-  | 'tail' | 'clearBeam' | 'sweep' | 'snap'
+  | 'tail' | 'clearBeam' | 'sweep' | 'snap' | 'udaan' | 'surfrun'
 export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; at?: number; bell?: number; piece?: Piece; tail?: TailCue; direct?: boolean; sweep?: Sweep }
 
 // This is the only obstacle classification, shared by collision, signs and HUD.
@@ -590,6 +591,7 @@ export class Run {
   litTo = 0
   smash?: SmashLane
   cargo?: Cargo
+  udaan?: Udaan
   lines?: TailLines
   raasta?: Raasta
   // How each well was passed, for the daily goals.
@@ -726,6 +728,7 @@ export class Run {
     run.ranks.guard = 1
     run.lines = new TailLines()
     run.cargo = new Cargo()
+    run.udaan = new Udaan()
     run.enterLap(journeyCourse(run.lap))
     return run
   }
@@ -746,6 +749,7 @@ export class Run {
     else this.next = this.raasta ? [] : this.newYear ? (this.lap ? [] : midnightCourse(1)) :
       course(this.lap + 1, this.routeSeed, this.lapStart)
     this.marker = this.newYear || this.safar || this.raasta ? 0 : checkpointAt(this.lap)
+    this.udaan?.section(this)
   }
 
   private snapshot() {
@@ -952,7 +956,7 @@ export class Run {
 
   jump(tricks = true) {
     if (this.swing) return
-    const t = .13
+    const t = !tricks && this.y && this.lines?.marked && !this.launched && !this.diving ? .28 : .13
     if (tricks && this.lines && this.y && !this.diving && !this.diveQueued && !this.bound &&
       this.altitude + this.airSpeed * t - 10 * t * t > this.ground(this.at + this.speed * t, this.x)) {
       const tap = this.tailTap
@@ -987,6 +991,7 @@ export class Run {
       : !!this.log && this.log.hits === chute.fences.length && Math.abs(this.log.x - this.x) < 2.4
   }
   get onTarget() {
+    if (this.udaan?.soaring) return false
     if (this.finisher) {
       return this.aligned && Math.abs(this.landingGap) < 6
     }
@@ -1007,7 +1012,7 @@ export class Run {
       return 0.32 + 0.68 * ease((this.distance - this.continuedFrom) / 36)
     }
     if (this.finisher && !this.diving && this.onTarget) return 0.65
-    if (this.cargo?.special && !this.y && !this.hit && !this.finished && !this.nearWell && !this.nearCollapse) {
+    if (this.cargo?.special && !this.udaan?.carrying && !this.y && !this.hit && !this.finished && !this.nearWell && !this.nearCollapse) {
       return 1 - .62 * this.cargo.focus(this.time)
     }
     if (this.lap || !this.launched || this.diving || this.at >= axle || !this.onTarget) return 1
@@ -1306,9 +1311,11 @@ export class Run {
     } else if (!duck) this.freshDuck = false
     this.wasDown = down
     this.crouch += ((duck ? 1 : 0) - this.crouch) * 0.31
-    if (!this.y && (launch || ledge || (this.buffer > 0 && !duck))) {
+    const jump = this.udaan && !this.y ? this.udaan.waitForCrest(this, this.buffer > 0, duck) : this.buffer > 0
+    if (!this.y && (launch || ledge || (jump && !duck))) {
       this.bound = ledge ?? 0
       this.launched = launch || !!ledge
+      if (!ledge) this.udaan?.launch(this, launch)
       this.altitude = this.ground(last, oldX)
       const slope = (this.ground(last + 1, oldX) - this.ground(last - 1, oldX)) * 0.5
       if (ledge) {
@@ -1319,11 +1326,18 @@ export class Run {
         // uphill mid-jump. Follow the approaching grade, not the takeoff tangent.
         const rise = this.ground(last + this.speed * .72, oldX) - this.altitude
         this.airSpeed = 10.2 + clamp(rise / .72, -1, 5)
-      } else this.airSpeed = launch ? 12.1 : 9.9 + clamp(slope * this.speed, -2, 3)
+      } else if (this.udaan?.soaring) this.airSpeed = 17
+      else this.airSpeed = launch ? 12.1 : 9.9 + clamp(slope * this.speed, -2, 3)
       this.buffer = 0
       if (!ledge) this.lines?.launch(this)
       this.events.push({ cue: ledge ? 'bound' : launch ? 'launch' : 'jump' })
     } else if (this.y && pressed && !this.diving) {
+      if (this.udaan) {
+        this.udaan.diving = this.udaan.soaring
+        this.altitude += this.udaan.lift
+        this.udaan.lift = 0
+        this.udaan.loaded = this.udaan.soaring = false
+      }
       this.diving = true
       this.airSpeed = -22
       this.events.push({ cue: 'dive' })
@@ -1332,14 +1346,27 @@ export class Run {
     if (this.y || this.airSpeed) {
       // Stronger gravity on the short steps keeps each landing on its own terrace at full sprint.
       const gravity = this.bound && !this.finisher && !this.diving ? 42 : 20
-      this.altitude += (this.airSpeed - gravity * 0.5 * step) * step
-      this.airSpeed -= gravity * step
+      // Compress the kite arc at sprint speed instead of overshooting the
+      // landing strip. No change to the central axle line or a player dive.
+      const dt = this.udaan?.soaring ? step * Math.max(.93, this.speed / 26.25) : step
+      this.altitude += (this.airSpeed - gravity * 0.5 * dt) * dt
+      this.airSpeed -= gravity * dt
       this.y = Math.max(0, this.altitude - this.ground(this.at, this.x))
+      if (this.udaan?.loaded) {
+        // Zero extra height at contact: the original jump still determines
+        // touchdown, even on a moving lateral line or a rising road.
+        this.udaan.lift = 2.65 * ease(this.y / 4.1)
+        this.y += this.udaan.lift
+      }
       if (!this.y) {
         if (this.bound) this.landBound()
         else if (this.launched) this.landing = { x: this.x, s: this.at }
         if (this.diving) {
           if (!this.events.some(e => e.cue === 'shatter')) this.events.push({ cue: 'stomp' })
+          if (this.udaan?.diving) {
+            this.udaan.diving = false
+            this.cargo?.land(true)
+          }
           for (const o of this.things) {
             if (o.used || !breakable(o.kind) || (o.rack !== undefined && o.kind === 'pots')) continue
             const lateral = Math.max(0, Math.abs(o.x - this.x) - o.half)
@@ -1356,17 +1383,20 @@ export class Run {
             this.link(75)
             this.events.push({ cue: 'glide' })
           } else this.events.push({ cue: 'land' })
-          if (this.skills && !this.bound && this.ground(this.at - 2, this.x) - this.ground(this.at + 2, this.x) > .38) {
+          const perfect = this.skills && !this.bound && this.ground(this.at - 2, this.x) - this.ground(this.at + 2, this.x) > .38
+          if (perfect) {
             this.perfect = 1.5
             this.link(150)
             this.record('perfect')
             this.events.push({ cue: 'perfect' })
           }
+          if (!this.bound) this.udaan?.land(this, this.launched, !!this.lines?.marked, perfect)
         }
         this.airSpeed = 0
         this.bound = 0
         this.diving = this.launched = false
-      }
+      } else if (this.udaan?.loaded && this.airSpeed < 0 && this.y - this.udaan.lift < 2.1 &&
+        this.lines?.move && this.lines.marked) this.cargo?.leadVolley(this)
     }
     return duck
   }
@@ -1384,6 +1414,7 @@ export class Run {
   }
 
   private loseGround(o: Thing) {
+    this.udaan?.reset()
     this.lines?.interrupt(this)
     this.cargo?.interrupt()
     if (o.kind === 'rock' || o.kind === 'low' || o.kind === 'arch') {
@@ -1483,7 +1514,8 @@ export class Run {
     const target = 17.5 + Math.min(4.5, current / 16) + 2.6 * Math.min(1, this.rush * 2) + sprintBoost + this.momentum
     const boost = 3 * Math.min(1, this.perfect * 2) + (this.skills && this.monsoon ? 1.8 : 0)
     const drag = this.inPool && !this.y && !this.rush ? 4 * this.tide : 0
-    const pace = Math.min(this.safar ? 30 : 31, target + boost) + pressure * 5 + 4 * Math.min(1, this.shortcut * 2) - drag
+    const normal = Math.min(this.safar ? 30 : 31, target + boost) + pressure * 5 + 4 * Math.min(1, this.shortcut * 2) - drag
+    const pace = this.udaan?.pace(this, normal) ?? normal
     if (!this.kuan?.invite) this.speed += (pace - this.speed) * (this.y ? 0.014 : 0.085)
     const dx = this.speed * step
     this.distance += dx
@@ -1520,6 +1552,7 @@ export class Run {
       if (challenge.goal && this.events.some(e => e.cue === 'jump')) challenge.jumped = true
       challenge.check(this.at, this.x, this.y, bend(this.at) + this.x - bend(well.s) - well.x)
       if (challenge.fate === 'well' && this.endless && this.jugaad === 'ready') {
+        this.udaan?.reset()
         this.resetCombo()
         challenge.fate = undefined
         challenge.rescued = true
@@ -1530,6 +1563,7 @@ export class Run {
         this.events.push({ cue: 'swing' })
       }
       if (challenge.fate) {
+        this.udaan?.reset()
         this.lines?.interrupt(this)
         this.cargo?.interrupt()
         return
@@ -1538,6 +1572,7 @@ export class Run {
         this.lines.marked = 'jump'
       }
       if (!grazed && challenge.grazed) {
+        this.udaan?.reset()
         this.resetCombo()
         this.lead = challenge.invite ? 1 : Math.max(0, this.lead - 2)
         this.events.push({ cue: 'graze' })
@@ -1595,6 +1630,7 @@ export class Run {
       }
     }
     if (this.at < last) {
+      this.udaan?.splits.push(this.time)
       this.lit = 0
       this.reverseFalls = false
       this.lastLanding = this.landing ?? this.lastLanding
@@ -1701,7 +1737,7 @@ export class Run {
       if (food) {
         if (!this.canPull(o)) continue
         const verticalReach = o.lift > 1.6 ? 1.85 : this.ranks.lotus ? Infinity : 1.06
-        if (Math.abs(this.y - o.lift) > verticalReach) continue
+        if (Math.abs(this.y - (this.udaan?.fruitHeight(o) ?? o.lift)) > verticalReach) continue
         o.used = true
         this.eat()
       } else if (o.kind === 'blessing') {

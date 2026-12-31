@@ -35,6 +35,16 @@ The third level of each chapter hides a **radio tape**; read them under **Tapes 
 
 Safar uses the same controls and powers as Endless. It never touches your Endless records, checkpoints, Trials or stamps.
 
+### Udaan · Ride the hills
+
+Follow the yellow petals and kite on marked ramps to take the high line. Try the right side of the first **2–1 Mustard Mile** ramp. Stay within the painted edges: the outside lanes stay grounded, and the ordinary line still leads to the cart axle. Land naturally for a glide and carry, or Stomp late to sweep nearby cargo instead.
+
+Clean landings keep momentum while there is room before the next decision. A Perfect before linked spikes leaves mint claw prints and loads the next jump. Swipe up as usual, even a little early. The extra height doesn't stretch the flight past its landing. In **2–4 Rolling Thunder**, tap on both jumps to send a melon ahead of the second landing and catch its burst.
+
+Follow consecutive breakables on open stretches, starting with **1–1 Ring Road** at 280 m, to build up to 126 km/h without holding Rush. Steer out to let the boost fade. Short approaches, flanking rows, wells and forks keep their normal pace. Combo slow-mo yields to a speed run or linked landing. No new buttons.
+
+Finish without a save, deflection or rim graze to set a clean split reference. When the road is clear, later runs compare the elapsed time at a section boundary to that same point in your fastest clean Udaan finish. Existing best times, scores, stars, tapes, hides and Best Lines stay in place; older runs without splits aren't used for these comparisons.
+
 ### Smash stretches
 
 **Tap to Wreck:** tap the playfield, click or press X when cargo rattles beside the road. On Ring Road, try three taps after the first gold gate: break one matka, sweep five more, then send a tyre through 25. No aiming or rhythm required. Steer to favour a side. On ordinary shelves a pause between hits costs nothing, and a fresh tap can speed up a rolling chain. Rex takes out larger loads as he grows. The extra cargo is optional: it cannot earn stars, change score, open shortcuts or destroy hazards.

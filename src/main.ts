@@ -75,6 +75,7 @@ let spoken = 0
 let radioUntil = 0
 let cardUntil = 0
 let goalShown = false
+let shownSplit = 0
 type Path = typeof paths[number]
 let teachWell = true
 let record = false
@@ -446,7 +447,8 @@ async function finishLevel() {
   const higher = run.score > journey.scores[i]
   const record = first ? 'First clear' : faster && higher ? 'New bests' : faster ? 'New best time' : higher ? 'New top score' : ''
   const locked = hides.map((_, index) => !trials.unlocked(index))
-  const mask = completeLevel(journey, i, run.levelTime, run.skillMet, run.score, run.lines?.best)
+  const mask = completeLevel(journey, i, run.levelTime, run.skillMet, run.score, run.lines?.best,
+    run.udaan?.clean ? run.udaan.splits : undefined)
   journey.tapes |= run.tapes
   storeJourney(journey)
   trials.safarStars = totalStars(journey)
@@ -776,6 +778,7 @@ async function play(resumeCheckpoint = false, safarLevel = nextLevel() ? run.lev
     const invite = run.kuan?.invite, route = run.raasta
     const opening = run.safar && !safarLevel && !journey.unlocked && !journey.tapes
     goalShown = false
+    shownSplit = 0
     if (run.safar) {
       const before = run
       preparing = true
@@ -1326,8 +1329,29 @@ function hud() {
     }
   }
   const line = run.lines
+  const flight = run.udaan
+  if (flight && !cue && !run.nearCollapse && !run.nearWell && fork.hidden && choice.hidden &&
+    (!next || move === 'smash') && !run.diving) {
+    const sky = flight.lane && run.at >= 25 && run.at < lip && !run.y
+    if (sky) {
+      const aligned = run.x * flight.lane >= 1.65 && Math.abs(run.x) <= rampWidth
+      const right = run.x < flight.lane * 2.47
+      const steer = mobile?.gestures ? mobile.steering : 'Steer'
+      label = aligned ? 'Kite line · Fly high' : `High jump · ${steer} ${right ? 'right' : 'left'}`
+      type = 'sky'
+      arrow = undefined
+    } else if (flight.soaring) {
+      label = ''
+      type = 'sky'
+      arrow = undefined
+    } else if (flight.streak > .1 && mobile) {
+      label = `${Math.round(run.speed * 3.6)} km/h`
+      type = 'sky'
+      arrow = undefined
+    }
+  }
   if (line && !cue && choice.hidden && fork.hidden && !run.nearCollapse && !run.nearWell &&
-    !run.launched && !run.diving && run.levelDistance < finishDistance - 110) {
+    type !== 'sky' && !run.launched && !run.diving && run.levelDistance < finishDistance - 110) {
     const tap = mobile ? 'Tap' : 'Click or X'
     const rally = cargo?.rally
     if (!run.y && (!next || move === 'smash') && rally) {
@@ -1377,10 +1401,22 @@ function hud() {
     notice.textContent = ''
     delete notice.dataset.tail
   }
+  if (flight?.clean && shownSplit < flight.splits.length && !next && !label && !cue && choice.hidden &&
+    fork.hidden && !run.nearWell && !run.nearCollapse && !run.y && !radioUntil && !cardUntil &&
+    run.time >= holdNoticeUntil && !el('trialUpdate').getAnimations().length) {
+    shownSplit = flight.splits.length
+    const best = journey.udaanSplits[run.level][shownSplit - 1]
+    if (best && run.at < 55) {
+      const difference = best - flight.splits[shownSplit - 1]
+      const delta = Math.abs(difference) < .05 ? 'On pace' : `${Math.abs(difference).toFixed(1)} s ${difference > 0 ? 'ahead' : 'behind'}`
+      flash(`${levels[run.level].sections[shownSplit - 1].name} · ${delta}`, true)
+      notice.dataset.tail = 'split'
+    }
+  }
   if (hint.dataset.action !== type) hint.dataset.action = type
   if (hint.dataset.move !== (arrow ?? '')) hint.dataset.move = arrow ?? ''
   text('hint', label)
-  el('streaks').style.opacity = String(Math.min(1, run.rush * 0.76 + (run.sprinting ? 0.85 : 0)))
+  el('streaks').style.opacity = String(Math.min(1, (flight?.streak ?? 0) * .85 + run.rush * .76 + (run.sprinting ? .85 : 0)))
 }
 
 function announce(message: string) {
@@ -1472,7 +1508,7 @@ function frame(now: number) {
           const impact = event.sweep?.count || (event.piece && !event.piece.cargo) || event.cue === 'smash' ||
             event.cue === 'cascade' || (event.item?.vehicle && event.cue === 'break')
           if (slam && !run.inDanger) impactUntil = now + 50
-          if (event.sweep?.heavy && !run.nearCollapse && !run.nearWell) impactUntil = Math.max(impactUntil, now + 32)
+          if (event.sweep?.heavy && !run.udaan?.carrying && !run.nearCollapse && !run.nearWell) impactUntil = Math.max(impactUntil, now + 32)
           if (mobile && vibration && (slam || (impact && now >= vibrateAfter))) {
             navigator.vibrate?.(slam || event.sweep?.heavy ? 22 : event.piece || event.sweep?.count === 1 ? 6 : 12)
             vibrateAfter = now + 180
@@ -1540,7 +1576,11 @@ function frame(now: number) {
         if (event.cue === 'torch' && run.at > lip) flash(`Torch ${run.lights}/3`)
         if (event.cue === 'axle') flash('Axle hit!')
         if (event.cue === 'cascade') flash('Wheel combo!', true)
-        if (event.cue === 'glide') flash('Long jump!')
+        if (event.cue === 'glide' && !run.events.some(e => e.cue === 'udaan')) flash('Long jump!')
+        if (event.cue === 'udaan' && !run.nearCollapse && !run.nearWell) {
+          flash('Udaan · High glide', true)
+          notice.dataset.tail = 'bank'
+        }
         if (event.cue === 'stomp' && !run.events.some(e => e.cue === 'axle')) flash('Stomp!')
         if (event.cue === 'lantern') flash('Lantern Rush!', true)
         if (event.cue === 'finish') flash(run.chain ? `${run.chain} gate chain!` : 'Rush complete!')

@@ -108,7 +108,12 @@ export class SmashLane {
     if (this.next >= this.pieces.length) return
     const domino = this.pattern === 'domino'
     const flanking = this.flanking
-    if (this.front >= 0) this.front += (23.6 + 5.2 * this.next / this.pieces.length) * dt
+    if (this.front >= 0) {
+      // Keep the front just catchable on a speed row. Steering away
+      // still lets the dominoes fall, but no longer feeds the run.
+      const pace = run.udaan?.fastRow ? run.speed : 23.6 + 5.2 * this.next / this.pieces.length
+      this.front += pace * dt
+    }
     const reach = stomp ? run.reach : 1.2 + .57 * run.size
     while (this.next < this.pieces.length) {
       const p = this.pieces[this.next]
@@ -120,6 +125,7 @@ export class SmashLane {
       if (chain || (hit && p.s >= at - 1)) {
         if (domino && this.front < 0) this.front = p.s
         this.burst(run, p)
+        if (hit && !stomp && p.s <= at + reach + .02) run.udaan?.contact(run, p.index, p.s)
       } else if (p.s > at) break
       this.next++
     }

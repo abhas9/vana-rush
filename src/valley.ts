@@ -291,8 +291,92 @@ function mahseer(scales: T.Texture) {
   } }
 }
 
+function kiteLine(models: T.Group, maps: Record<string, T.Texture>) {
+  const group = new T.Group()
+  const paper = new T.MeshLambertMaterial({ map: maps.canvas, side: T.DoubleSide, color: 0xff5122, emissive: 0x581403 })
+  const gold = new T.MeshLambertMaterial({ map: maps.silk, side: T.DoubleSide, color: 0xffce53, emissive: 0x6d3802 })
+  const sail = new T.PlaneGeometry(1.48, 1.48, 2, 2).rotateZ(Math.PI / 4)
+  sail.attributes.position.setZ(4, .14)
+  sail.computeVertexNormals()
+  const kite = new T.Mesh(sail, paper)
+  const frame: T.BufferGeometry[] = [new T.BoxGeometry(.042, 2.13, .045).translate(0, 0, .15),
+    new T.BoxGeometry(2.12, .04, .045).translate(0, 0, .15)]
+  for (const side of [-1, 1]) {
+    frame.push(new T.BoxGeometry(.11, 1.21, .035).rotateZ(-side * .785).translate(side * .43, -.41, .14))
+  }
+  frame.push(new T.PlaneGeometry(.37, .37).rotateZ(Math.PI / 4).translate(0, 0, .19))
+  kite.add(new T.Mesh(mergeGeometries(frame.map(g => g.toNonIndexed())), gold))
+  const tassels: T.Mesh[] = []
+  for (let i = 0; i < 6; i++) {
+    const strip = new T.Mesh(new T.PlaneGeometry(.087, .49).translate(0, -.22, 0), i % 2 ? gold : paper)
+    strip.position.y = i ? -.42 : -1
+    if (i % 2) strip.add(new T.Mesh(new T.PlaneGeometry(.27, .2).rotateZ(.65).translate(0, -.24, .01), gold))
+    const parent = tassels.at(-1) ?? kite
+    parent.add(strip)
+    tassels.push(strip)
+  }
+  const petals = new T.InstancedMesh(propTile(new T.CircleGeometry(1, 6), 'flower'),
+    new T.MeshLambertMaterial({ map: maps.smash, side: T.DoubleSide, emissive: 0x7a4401 }), 108)
+  const pose = new T.Object3D(), tint = new T.Color()
+  petals.frustumCulled = false
+  petals.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  for (let i = 0; i < petals.count; i++) petals.setColorAt(i, tint.setHex(i % 4 ? 0xffda18 : 0xff870b))
+  const lane = new T.InstancedMesh(new T.PlaneGeometry(1, 1),
+    new T.MeshBasicMaterial({ color: 0xffde71, transparent: true, opacity: .86, depthWrite: false }), 24)
+  lane.frustumCulled = false
+  group.add(kite, petals, lane)
+  models.add(group)
+  return (run: Run, clock: number, reduced: boolean, idle: boolean) => {
+    const side = run.udaan?.lane
+    group.visible = !!side && !idle && run.at < 125 && !run.hit
+    if (!side || !group.visible) return
+    const t = reduced ? 0 : clock
+    const high = run.udaan?.soaring
+    const x = 2.47 * side
+    const rise = high ? T.MathUtils.smoothstep(run.at, lip, lip + 14) : 0
+    const kiteS = high ? 82 + (run.at - lip) * .66 : 82
+    kite.position.set(bend(kiteS) + side * (3.9 + 2.2 * rise), 8.6 + 3.6 * rise + .34 * Math.sin(t * 2), -kiteS)
+    kite.rotation.set(.27, heading(kiteS) - side * .35, side * (.42 + .19 * Math.sin(t * 2.7)), 'YXZ')
+    kite.scale.setScalar(.85 + .32 * rise)
+    kite.visible = run.at < kiteS + 2
+    for (const [i, tie] of tassels.entries()) tie.rotation.z = .21 * Math.sin(i * .88 - t * 8) - side * .11
+    petals.visible = run.at < lip + 3
+    if (petals.visible) {
+      for (let i = 0; i < petals.count; i++) {
+        const u = (i * .618034 + t * .13) % 1
+        const s = 42 + u * 31
+        const dx = x + .58 * Math.sin(i * 22 + t * 3)
+        const rise = Math.max(0, s - lip + 3)
+        pose.position.set(bend(s) + dx, run.ground(s, dx) + .13 + .13 * Math.sin(i + t * 5) + .064 * rise * rise, -s)
+        pose.rotation.set(-1 + .48 * Math.cos(i + t * 6), t * 2 + i, i * 2.3)
+        pose.scale.set(.18, .105, .18)
+        pose.updateMatrix()
+        petals.setMatrixAt(i, pose.matrix)
+      }
+      petals.instanceMatrix.needsUpdate = true
+    }
+    lane.count = 0
+    for (let i = 0; i < 11; i++) {
+      const s = high ? 111 + i * 1.46 : 43 + i * 2.1
+      if (s < run.at - 1) continue
+      const flow = high ? T.MathUtils.clamp(run.x, -3.45, 3.45) : x
+      for (const edge of [-1, 1]) {
+        const dx = flow + edge * (high ? 1.19 : .87)
+        pose.position.set(bend(s) + dx, run.ground(s, dx) + .105, -s)
+        pose.rotation.set(-Math.PI / 2 + Math.atan(run.ground(s + .5, dx) - run.ground(s - .5, dx)),
+          heading(s), -edge * .26, 'YXZ')
+        pose.scale.set(high ? .23 : .15, high ? 1.12 : 1.44, 1)
+        pose.updateMatrix()
+        lane.setMatrixAt(lane.count++, pose.matrix)
+      }
+    }
+    lane.instanceMatrix.needsUpdate = true
+  }
+}
+
 export function createValley(models: T.Group, kit: Kit, fruit: T.Group, maps: Record<string, T.Texture>) {
   const downhill = landings(models)
+  const flightLine = kiteLine(models, maps)
   const paint = new T.MeshBasicMaterial({ color: 0xffce4b, transparent: true, opacity: 0.92, depthWrite: false })
   const lines = []
   for (const side of [-1, 1]) {
@@ -321,6 +405,11 @@ export function createValley(models: T.Group, kit: Kit, fruit: T.Group, maps: Re
   const prints = new T.InstancedMesh(footprint.geometry, new T.MeshBasicMaterial({
     color: 0xbffcff, transparent: true, opacity: 0.88, depthWrite: false,
   }), 24)
+  const claws = new T.InstancedMesh(footprint.geometry, new T.MeshBasicMaterial({
+    color: 0x96ffec, transparent: true, depthWrite: false,
+  }), 2)
+  claws.frustumCulled = false
+  models.add(claws)
   // Tiny tracks cross the ridge toward July, then reappear on the final climb.
   const print = new T.Object3D()
   for (let i = 0; i < prints.count; i++) {
@@ -371,8 +460,23 @@ export function createValley(models: T.Group, kit: Kit, fruit: T.Group, maps: Re
     const tilt = Math.atan(ground(s + 0.5, x) - ground(s - 0.5, x))
     mesh.rotation.set(-Math.PI / 2 + tilt, heading(s), 0, 'YXZ')
   }
-  return (run: Run, t: number, idle: boolean) => {
+  return (run: Run, t: number, idle: boolean, reduced: boolean) => {
     const s = run.at
+    flightLine(run, t, reduced, idle)
+    const last = run.udaan?.prints
+    claws.visible = !!last && !idle && run.time - last.time < .7
+    if (last && claws.visible) {
+      claws.material.opacity = .92 * (1 - (run.time - last.time) / .7)
+      for (let i = 0; i < 2; i++) {
+        const x = last.x + (i ? .56 : -.56) * run.size
+        at(print, last.s, x)
+        print.position.y = run.ground(last.s, x) + .16
+        print.scale.setScalar(run.size * 1.4)
+        print.updateMatrix()
+        claws.setMatrixAt(i, print.matrix)
+      }
+      claws.instanceMatrix.needsUpdate = true
+    }
     downhill(run, idle)
     prints.visible = run.newYear && s > 225
     followTracks(run)
@@ -388,7 +492,7 @@ export function createValley(models: T.Group, kit: Kit, fruit: T.Group, maps: Re
     ramp.visible = launch && s > 12 && s < lip + 8
     const landing = run.terrain === 'steps' && s > 205 && s < pool + 2 ? pool
       : run.log && s > 209 && s < chute.stack + 2 ? chute.stack : 0
-    ring.visible = !!landing || launch && s > 38 && s < axle + 2 && !run.cart.used
+    ring.visible = !!landing || launch && !run.udaan?.soaring && s > 38 && s < axle + 2 && !run.cart.used
     stomp.visible = !!(run.fork && run.segment && !landing && ring.visible)
     if (ring.visible) {
       const targetX = landing ? run.log?.x ?? 0 : run.cart.x
@@ -404,7 +508,7 @@ export function createValley(models: T.Group, kit: Kit, fruit: T.Group, maps: Re
       ring.scale.set(2.19, 2.8, 1)
       ring.material.opacity = 0.77 + 0.21 * Math.cos(t * 8)
     }
-    aim.visible = run.launched && !run.diving && (run.finisher || (launch && !run.cart.used && s < axle))
+    aim.visible = run.launched && !run.diving && !run.udaan?.soaring && (run.finisher || (launch && !run.cart.used && s < axle))
     if (aim.visible) {
       const targetS = run.landingTarget - run.landingGap
       at(aim, targetS, run.x)

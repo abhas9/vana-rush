@@ -82,7 +82,7 @@ export const levels: readonly Level[] = [
     road('Outer Ring', 'flyover', 1, 0, true, 301, ['gate', 18], ['duck', 211], ['wall', 258, -2], ['car', 282, 2])),
 
   // Highway: flying, driving the ground line, bowling and crest timing.
-  level('Mustard Mile', 75, 'glide', 3, 'Glide off 3 ramps', 'Take the middle ramp. Let the jump carry you.',
+  level('Mustard Mile', 75, 'glide', 3, 'Glide off 3 ramps', 'Follow the petals for a high glide. Stay central for the cart.',
     ['zipper', 'matka', 'domino', 'rainbow'],
     road('First Flight', 'slope', 1, null, true, 167, ['sweep', 39, 2.2], ['sweep', 211, 2.8], ['jump', 261]),
     road('Field Path', 'slope', -1, null, true, 229, ['jump', 36], ['gate', 148], ['duck', 190]),

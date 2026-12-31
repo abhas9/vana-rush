@@ -366,6 +366,20 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
   }
   function emit(run: Run, { cue, item, piece, power, side = 1, at, tail, sweep }: Event) {
     if (piece) return burst(run, piece)
+    if (cue === 'udaan' || cue === 'surfrun') {
+      if (air.quiet) return
+      const high = cue === 'udaan'
+      for (let i = 0; i < (high ? 84 : 132) * density; i++) {
+        const edge = i % 2 ? 1 : -1
+        const s = run.at + rand() * 6
+        const dx = run.x + edge * (.5 + rand() * 1.35)
+        const r = .07 + rand() * .135
+        florets.spawn(bend(s) + dx, run.ground(s, dx) + .12, -s, edge * (4 + rand() * 11),
+          2 + rand() * 9, -run.speed * (.42 + rand() * .41), r, r * .67, r, .68,
+          i % 3 ? 0xffad19 : 0xffde43)
+      }
+      return
+    }
     if (cue === 'snap') {
       if (at === undefined || air.quiet) return
       const x = bend(at) + 3.82 * side, y = run.ground(at, 3.82 * side) + 3.66
@@ -619,6 +633,21 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
     update(dt: number, run: Run, reduced: boolean) {
       trails(run, reduced)
       const line = run.lines
+      const flow = run.udaan
+      if (flow && !air.quiet && dt > 0 && (flow.streak > .1 || flow.soaring || flow.loaded)) {
+        const high = flow.soaring || flow.loaded
+        const rate = high ? 74 : 132 * flow.streak
+        for (let i = 0; i < dt * density * rate; i++) {
+          const side = rand() > .5 ? 1 : -1
+          const s = run.at + (high ? 2 - rand() * 3 : 5 + rand() * 14)
+          const dx = high ? run.x + side * (.31 + rand() * .7) * run.size : side * (4.2 + rand() * .86)
+          const y = high ? run.ground(run.at, run.x) + run.y + .45 * run.size : run.ground(s, dx)
+          if (high) florets.spawn(bend(s) + dx, y, -s, side * (1 + rand() * 3), 1 + rand() * 3,
+            -8, .11, .07, .11, .55, flow.loaded ? 0x79eed4 : 0xffc128)
+          else glitter.spawn(bend(s) + dx, y + .26 + rand() * .93, -s, side * .8, 0, 12,
+            .035, .028, .83 + rand() * 1.36, .23, i % 2 ? 0xffca47 : 0xffecad, .5)
+        }
+      }
       for (const { ring, born } of ripples) {
         const t = (run.time - born) / .52
         ring.visible = !reduced && !!line?.live && t >= 0 && t < 1

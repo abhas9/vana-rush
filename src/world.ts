@@ -471,6 +471,8 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
       case 'sprint': case 'torch': tremor = 0.055; break
       case 'graze': tremor = .13; landing = 1; break
       case 'perfect': landing = 1; boost = .75; break
+      case 'udaan': landing = 1.48; boost = .88; break
+      case 'surfrun': boost = .85; break
       case 'power':
         blessing.set(0xff77ce)
         pulse = boost = 1
@@ -575,7 +577,9 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     const narrow = 1 - smoothstep(camera.aspect, 0.48, 1.34)
     const shake = reduced.matches ? 0 : Math.sin(clock * 94) * tremor
     intensity = damp(intensity, run.sprinting ? 1 : 0, 6.6, dt)
-    const rush = reduced.matches ? 0 : Math.max(intensity * 1.46, smoothstep(run.rush, 0, 1),
+    const surge = reduced.matches ? 0 : run.udaan?.streak ?? 0
+    const altitude = run.udaan?.soaring || run.udaan?.loaded || run.udaan?.diving ? smoothstep(lift, 1, 9) : 0
+    const rush = reduced.matches ? 0 : Math.max(intensity * 1.46, surge * 1.68, smoothstep(run.rush, 0, 1),
       .68 * smoothstep(run.perfect, 0, 1), .88 * smoothstep(run.powerTime, 0, .65))
     if (run.hit) crash = Math.min(1, crash + dt * 3.5)
     if (!idle) chase = run.vx || run.y || run.sprinting || run.crouch ? 1 : Math.min(1, chase + dt * 2.7)
@@ -588,7 +592,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     // Let growth fill the frame. Gain more height than distance to keep the trail visible.
     const growth = framing - 1
     const distance = 6.99 + growth * 1.94 + narrow * 3.38 + valley * 1.85 + portrait * 0.8 + overlook * 1.45
-    const height = 3.15 + growth * 2.21 + narrow * 1.56 + valley * (3.15 + growth) + portrait * 1.8 + overlook * 3.35 + strike * 2
+    const height = 3.15 + growth * 2.21 + narrow * 1.56 + valley * (3.15 + growth) + portrait * 1.8 + overlook * 3.35 + strike * 2 - surge * .52
       + (run.kuan ? 2.05 * (1 - smoothstep(Math.abs(run.kuan.well.s - s), 24, 46)) : 0)
     const shoulder = centered ? 0 : 2.56 - narrow * 1.57 + growth * (1.1 - narrow * 0.61)
     const angle = lerp(1.29 - narrow * 0.79 + 0.034 * Math.sin(clock * 0.72), Math.atan2(shoulder, distance), mix)
@@ -604,7 +608,11 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
       anchor + lerp(1.11 + narrow * 0.58, 0.75 + 0.44 * lift + 1.02 * growth + pitch * 3.8, mix),
       -s + lerp(1.14 * (1 - narrow), -5.5, mix) - portrait * 2.6)
     camera.fov = lerp(42 + narrow * 19, 55 + narrow * 10 + rush * 6 + (reduced.matches ? 0 : valley * 6), mix) + portrait * 4
-    if (run.cargo?.special && !reduced.matches && !run.y) camera.fov += 4 * run.cargo.focus(run.time)
+    // Frame both Rex and the run-out over the ford as the ramp camera settles.
+    camera.position.y += altitude * (1.15 + .25 * lift)
+    target.y += altitude * .17 * lift
+    camera.fov += altitude * (reduced.matches ? 4 : 9)
+    if (run.cargo?.special && !reduced.matches && !run.y && !run.udaan?.carrying) camera.fov += 4 * run.cargo.focus(run.time)
     if (run.swing && !reduced.matches) {
       const swing = Math.sin(run.swingProgress * Math.PI)
       target.y += swing * (1.5 + growth * .5)
@@ -659,7 +667,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     rex.root.visible = true
     rex.root.position.set(x + Math.sin(yaw) * retreat, y + run.y - drop, -s + Math.cos(yaw) * retreat)
     rex.root.rotation.set(0, Math.PI / 2 + yaw - run.vx * 0.024, run.launched ? (run.diving ? -0.16 : 0.04) : tilt, 'YXZ')
-    const echo = !run.safar || reduced.matches || idle || run.hit ? 0 : Math.max(warp, intensity * .75, smoothstep(run.rush, 0, 1) * .55)
+    const echo = !run.safar || reduced.matches || idle || run.hit ? 0 : Math.max(warp, surge * .51, intensity * .75, smoothstep(run.rush, 0, 1) * .55)
     rex.echo(echo, clock, yaw)
     rex.weather(run.safar ? air.rain : 0, run.safar ? looks[air.here].dust : 0)
     rex.pose(run, clock, idle || reunion, bite, landing, crash, boost, smoothstep(ending, 2.76, 3.9), reduced.matches)

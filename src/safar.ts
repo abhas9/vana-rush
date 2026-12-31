@@ -111,6 +111,7 @@ export interface Journey {
   scores: number[]
   best: number[]
   lines: (TailLine | null)[]
+  udaanSplits: number[][]
 }
 const key = 'vana.safar.3'
 
@@ -118,11 +119,16 @@ export function totalStars(journey: Journey) {
   return journey.stars.reduce((n, mask) => n + (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1), 0)
 }
 
-export function completeLevel(journey: Journey, index: number, seconds: number, skillMet: boolean, score: number, line?: TailLine) {
+export function completeLevel(journey: Journey, index: number, seconds: number, skillMet: boolean, score: number,
+  line?: TailLine, splits?: number[]) {
   const mask = 1 | (seconds <= levels[index].par ? 2 : 0) | (skillMet ? 4 : 0)
   journey.stars[index] |= mask
   journey.best[index] = Math.min(journey.best[index] || Infinity, seconds)
   journey.scores[index] = Math.max(journey.scores[index], score)
+  const previous = journey.udaanSplits[index].at(-1)
+  if (splits?.length === lapsPerLevel - 1 && (!previous || seconds < previous)) {
+    journey.udaanSplits[index] = [...splits, seconds]
+  }
   if (line && style(line) > style(journey.lines[index])) journey.lines[index] = line
   journey.unlocked = Math.max(journey.unlocked, Math.min(index + 1, levels.length - 1))
   journey.reached = Math.floor(journey.unlocked / levelsPerChapter)
@@ -132,7 +138,8 @@ export function completeLevel(journey: Journey, index: number, seconds: number, 
 
 export function loadJourney(): Journey {
   const journey: Journey = { reached: 0, tapes: 0, home: false, unlocked: 0,
-    stars: levels.map(() => 0), best: levels.map(() => 0), scores: levels.map(() => 0), lines: levels.map(() => null) }
+    stars: levels.map(() => 0), best: levels.map(() => 0), scores: levels.map(() => 0), lines: levels.map(() => null),
+    udaanSplits: levels.map(() => []) }
   try {
     const current = localStorage.getItem(key)
     const save = JSON.parse(current ?? localStorage.getItem('vana.safar.2') ?? localStorage.getItem('vana.safar.1') ?? 'null')
@@ -154,6 +161,9 @@ export function loadJourney(): Journey {
         if (Number.isFinite(seconds) && seconds > 0) journey.best[i] = seconds
         if (Number.isSafeInteger(score) && score > 0) journey.scores[i] = score
         if (journey.best[i] && isLine(save.lines?.[i])) journey.lines[i] = save.lines[i]
+        const splits = save.udaanSplits?.[i]
+        if (journey.best[i] && Array.isArray(splits) && splits.length === lapsPerLevel &&
+          splits.every((s, j) => Number.isFinite(s) && s > (splits[j - 1] ?? 0))) journey.udaanSplits[i] = splits
       }
     }
   } catch { /* A missing or damaged save starts the journey again. */ }

@@ -264,6 +264,7 @@ body:not(.kuan):has(#scoreHud:not([hidden])) #distance { display: inline-block; 
 .safar[data-mode="play"]:has(#card:not([hidden])) :is(#notice,#trialUpdate) { visibility: hidden; }
 .safar:has(#hint[data-action="danger"]:not(:empty)) #card { visibility: hidden; }
 .safar #hint[data-action="tail"] { border-color: var(--aqua); color: #caffee; }
+.safar #hint[data-action="sky"] { border-color: var(--gold); color: #ffde83; font-variant-numeric: tabular-nums; }
 .safar canvas { -webkit-touch-callout: none; }
 .safar #hint[data-action="wheel"] { color: #fff4d8; border-color: var(--gold); }
 .safar #hint[data-action="follow"] { color: #072125; background: var(--aqua); border-color: #e3fff7; text-shadow: none; }
@@ -284,6 +285,7 @@ body:not(.kuan):has(#scoreHud:not([hidden])) #distance { display: inline-block; 
   font-size: clamp(17px,3vh,31px); letter-spacing: .01em;
 }
 .safar #hud #notice[data-tail="live"] { color: var(--aqua); }
+.safar #hud #notice[data-tail="split"] { font-size: clamp(14px,4vw,22px); color: var(--aqua); white-space: normal; width: max-content; max-width: 88vw; }
 .safar #hud #notice[data-tail]:empty { display: none; }
 .safar:has(:is(#choice,#fork,#lesson):not([hidden]),#hint[data-action="danger"]:not(:empty)) #notice[data-tail] { visibility: hidden; }
 body:not([data-mode="play"]) :is(#radio,#card) { display: none; }

@@ -365,7 +365,7 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
     // Rolling Thunder throws one of the actual landing melons into the
     // jump arc. It still bursts only if the landing earns a sweep.
     const line = run.lines
-    const melon = !reduced && run.level === 8 && !rally && run.y && line && line.takeoff >= 0
+    const melon = !reduced && (run.level === 8 || run.udaan?.loaded) && !rally && run.y && line && line.takeoff >= 0
       ? stock.loads.find(l => l.reaction === 'spill' && !l.taken && l.s > run.at - 12 && l.s < run.at + 43)?.pieces[0]
       : undefined
     const gold = 0xffbc43
@@ -421,14 +421,15 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
     }
     if (melon && line) {
       const rise = T.MathUtils.smoothstep(run.time - line.takeoff, 0, .31)
-      const volley = line.move ? T.MathUtils.smoothstep(run.time - Math.max(line.started, line.takeoff + .32), 0, .65) : 0
+      const volley = line.move ? T.MathUtils.smoothstep(run.time - Math.max(line.started, line.takeoff + .32), 0,
+        run.udaan?.loaded ? .81 : .65) : 0
       const u = rise * (1 - volley)
       const x = T.MathUtils.lerp(melon.x, run.x + 1.63 * melon.side, u)
       const s = T.MathUtils.lerp(melon.s, run.at + 2.5, u)
       seat(run, s, x)
       pose.translateY((run.y + .62) * u + 2 * Math.sin(Math.PI * volley))
       pose.rotateY(t * 11)
-      pose.scale.setScalar(.73)
+      pose.scale.setScalar(.73 + .23 * u)
       show(meshes.melon)
     }
     const special = stock.special
