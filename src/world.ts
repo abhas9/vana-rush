@@ -9,6 +9,8 @@ import { createEffects } from './impact'
 import { axle, bend, ford, ground, heading, lampX, lip, powers, riverLamps, surface, wet, type Event, Run } from './run'
 import { createForest } from './forest'
 import { horizon, prepareKit } from './materials'
+import { createLandmark } from './landmark'
+import { createPast } from './prologueArt'
 import { createWells } from './wells'
 import { Atmosphere, valleyShader } from './atmosphere'
 import { scenery } from './scenery'
@@ -394,6 +396,8 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   const rifts = createRifts(scene, street, glow, air, low)
   const wells = createWells(scene, kit, maps, rex, hatchling)
   const landscape = scenery(scene, air, maps.powder, glow, maps.detail)
+  const past = createPast(scene, maps, trail.stone, trail.rockMat, glow)
+  const landmark = createLandmark(scene, maps, trail.stone, glow, low)
   const effects = createEffects(scene, glow, kit.Wood, air, maps, rex.tailTip)
   const shadow = new T.Mesh(new T.PlaneGeometry(2.6, 4.5), new T.MeshBasicMaterial({
     map: glow, color: 0x351501, depthWrite: false, transparent: true,
@@ -425,7 +429,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   resize()
   window.addEventListener('resize', resize)
   const target = new T.Vector3()
-  let clock = 0, landing = 0, bite = 0, boost = 0, tremor = 0, crash = 0
+  let clock = 0, landing = 0, bite = 0, boost = 0, tremor = 0, crash = 0, flinch = 0, stage = 0
   let follow = 0, chase = 0, frameCount = 0, elapsed = 0, lift = 0, framing = 1
   let centered = false
   let intensity = 0, moon = 0, pulse = 0, warp = 0
@@ -453,6 +457,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     }
     air.cue(run, event)
     rifts.cue(run, event)
+    landmark.cue(run, event)
     if (event.power) {
       blessing.set(powers[event.power].color)
       pulse = 1
@@ -493,7 +498,11 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
         boost = 1
         break
       case 'shield': blessing.set(0x80ffbe); pulse = 1; break
-      case 'blocked': tremor = 0.11; break
+      case 'blocked': tremor = .2; flinch = 1; break
+      case 'pound': tremor = .1 + .12 * (event.at ?? 0); landing = Math.max(landing, .5); break
+      case 'meteor': tremor = Math.max(tremor, .2); break
+      case 'topple': tremor = .4; boost = 1; break
+      case 'through': tremor = .22; boost = .6; break
       case 'bound': boost = 0.35; break
       case 'shatter':
         landing = 1.8
@@ -518,6 +527,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   function reset(skipIntro: boolean, size = 1) {
     air.reset()
     rifts.reset()
+    landmark.reset()
     warp = 0
     effects.clear()
     river.reset()
@@ -526,7 +536,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     framing = size
     steadyWindows = frameCount = elapsed = 0
     chase = skipIntro || reduced.matches ? 1 : 0
-    landing = bite = boost = tremor = crash = follow = intensity = moon = lift = 0
+    landing = bite = boost = tremor = crash = flinch = stage = follow = intensity = moon = lift = 0
   }
   function draw(run: Run, idle: boolean, dt: number, warm = false, ending = 0) {
     const reunion = run.won
@@ -588,13 +598,19 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     const strike = run.smash && run.reverseFalls && !reduced.matches ?
       smoothstep(s, axle + 1, ford - 5) * (1 - smoothstep(s, ford + 6, ford + 24)) : 0
     follow = damp(follow, run.x, 8, sceneDt)
-    framing = reduced.matches ? run.size : damp(framing, run.size, 4, sceneDt)
+    // In Safar the camera is slow to step back, so a spurt fills the screen before the road opens up again.
+    framing = reduced.matches || idle ? run.size : damp(framing, run.size, run.growth ? 1.55 : 4, sceneDt)
     // Let growth fill the frame. Gain more height than distance to keep the trail visible.
     const growth = framing - 1
-    const distance = 6.99 + growth * 1.94 + narrow * 3.38 + valley * 1.85 + portrait * 0.8 + overlook * 1.45
-    const height = 3.15 + growth * 2.21 + narrow * 1.56 + valley * (3.15 + growth) + portrait * 1.8 + overlook * 3.35 + strike * 2 - surge * .52
+    // Past Titan size he would hide the road, so look over his shoulder and further on.
+    // Knee-high, get right down behind him and let the street tower over both of you.
+    const small = run.growth ? Math.max(0, 1 - framing) : 0
+    const giant = run.growth ? Math.max(0, framing - 1.8) : 0
+    stage = damp(stage, run.arrived && !idle ? 1 : 0, reduced.matches ? 30 : 3.4, dt)
+    const distance = 6.99 + growth * 1.94 - small * (1.7 + 2.6 * narrow) + giant * .5 + stage * (2.4 + .5 * growth) + narrow * 3.38 + valley * 1.85 + portrait * 0.8 + overlook * 1.45
+    const height = 3.15 + growth * 2.21 - small * (.35 + 2 * narrow) + giant * 1.75 - stage * (1.6 + 1.9 * growth) + narrow * 1.56 + valley * (3.15 + growth) + portrait * 1.8 + overlook * 3.35 + strike * 2 - surge * .52
       + (run.kuan ? 2.05 * (1 - smoothstep(Math.abs(run.kuan.well.s - s), 24, 46)) : 0)
-    const shoulder = centered ? 0 : 2.56 - narrow * 1.57 + growth * (1.1 - narrow * 0.61)
+    const shoulder = centered && !stage ? 0 : 2.56 - narrow * 1.57 + growth * (1.1 - narrow * 0.61) + stage * (1.2 + growth * .9)
     const angle = lerp(1.29 - narrow * 0.79 + 0.034 * Math.sin(clock * 0.72), Math.atan2(shoulder, distance), mix)
     const arm = lerp(6.52 + 1.95 * narrow, Math.hypot(shoulder, distance), mix)
     const camZ = -s + Math.cos(angle + yaw) * arm
@@ -605,8 +621,8 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     camera.position.set(lerp(camX, clamp(camX, center - 4.5, center + 4.42), mix),
       anchor + lerp(1.19 + narrow * 0.97, height + lift * (0.28 + 0.55 * valley) - Math.sin(pitch) * distance * 0.52, mix) + shake, camZ)
     target.set(bend(s + 6) * mix + bend(s) * (1 - mix) + run.x * 0.68 + shoulder * mix * 0.2,
-      anchor + lerp(1.11 + narrow * 0.58, 0.75 + 0.44 * lift + 1.02 * growth + pitch * 3.8, mix),
-      -s + lerp(1.14 * (1 - narrow), -5.5, mix) - portrait * 2.6)
+      anchor + lerp(1.11 + narrow * 0.58, 0.75 + 0.44 * lift + 1.02 * growth + pitch * 3.8, mix) + stage * (3.4 - .1 * growth),
+      -s + lerp(1.14 * (1 - narrow), -5.5, mix) - portrait * 2.6 - giant * 2.3)
     camera.fov = lerp(42 + narrow * 19, 55 + narrow * 10 + rush * 6 + (reduced.matches ? 0 : valley * 6), mix) + portrait * 4
     // Frame both Rex and the run-out over the ford as the ramp camera settles.
     camera.position.y += altitude * (1.15 + .25 * lift)
@@ -665,12 +681,15 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     const retreat = falling ? 0 : crash * run.size * (reduced.matches ? 0.09 : 0.5)
     const drop = falling && !reduced.matches ? crash * crash * 7 : 0
     rex.root.visible = true
-    rex.root.position.set(x + Math.sin(yaw) * retreat, y + run.y - drop, -s + Math.cos(yaw) * retreat)
+    const blow = run.finale && run.finale.struck >= 0 ? (run.time - run.finale.struck) / .24 : 1
+    const lunge = blow < 1 ? (blow < .32 ? blow / .32 : 1 - (blow - .32) / .68) * (reduced.matches ? .2 : .62) * run.size : 0
+    const back = retreat + flinch * flinch * .3 * run.size * (reduced.matches ? .2 : 1) - lunge
+    rex.root.position.set(x + Math.sin(yaw) * back, y + run.y - drop, -s + Math.cos(yaw) * back)
     rex.root.rotation.set(0, Math.PI / 2 + yaw - run.vx * 0.024, run.launched ? (run.diving ? -0.16 : 0.04) : tilt, 'YXZ')
-    const echo = !run.safar || reduced.matches || idle || run.hit ? 0 : Math.max(warp, surge * .51, intensity * .75, smoothstep(run.rush, 0, 1) * .55)
+    const echo = !run.safar || reduced.matches || idle || run.hit ? 0 : run.era === 'past' ? warp : Math.max(warp, surge * .51, intensity * .75, smoothstep(run.rush, 0, 1) * .55)
     rex.echo(echo, clock, yaw)
     rex.weather(run.safar ? air.rain : 0, run.safar ? looks[air.here].dust : 0)
-    rex.pose(run, clock, idle || reunion, bite, landing, crash, boost, smoothstep(ending, 2.76, 3.9), reduced.matches)
+    rex.pose(run, clock, idle || reunion, bite, landing, Math.max(crash, .4 * flinch), boost, smoothstep(ending, 2.76, 3.9), reduced.matches)
     shadow.position.set(x, run.safar && run.inPool ? poolHeight(run) + .04 : y + .045, -s)
     shadow.rotation.set(-Math.PI / 2 + tilt, yaw, 0, 'YXZ')
     shadow.scale.setScalar(run.size)
@@ -700,9 +719,12 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     props.models.visible = !tableau
     wells(run, camera, clock, ending, reduced.matches, idle, shadow)
     landscape(run, camera, canvas.height, low || quality < .8)
+    past.update(run, clock, reduced.matches)
+    landmark.update(run, sceneDt, clock, idle, reduced.matches)
     effects.update(sceneDt, run, reduced.matches)
     tremor *= Math.exp(-dt * 13)
     bite = Math.max(0, bite - dt * 5.4)
+    flinch = Math.max(0, flinch - dt * 2.6)
     boost = Math.max(0, boost - dt * 1.56)
     landing = Math.max(0, landing - dt * 6.5)
     if (!renderer.shadowMap.autoUpdate && (idle || !(frameCount % 2))) renderer.shadowMap.needsUpdate = true

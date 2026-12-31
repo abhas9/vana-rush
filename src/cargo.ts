@@ -18,7 +18,6 @@ const delays: Record<Finisher, [number, number, number]> = {
   'Spin Shot': [.08, .24, .45], Boomerang: [.2, .31, .05],
   'Fruit Storm': [.17, .09, .34], Shockwave: [.08, .19, .08],
 }
-export const chargeMs = 320
 type Load = {
   s: number
   side: number
@@ -32,6 +31,7 @@ type Load = {
   bonus?: 'sling' | 'bank'
   runway?: number
 }
+type Press = 'light' | 'heavy' | 'hold'
 type Rally = { load: Load; phase: 'hub' | 'low' | 'high'; since: number; until: number; count: number }
 type Wave = {
   load: Load
@@ -108,15 +108,16 @@ export class Cargo {
   special?: { name: Finisher; start: number; side: number; count: number; slow: boolean }
   slowMotion = true
   private slowAt = -10
-  charged = false
   lastShot?: Shot
   shotAt = -1
   broken = 0
   beat = 0
   swung = -1
   side = 1
-  private taps: boolean[] = []
+  private taps: Press[] = []
   private landing?: 'single' | 'both'
+  private promised = false
+  private ploughAt = 0
   private volleyed = false
   private primedUntil = -1
   private buffered?: boolean
@@ -124,9 +125,9 @@ export class Cargo {
   interrupt() {
     this.rally = undefined
     this.followUp = this.special = undefined
-    this.charged = false
     this.taps.length = 0
     this.buffered = this.landing = undefined
+    this.promised = false
     this.volleyed = false
     this.primedUntil = -1
   }
@@ -208,8 +209,12 @@ export class Cargo {
     }
   }
 
-  tap(heavy = false) { this.taps.push(heavy) }
+  tap(heavy = false) { this.taps.push(heavy ? 'heavy' : 'light') }
+  // A thumb left on the glass: finish whatever that press just hit.
+  hold() { this.taps.push('hold') }
   land(wide: boolean) { this.landing = wide ? 'both' : 'single' }
+  // A tap that comes too early for a trick is kept for the landing.
+  promise() { this.promised = true }
 
   // The first handcart bursts just ahead of the feet. Reserve its real
   // pieces now so the normal landing wave can't hit them a second time.
@@ -232,11 +237,15 @@ export class Cargo {
     return u * u * (3 - 2 * u)
   }
 
+  // A strike never moves his feet, so an obstacle ahead is no reason to
+  // ignore a thumb. Prompts still wait for a clear road.
   private safe(run: Run) {
-    return !run.nearCollapse && !run.swing && !run.launched && !run.branch &&
-      !(run.level === 29 && run.levelDistance > 1675) &&
-      !(run.kuan && Math.abs(run.at - run.kuan.well.s) < 27) &&
-      !run.things.some(o => !o.used && o.s > run.at && o.s - run.at < Math.max(25, run.speed * .86) &&
+    return !run.swing && !run.launched && !(run.level === 29 && run.levelDistance > 1675)
+  }
+
+  clear(run: Run) {
+    return !run.nearCollapse && !(run.kuan && Math.abs(run.at - run.kuan.well.s) < 27) &&
+      !run.things.some(o => !o.used && !o.gold && o.s > run.at && o.s - run.at < Math.max(25, run.speed * .86) &&
         (o.kind === 'low' || o.kind === 'arch' || o.kind === 'rock' || o.kind === 'fork'))
   }
 
@@ -252,13 +261,13 @@ export class Cargo {
   }
 
   ready(run: Run, reach = 32) {
-    if (run.y || run.diving || !this.safe(run)) return
+    if (run.y || run.diving || !this.safe(run) || !this.clear(run)) return
     return this.rally?.load ?? this.target(run, reach)
   }
 
   shortcutCart(run: Run) {
-    if (this.rally || this.followUp || this.waves.some(w => w.relay)) return
-    const pile = this.ready(run)
+    if (run.y || run.diving || this.rally || this.followUp || this.waves.some(w => w.relay)) return
+    const pile = this.target(run, 32)
     if (pile?.shortcut && !pile.taken) return pile
   }
 
@@ -332,8 +341,8 @@ export class Cargo {
   }
 
   private unleash(run: Run, pile: Load, name: Finisher) {
-    const previous = this.followUp?.count ?? 0
-    this.followUp = undefined
+    const previous = this.followUp?.count ?? (this.rally?.load === pile ? this.rally.count : 0)
+    this.followUp = this.rally = undefined
     this.primedUntil = -1
     // Reserve all remaining targets together. A fourth tap can overlap
     // the third hit, but each piece can only belong to one wave.
@@ -412,6 +421,24 @@ export class Cargo {
     this.rally = { load, phase: 'hub', since: time, until: time + 1.2, count }
   }
 
+  // Rush does the smashing for him: carts go up in one hit, shelves as he
+  // draws level. Speed and wreckage come from the same thumb.
+  private plough(run: Run) {
+    if (this.rally || run.time < this.ploughAt || this.waves.some(w => w.relay)) return
+    const cart = this.shortcutCart(run)
+    if (cart?.shortcut) {
+      if (cart.s - run.at < 15 + run.size) this.unleash(run, cart, cart.shortcut)
+      return
+    }
+    if (this.followUp) {
+      if (run.time - this.shotAt > .2) this.unleash(run, this.followUp.load, this.followUp.name)
+      return
+    }
+    if (!this.target(run, 11 + 2 * run.size)) return
+    this.ploughAt = run.time + .24
+    this.strike(run, false, false, true)
+  }
+
   private play(run: Run) {
     if (this.followUp && (run.time > this.followUp.until || run.y || run.diving)) this.followUp = undefined
     if (this.special && run.time - this.special.start > 1) this.special = undefined
@@ -434,8 +461,10 @@ export class Cargo {
     else if (run.y || run.diving) this.primedUntil = -1
     else if (this.landing) this.strike(run, true, this.landing === 'both')
     else if (this.taps.length) {
-      for (const heavy of this.taps) {
+      for (const press of this.taps) {
+        const heavy = press !== 'light'
         if (this.waves.some(w => w.relay)) this.buffered ??= heavy
+        else if (press === 'hold' && this.rally?.phase === 'hub') this.unleash(run, this.rally.load, this.rally.load.shortcut!)
         else if (this.rally) {
           if (!this.follow(run, heavy)) this.strike(run, false, false)
         } else if (this.followUp) {
@@ -443,15 +472,20 @@ export class Cargo {
         } else {
           const cart = heavy ? this.shortcutCart(run) : undefined
           if (cart?.shortcut) this.unleash(run, cart, cart.shortcut)
-          else this.strike(run, false, false)
+          else if (press !== 'hold') this.strike(run, false, false)
         }
       }
     } else if (run.time <= this.primedUntil) this.strike(run, false, false, true)
+    else if (run.sprinting) this.plough(run)
   }
 
   update(run: Run, dt: number) {
     if (!this.rally && !this.followUp && !this.special && !this.taps.length && !this.landing &&
-      run.time > this.primedUntil && !this.waves.length) return
+      run.time > this.primedUntil && !this.waves.length && !this.promised && !run.sprinting) return
+    if (this.promised && !run.y) {
+      this.promised = false
+      if (!run.diving) this.landing ??= 'single'
+    }
     const safe = this.safe(run) && !run.events.some(e => e.cue === 'blocked' || e.cue === 'graze' || e.cue === 'shatter')
     if (safe) this.play(run)
     else {
@@ -489,6 +523,7 @@ export class Cargo {
         const last = wave.heavy && !wave.relay && wave.next === wave.end - 1
         if (p.s + (last ? 3.6 : 0) > wave.front) break
         p.broken = true
+        p.brokeAt = run.time
         wave.next++
         this.broken++
         run.events.push({ cue: 'burst', piece: p })

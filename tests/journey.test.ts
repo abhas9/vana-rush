@@ -72,7 +72,7 @@ test('the canal fruit only leads over the opening after a square wagon hit', () 
   }
 })
 
-test('classic chapters migrate; stars, best time and best score accumulate independently across retries', () => {
+test('stars, best time and biggest bill add up across retries; older saves keep stars but not records', () => {
   const saves = new Map([['vana.safar.1', JSON.stringify({ reached: 3, tapes: 5, home: false })]])
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
     getItem: (key: string) => saves.get(key) ?? null, setItem: (key: string, value: string) => saves.set(key, value),
@@ -83,39 +83,26 @@ test('classic chapters migrate; stars, best time and best score accumulate indep
     assert.equal(journey.tapes, 5)
     assert.equal(totalStars(journey), 0)
     const par = levels[15].par
-    const splits = [14, 29, 43, 58]
-    assert.equal(completeLevel(journey, 15, par + 1, true, 4000, { moves: ['drag', 'whip'], perfects: 1 }, splits), 5)
-    assert.equal(completeLevel(journey, 15, par, false, 1200, { moves: ['whip'], perfects: 0 }), 3)
-    completeLevel(journey, 0, 87, false, 800)
+    assert.equal(completeLevel(journey, 15, par + 1, true, 4_200_000), 5)
+    assert.equal(completeLevel(journey, 15, par, false, 1_200_000), 3)
+    completeLevel(journey, 0, 87, false, 800_000)
     storeJourney(journey)
     const saved = loadJourney()
     assert.equal(saved.unlocked, 16)
     assert.equal(saved.best[15], par)
-    assert.deepEqual(saved.udaanSplits[15], [...splits, par + 1], 'a faster non-clean run must not replace the clean splits')
-    completeLevel(saved, 15, par - 1, false, 2000, undefined, [15, 29, 42, 54])
-    assert.deepEqual(saved.udaanSplits[15], [15, 29, 42, 54, par - 1])
-    assert.equal(saved.scores[15], 4000)
-    assert.deepEqual(saved.lines[15], { moves: ['drag', 'whip'], perfects: 1 })
+    assert.equal(saved.bills[15], 4_200_000)
     assert.equal(totalStars(saved), 4)
-    saves.delete('vana.safar.3')
-    const previous = JSON.stringify({ reached: 2, unlocked: 12, tapes: 3, stars: [5, 7], best: [71], scores: [19800] })
-    saves.set('vana.safar.2', previous)
+    saves.delete('vana.safar.4')
+    const previous = JSON.stringify({ reached: 2, unlocked: 12, tapes: 3, home: false, stars: [5, 7], best: [71], scores: [19800] })
+    saves.set('vana.safar.3', previous)
     const rerouted = loadJourney()
     assert.equal(rerouted.unlocked, 12)
     assert.equal(rerouted.tapes, 3)
     assert.equal(totalStars(rerouted), 5)
     assert.equal(rerouted.best[0], 0)
-    assert.equal(rerouted.scores[0], 0)
+    assert.equal(rerouted.bills[0], 0)
     storeJourney(rerouted)
-    assert.equal(saves.get('vana.safar.2'), previous)
-    saves.delete('vana.safar.3')
-    saves.delete('vana.safar.2')
-    saves.set('vana.safar.1', JSON.stringify({ reached: 5, tapes: 63, home: true, stars: [7], best: [142], scores: [33000] }))
-    const migrated = loadJourney()
-    assert.equal(migrated.unlocked, 29)
-    assert.equal(totalStars(migrated), 3)
-    assert.equal(migrated.best[0], 0)
-    assert.equal(migrated.scores[0], 0)
+    assert.equal(saves.get('vana.safar.3'), previous, 'the older save is an archive')
   } finally {
     Reflect.deleteProperty(globalThis, 'localStorage')
   }

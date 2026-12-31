@@ -70,7 +70,7 @@ test('early second swipe loads the next crest; the volley starts before touchdow
     }
   }
   assert.ok(high > 8 && early)
-  assert.equal(r.ranks.guard, 1)
+  assert.equal(r.growth!.hits, 0)
   assert.deepEqual(r.lines!.best?.moves, ['drag', 'whip'])
   assert.equal(r.cargo!.broken, seen.size)
 })
@@ -89,11 +89,10 @@ test('direct hits accelerate the Ring Road row, taper over the seam and never re
     assert.ok(x ? run.speed < 27 : run.speed > 34)
     while (run.distance < 398) drive(run, x)
     assert.equal(run.udaan!.carrying, false)
-    assert.equal(run.udaan!.splits.length, 1)
   }
   const hit = Run.journey()
   while (hit.at < 235) drive(hit)
-  assert.equal(hit.udaan!.clean, false)
+  assert.equal(hit.growth!.hits, 1)
   assert.equal(hit.udaan!.carrying, false)
 })
 

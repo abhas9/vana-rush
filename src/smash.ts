@@ -16,6 +16,7 @@ export interface Piece {
   cargo?: { scale: number; deckEnd?: boolean }
   thickness: number
   broken: boolean
+  brokeAt?: number
 }
 
 // A separate, non-blocking layer: a pot cannot mask a collision, award Guard,
@@ -86,6 +87,7 @@ export class SmashLane {
 
   private burst(run: Run, piece: Piece) {
     piece.broken = true
+    piece.brokeAt = run.time
     run.events.push({ cue: 'burst', piece })
   }
 
@@ -114,14 +116,15 @@ export class SmashLane {
       const pace = run.udaan?.fastRow ? run.speed : 23.6 + 5.2 * this.next / this.pieces.length
       this.front += pace * dt
     }
-    const reach = stomp ? run.reach : 1.2 + .57 * run.size
+    // A small Rex still sweeps a whole row: his run makes up for his size.
+    const size = Math.max(1, run.size), reach = stomp ? run.reach : 1.2 + .57 * size
     while (this.next < this.pieces.length) {
       const p = this.pieces[this.next]
       const chain = this.front >= 0 && p.s <= this.front
       if (!chain && p.s > at + reach) break
       const lane = flanking ? 0 : p.x
       const radius = flanking ? 3.7 : this.pattern === 'wall' ? 2.8 : p.side ? 1.42 : 1.26
-      const hit = (run.y < 1.26 || flanking) && Math.abs(run.x - lane) <= (stomp ? run.reach : radius + .25 * run.size)
+      const hit = (run.y < 1.26 || flanking) && Math.abs(run.x - lane) <= (stomp ? run.reach : radius + .25 * size)
       if (chain || (hit && p.s >= at - 1)) {
         if (domino && this.front < 0) this.front = p.s
         this.burst(run, p)

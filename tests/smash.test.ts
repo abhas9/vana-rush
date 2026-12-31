@@ -3,7 +3,6 @@ import { test } from 'node:test'
 import { Run, action, length, bridge } from '../src/run.ts'
 import { levels, levelsPerChapter } from '../src/levels.ts'
 import { Tutorial } from '../src/tutorial.ts'
-import { MobileControls } from '../src/mobile.ts'
 
 function to(run: Run, distance: number) {
   while (run.levelDistance < distance && !run.finished && !run.hit) run.step(0, false)
@@ -54,60 +53,7 @@ test('the next Shutters Up hub opens on impact and accepts one early follow-up',
   assert.ok(receiver.sling!.pieces.some(p => p.broken))
 })
 
-test('a late hold lifts the same wheel but cannot turn into another hit after timeout', () => {
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: { isSecureContext: false } })
-  const point = (timeStamp: number) => ({ timeStamp, clientX: 90, clientY: 300, pointerId: 2 }) as PointerEvent
-  try {
-    for (const duration of [319, 320, 1400]) {
-      const run = Run.journey(), input = new MobileControls()
-      to(run, 36)
-      run.tap()
-      run.step(0, false)
-      input.begin(point(0), run)
-      for (let i = 0; i < duration * .06; i++) run.step(0, false)
-      input.release(point(duration), run)
-      run.step(0, false)
-      if (duration === 1400) {
-        assert.equal(run.cargo!.broken, 1)
-        assert.equal(run.cargo!.rally, undefined)
-      } else assert.equal(run.cargo!.rally?.phase, duration === 320 ? 'high' : 'low')
-    }
-  } finally {
-    Reflect.deleteProperty(globalThis, 'window')
-  }
-})
-
-test('a charge can turn into a jump or Stomp without firing a heavy attack', () => {
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: { isSecureContext: false } })
-  const point = (timeStamp: number, clientY = 0) => ({ timeStamp, clientY, clientX: 100, pointerId: 1 }) as PointerEvent
-  try {
-    for (const dive of [false, true]) {
-      const run = Run.journey(), input = new MobileControls()
-      input.select('touch')
-      to(run, 35)
-      run.tap()
-      run.step(0, false)
-      input.begin(point(10), run)
-      to(run, 43)
-      assert.ok(input.charged(run, 340))
-      input.release(point(380, -40), run)
-      run.step(0, false)
-      assert.ok(run.y)
-      assert.equal(run.cargo!.broken, 1)
-      assert.equal(run.cargo!.rally?.phase, 'high')
-      to(run, 50)
-      input.begin(point(700), run)
-      input.release(point(775, dive ? 40 : 0), run)
-      to(run, 65)
-      assert.equal(run.cargo!.lastShot, dive ? 'Drop Shot' : 'Gully Six')
-      assert.equal(run.lines!.best, undefined)
-    }
-  } finally {
-    Reflect.deleteProperty(globalThis, 'window')
-  }
-})
-
-test('a loose wheel rolls out on timeout, but an interrupted charge cannot prime the next rack', () => {
+test('a loose wheel rolls out on timeout', () => {
   const run = Run.journey(), cargo = run.cargo!
   to(run, 32)
   run.tap()
@@ -117,20 +63,19 @@ test('a loose wheel rolls out on timeout, but an interrupted charge cannot prime
   assert.equal(cargo.rally, undefined)
   assert.equal(cargo.lastShot, undefined)
   assert.ok(cargo.broken > 6)
-  to(run, 124)
-  run.tap()
-  run.step(0, false)
-  assert.ok(run.cargo!.rally)
-  run.things.unshift({ kind: 'low', s: run.at + 8, x: 0, half: 5.9, lift: 0, used: false })
-  run.tap(-1, true)
-  run.step(0, false)
-  assert.equal(cargo.rally, undefined)
-  assert.equal(cargo.lastShot, undefined)
-  to(run, 143)
-  assert.equal(run.ranks.guard, 0)
 })
 
-test('a fourth tap spins the tyre through the remaining cargo without changing gameplay', () => {
+test('a strike still lands with spikes ahead', () => {
+  const run = Run.journey()
+  to(run, 36)
+  run.things.unshift({ kind: 'low', s: run.at + 12, x: 0, half: 5.9, lift: 0, used: false })
+  run.tap()
+  run.step(0, false)
+  assert.equal(run.cargo!.broken, 1)
+  assert.equal(run.cargo!.ready(run), undefined, 'but nothing prompts for one')
+})
+
+test('a fourth tap spins the tyre through the remaining cargo and all of it feeds Rex and the bill', () => {
   const plain = Run.journey(), run = Run.journey()
   function advance(s: number) {
     while (run.at < s && !run.hit) {
@@ -157,10 +102,11 @@ test('a fourth tap spins the tyre through the remaining cargo without changing g
   assert.equal(run.cargo!.special?.name, 'Spin Shot')
   assert.equal(run.cargo!.broken, 98)
   assert.equal(plain.cargo!.broken, 0)
-  for (const key of ['distance', 'time', 'score', 'energy', 'speed', 'lead', 'combo', 'crushed', 'wrecked', 'skillCount'] as const) {
+  for (const key of ['distance', 'time', 'lead', 'combo', 'crushed', 'wrecked'] as const) {
     assert.equal(run[key], plain[key], key)
   }
-  assert.deepEqual(run.things, plain.things)
+  assert.ok(run.growth!.size > plain.growth!.size + .3)
+  assert.ok(run.bill!.total > plain.bill!.total)
   assert.equal(run.lines!.best, undefined)
 })
 
@@ -183,36 +129,6 @@ test('one extra tap completes each shot, breaking the near, far and high loads e
     }
     assert.equal(expected.size, 0)
     assert.equal(cargo.followUp, undefined)
-  }
-})
-
-test('one hold picks the cart finisher; steering instead of releasing cancels it', () => {
-  Object.defineProperties(globalThis, {
-    window: { configurable: true, value: { isSecureContext: false } },
-    innerWidth: { configurable: true, value: 390 },
-  })
-  const point = (timeStamp: number, clientX = 100) => ({ pointerId: 1, clientX, clientY: 360, timeStamp }) as PointerEvent
-  try {
-    for (const [i, name] of [[0, 'Spin Shot'], [5, 'Fruit Storm'], [12, 'Shockwave'], [20, 'Boomerang']] as const) {
-      const run = Run.journey(Math.floor(i / 5), i % 5), input = new MobileControls()
-      input.select('touch')
-      // Begin slightly early on Ring Road; the hold is ready as the cart arrives.
-      to(run, i === 0 ? 24 : 5)
-      input.begin(point(0), run)
-      input.move(point(330, 137), run)
-      input.release(point(340), run)
-      run.step(0, false)
-      assert.equal(run.cargo!.special, undefined)
-      input.begin(point(400), run)
-      for (let tick = 0; tick < 20; tick++) run.step(0, false)
-      assert.ok(input.charged(run, 730))
-      input.release(point(750), run)
-      run.step(0, false)
-      assert.equal(run.cargo!.special?.name, name)
-    }
-  } finally {
-    Reflect.deleteProperty(globalThis, 'window')
-    Reflect.deleteProperty(globalThis, 'innerWidth')
   }
 })
 
@@ -239,42 +155,6 @@ test('combo slow-mo eases off, respects the toggle and stops immediately at a ha
   hazard.things.unshift({ kind: 'low', s: hazard.at + 8, x: 0, half: 5.9, lift: 0, used: false })
   hazard.step(0, false)
   assert.equal(hazard.timeScale, 1)
-  assert.equal(hazard.cargo!.special, undefined)
-})
-
-test('a held steering finger can coexist with a second tap; drag, swipe, pause and cancel cannot smash', () => {
-  const point = (pointerId: number, clientX = 0, clientY = 0) => ({ pointerId, clientX, clientY, timeStamp: 10 }) as PointerEvent
-  Object.defineProperties(globalThis, {
-    window: { value: { isSecureContext: false }, configurable: true },
-    innerWidth: { value: 390, configurable: true },
-  })
-  try {
-    const run = Run.journey()
-    while (run.at < 36) run.step(0, false)
-    const input = new MobileControls()
-    input.begin(point(1), run)
-    input.move(point(1, 12), run)
-    input.begin(point(2), run)
-    input.release(point(2), run)
-    run.step(0, false)
-    assert.ok(input.direction(run) > 0)
-    assert.equal(run.cargo!.broken, 1)
-    input.release(point(1), run)
-    input.begin(point(3), run)
-    input.release(point(3, 0, 40), run)
-    assert.ok(run.autoDuck)
-    input.begin(point(4), run)
-    input.end(4, true)
-    input.release(point(4), run)
-    input.begin(point(5), run)
-    input.releaseDrag()
-    input.release(point(5), run)
-    run.step(0, false)
-    assert.equal(run.cargo!.broken, 1)
-  } finally {
-    Reflect.deleteProperty(globalThis, 'window')
-    Reflect.deleteProperty(globalThis, 'innerWidth')
-  }
 })
 
 test('the next strike survives the wait between shelves, but not a retry or mode switch', () => {
@@ -343,7 +223,7 @@ test('every Safar run-out leaves the next hazard visible, including across the s
   for (const run of [new Tutorial(), Run.midnight(), new Run(0)]) assert.equal(run.smash, undefined)
 })
 
-test('lining up the matkas accelerates fifty individual impacts without score, saves or immunity', () => {
+test('lining up the matkas accelerates fifty individual impacts without saves or immunity', () => {
   function sweep(x: number) {
     const run = Run.journey()
     run.distance = 270
@@ -364,10 +244,8 @@ test('lining up the matkas accelerates fifty individual impacts without score, s
   run.distance = run.lap * length + 245
   run.things = []
   run.lead = 0
-  const score = run.score
   for (let i = 0; i < 240 && !run.hit; i++) run.step(0, true)
   assert.ok(run.smash!.contains(run.at) && run.smash!.pieces.some(p => p.broken))
-  assert.equal(run.score, score)
   assert.equal(run.hit?.kind, 'collapse')
 })
 

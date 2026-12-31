@@ -1,10 +1,11 @@
 import { bridge, clamp, edge, openingGate, type Run } from './run.ts'
-import { chargeMs, type Cargo } from './cargo.ts'
 
 export type Scheme = 'tilt' | 'touch' | 'buttons'
 type MotionAPI = typeof DeviceOrientationEvent & { requestPermission?: () => Promise<PermissionState> }
 const preference = 'vana.controls.1'
 const lessons = 'vana.lessons.1'
+export const holdMs = 190
+export const heavyMs = 240
 
 // Project gravity onto the screen's right edge, not the device's portrait X axis.
 function roll(beta: number, gamma: number) {
@@ -15,18 +16,33 @@ function roll(beta: number, gamma: number) {
   return Math.asin(sideways) / rad * (angle === 180 || angle === 270 || angle === -90 ? -1 : 1)
 }
 
+interface Finger {
+  x: number
+  y: number
+  start: number
+  down: number
+  dragging: boolean
+  // A loose wheel has to tell a tap from a hold. Every other press lands at once.
+  waiting: boolean
+  held: boolean
+  rush: boolean
+  // The last swipe, so one thumb can jump, stomp and jump again without lifting.
+  swiped: -1 | 0 | 1
+  swipedAt: number
+  trail: { t: number; y: number }[]
+}
+
 export class MobileControls {
   readonly canTilt = window.isSecureContext && typeof DeviceOrientationEvent !== 'undefined'
   scheme: Scheme = this.canTilt ? 'tilt' : 'touch'
   sensitivity = 'Normal'
   private granted = false
   private center?: number
+  private smooth?: number
+  private heard = 0
   private tilt = 0
   private target?: number
-  private fingers = new Map<number, {
-    x: number; y: number; start: number; dragging: boolean; down: number; flight?: number
-    load?: ReturnType<Cargo['ready']>; rally?: Cargo['rally']
-  }>()
+  private fingers = new Map<number, Finger>()
   private learned = new Set<string>()
 
   constructor() {
@@ -43,6 +59,10 @@ export class MobileControls {
   get gestures() { return this.scheme !== 'buttons' }
   get steering() { return this.scheme === 'tilt' ? 'Tilt' : 'Drag' }
   get needsTutorial() { return !this.learned.has('tutorial') }
+  get rushing() {
+    for (const finger of this.fingers.values()) if (finger.rush) return true
+    return false
+  }
 
   setSensitivity(value: string) {
     this.sensitivity = value
@@ -72,10 +92,21 @@ export class MobileControls {
     const { beta, gamma } = event
     if (beta == null || gamma == null || !Number.isFinite(beta) || !Number.isFinite(gamma)) return
     const angle = roll(beta, gamma)
+    // A tap jolts the phone. Take that out without adding lag you can feel.
+    const dt = clamp((event.timeStamp - this.heard) / 1000, 0, .1)
+    this.heard = event.timeStamp
+    this.smooth = this.smooth === undefined ? angle : this.smooth + (angle - this.smooth) * (1 - Math.exp(-dt / .028))
     this.center ??= angle
-    const delta = angle - this.center
     const range = this.sensitivity === 'Quick' ? 8 : this.sensitivity === 'Gentle' ? 18 : 12
-    this.tilt = Math.sign(delta) * clamp((Math.abs(delta) - 2.5) / range, 0, 1)
+    // Leaning past full lock drags the centre along, so turning back answers
+    // at once instead of unwinding the extra lean first.
+    const lock = range + 4.5
+    this.center = clamp(this.center, this.smooth - lock, this.smooth + lock)
+    const delta = this.smooth - this.center
+    // Hands drift. Follow them slowly while he is running straight.
+    if (Math.abs(delta) < 4) this.center += delta * (1 - Math.exp(-dt / 5))
+    const lean = clamp((Math.abs(delta) - 1.8) / range, 0, 1)
+    this.tilt = Math.sign(delta) * lean ** 1.15
   }
 
   async enableTilt() {
@@ -106,7 +137,7 @@ export class MobileControls {
 
   reset() {
     window.removeEventListener('deviceorientation', this.orient)
-    this.center = this.target = undefined
+    this.center = this.smooth = this.target = undefined
     this.tilt = 0
     this.fingers.clear()
   }
@@ -120,58 +151,78 @@ export class MobileControls {
   }
 
   begin(e: PointerEvent, run: Run) {
+    const waiting = !run.y && !!run.cargo?.rally
     this.fingers.set(e.pointerId, {
-      x: e.clientX, y: e.clientY, start: run.x, dragging: false, down: e.timeStamp,
-      flight: run.y ? run.tailTap?.takeoff : run.lines?.takeoff,
-      // A thumb can start charging just before the cart enters tap range.
-      load: run.cargo?.ready(run, 39), rally: run.cargo?.rally,
+      x: e.clientX, y: e.clientY, start: run.x, down: e.timeStamp, dragging: false, waiting,
+      held: false, rush: false, swiped: 0, swipedAt: -Infinity, trail: [{ t: e.timeStamp, y: e.clientY }],
     })
+    if (!waiting) this.tap(run)
+  }
+
+  private tap(run: Run, heavy = false) {
+    run.tap(run.y ? run.tailTap?.takeoff : run.lines?.takeoff, heavy)
   }
 
   move(e: PointerEvent, run: Run) {
     const finger = this.fingers.get(e.pointerId)
-    if (!finger) return
+    if (!finger || !this.gestures || e.pointerType === 'mouse') return
     const dx = e.clientX - finger.x, dy = e.clientY - finger.y
-    if (dx * dx + dy * dy > 16 * 16) finger.flight = undefined
-    if (!this.gestures || e.pointerType === 'mouse') {
-      if (Math.abs(dx) > 9) finger.flight = undefined
-      return
-    }
-    if (!finger.dragging && Math.abs(dy) >= 22 && Math.abs(dy) > 1.25 * Math.abs(dx)) {
-      this.fingers.delete(e.pointerId)
-      if (dy < 0) run.jump(false)
+    const steers = this.scheme === 'touch'
+    if (!finger.dragging && this.swipe(finger, e, dx, dy, steers)) {
+      finger.waiting = false
+      if (finger.swiped < 0) run.jump(false)
       else run.swipeDown()
-    } else if (this.scheme === 'touch' && (finger.dragging || (Math.abs(dx) > 9 && Math.abs(dx) > 1.25 * Math.abs(dy)))) {
+    } else if (steers && !finger.swiped && (finger.dragging || (Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(dy)))) {
       finger.dragging = true
-      finger.flight = undefined
       const width = clamp(innerWidth * 0.26, 86, 125)
       this.target = clamp(finger.start + dx * edge / width, -edge, edge)
+    }
+  }
+
+  // The first swipe of a touch only needs distance. After that the thumb is
+  // still down, so it has to be a flick: drifting back to rest isn't a stomp.
+  private swipe(finger: Finger, e: PointerEvent, dx: number, dy: number, steers: boolean) {
+    const { trail } = finger, now = e.timeStamp
+    trail.push({ t: now, y: e.clientY })
+    while (trail.length > 2 && now - trail[0].t > 90) trail.shift()
+    let way: -1 | 1
+    if (!finger.swiped) {
+      if (Math.abs(dy) < 18 || Math.abs(dy) < Math.abs(dx) * (steers ? 1.1 : .7)) return false
+      way = dy < 0 ? -1 : 1
+    } else {
+      if (now - finger.swipedAt < 110) return false
+      const flick = e.clientY - trail[0].y, dt = Math.max(16, now - trail[0].t)
+      if (Math.abs(flick) < 24 || Math.abs(flick) / dt < .42) return false
+      way = flick < 0 ? -1 : 1
+      // The tail end of the same swipe.
+      if (way === finger.swiped && now - finger.swipedAt < 240) return false
+    }
+    finger.swiped = way
+    finger.swipedAt = now
+    trail.length = 0
+    trail.push({ t: now, y: e.clientY })
+    return true
+  }
+
+  // Once per frame: a thumb that stays down is a Rush, and finishes the cart it hit.
+  tick(run: Run, now: number) {
+    if (!this.gestures) return
+    for (const finger of this.fingers.values()) {
+      const age = now - finger.down
+      if (age >= holdMs && !finger.dragging) finger.rush = true
+      if (finger.held || age < heavyMs || finger.dragging || finger.swiped) continue
+      finger.held = true
+      if (finger.waiting) this.tap(run, true)
+      else run.hold()
+      finger.waiting = false
     }
   }
 
   release(e: PointerEvent, run: Run) {
     this.move(e, run)
     const finger = this.fingers.get(e.pointerId)
-    if (finger?.flight !== undefined) {
-      const ms = e.timeStamp - finger.down
-      if (finger.flight === -1 && ms >= chargeMs) {
-        // A hold cannot migrate to a new cart after a hazard or timeout.
-        if (finger.load && finger.load === run.cargo?.ready(run) && (!finger.rally || finger.rally === run.cargo.rally)) {
-          run.tap(-1, true)
-        }
-      } else if (finger.flight === -1 || ms <= 300) run.tap(finger.flight)
-    }
+    if (finger?.waiting && !finger.dragging) this.tap(run)
     this.end(e.pointerId)
-  }
-
-  charged(run: Run, now: number) {
-    if (!run.cargo || run.y || !this.fingers.size) return false
-    const load = run.cargo.rally?.load ?? run.cargo.shortcutCart(run)
-    if (!load) return false
-    for (const finger of this.fingers.values()) {
-      if (finger.flight === -1 && finger.load === load && now - finger.down >= chargeMs) return true
-    }
-    return false
   }
 
   end(id: number, cancelled = false) {

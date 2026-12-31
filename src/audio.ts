@@ -4,6 +4,22 @@ import type { Piece } from './smash'
 // Slots in the local Foley reel, 640 ms apart including release tails.
 const clips = { clay: 0, bamboo: 3, wood: 4, metal: 5, water: 6, melon: 7, gulal: 8, flowers: 9, stone: 10, strike: 11 }
 
+// The second reel, recorded for Safar: start and length in seconds.
+const reel = {
+  melon1: [0.05, 0.6], melon2: [0.7, 0.45], melon3: [1.2, 0.7], clay1: [1.95, 0.5], clay2: [2.5, 0.5],
+  crate1: [3.05, 0.5], crate2: [3.6, 0.5], bamboo: [4.15, 0.4], car1: [4.6, 1.2], car2: [5.85, 0.7],
+  glass: [6.6, 0.8], step: [7.45, 0.55], thud: [8.05, 0.5], chirp: [8.6, 0.65], roarMid: [9.3, 1.25],
+  roarBig: [10.6, 1.82], grow: [12.47, 1.05], shrink: [13.57, 0.6], collapse: [14.22, 3.2], punch1: [17.47, 0.7],
+  punch2: [18.22, 0.7], water: [18.97, 0.6], gild: [19.62, 0.6], petals: [20.27, 0.6], swipe: [20.92, 0.4],
+  printer: [21.37, 0.95], till: [22.37, 0.8], pop: [23.22, 0.35],
+} as const
+type Clip = keyof typeof reel
+const breaks: Partial<Record<Piece['kind'], Clip[]>> = {
+  melon: ['melon1', 'melon3', 'melon2'], clay: ['clay1', 'clay2'], wood: ['crate1'], bamboo: ['bamboo'], water: ['water'], flowers: ['petals'],
+}
+// Back-to-back smashes climb this ladder, so a whole shelf plays a run of notes.
+const ladder = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24]
+
 const scores = [
   { root: 65.41, scale: [1, 1.125, 1.2, 1.5, 1.6], drone: [1, 1.5, 2], pace: [0, 6, 10] },
   { root: 73.42, scale: [1, 1.125, 1.25, 1.5, 1.6667], drone: [1, 1.5, 2], pace: [0, 3, 6, 8, 11, 14] },
@@ -17,8 +33,13 @@ export class Sound {
   private ctx = new AudioContext()
   private mix = this.ctx.createGain()
   private output = this.ctx.createGain()
+  private squeeze = this.ctx.createDynamicsCompressor()
   private music = this.ctx.createGain()
   private bank?: AudioBuffer
+  private crunch?: AudioBuffer
+  private rung = 0
+  private rungAt = 0
+  private fist = 0
   private loading = false
   private variation = 0
   private lastBurst = -1
@@ -33,12 +54,13 @@ export class Sound {
   private train?: Thing
   private beam?: Thing
   private lastAccent = -1
+  private lastGild = -1
   private started = false
 
   constructor() {
     const data = this.noise.getChannelData(0)
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-    this.mix.connect(this.ctx.createDynamicsCompressor()).connect(this.output).connect(this.ctx.destination)
+    this.mix.connect(this.squeeze).connect(this.output).connect(this.ctx.destination)
     this.music.connect(this.mix)
     this.filter.frequency.value = 735
     this.wind.gain.value = 0
@@ -57,7 +79,14 @@ export class Sound {
       }
     }
     // Leave room for the crack and low-end thump arriving on the same sample.
-    this.output.gain.value = safar ? .8 : 1
+    this.output.gain.value = safar ? .92 : 1
+    // The default squeeze flattens a smash to the level of a footstep. Safar only catches peaks.
+    const { threshold, ratio, knee, attack, release } = this.squeeze
+    threshold.value = safar ? -10 : -24
+    ratio.value = safar ? 5 : 12
+    knee.value = safar ? 9 : 30
+    attack.value = .003
+    release.value = safar ? .11 : .25
     this.mix.gain.setTargetAtTime(on ? 0.75 : 0, this.ctx.currentTime, 0.018)
   }
 
@@ -74,6 +103,32 @@ export class Sound {
       .then(buffer => { this.bank = buffer })
       .catch(() => { /* Keep synthesised impacts when offline or decoding fails. */ })
       .finally(() => { this.loading = false })
+    fetch(new URL('crunch.mp3', document.baseURI))
+      .then(response => response.arrayBuffer())
+      .then(bytes => this.ctx.decodeAudioData(bytes))
+      .then(buffer => { this.crunch = buffer })
+      .catch(() => { /* The first reel still covers every hit. */ })
+  }
+
+  private play(clip: Clip, volume: number, pan = 0, rate = 1, delay = 0) {
+    if (!this.crunch) return false
+    const source = this.ctx.createBufferSource()
+    source.buffer = this.crunch
+    source.playbackRate.value = rate * (.97 + Math.random() * .06)
+    const amp = this.ctx.createGain()
+    amp.gain.value = volume
+    const stereo = this.ctx.createStereoPanner()
+    stereo.pan.value = Math.max(-.82, Math.min(.82, pan))
+    source.connect(amp).connect(stereo).connect(this.mix)
+    const [start, length] = reel[clip]
+    source.start(this.ctx.currentTime + delay, start, length)
+    return true
+  }
+
+  // The bill prints, then the till opens on the total.
+  bill(rows: number) {
+    this.play('printer', .4, 0, 1.05, .1)
+    this.play('till', .55, 0, 1, .42 + rows * .095)
   }
 
   private softenMusic() {
@@ -110,7 +165,14 @@ export class Sound {
     const pan = fast ? (index % 2 ? -.53 : .53) : cargo ? side * .54 : side ? .48 * (index % 2 ? -1 : 1) : x * .21
     if (cargo?.deckEnd) this.sample('bamboo', .36, pan, .84, .025)
     const pitch = kind === 'gulal' ? 2 ** ((index - 3) / 12) : kind === 'clay' ? .95 + index * .004 : 1.07 - thickness * .1
-    this.sample(kind, kind === 'clay' ? .43 : .53, pan, pitch)
+    this.rung = t - this.rungAt > .55 ? 0 : this.rung + (t - this.rungAt > .06 ? 1 : 0)
+    if (!this.rung || t - this.rungAt > .06) {
+      this.rungAt = t
+      this.play('pop', .2, pan, .8 * 2 ** (ladder[Math.min(ladder.length - 1, this.rung)] / 12))
+    }
+    const takes = breaks[kind]
+    const crisp = takes && this.play(takes[this.variation++ % takes.length], kind === 'melon' ? .5 : .4, pan, pitch * (1 + .018 * Math.min(12, this.rung)))
+    this.sample(kind, (kind === 'clay' ? .43 : .53) * (crisp ? .5 : 1), pan, pitch)
     if (kind === 'bamboo') this.sample(kind, .24, -pan, 1.26, .033)
     if (fill && index % 3 === 0) this.sample(fill === 'mango' ? 'melon' : fill, .26, -pan, 1.15, .021)
     if (!this.bank || kind === 'wood' || kind === 'gulal' || kind === 'water') {
@@ -312,12 +374,89 @@ export class Sound {
     if (cue === 'shortcut' && run.level === 27) this.sample('wood', .29, pan, .79)
   }
 
-  chargeWheel() {
-    this.hit(490, 790, .14, .15)
-    this.hit(990, 880, .12, .26, false, .072)
+  // One long collapse: a crack, the drop, then rubble settling.
+  private rubble(run: Run, whole: boolean) {
+    const material = (['stone', 'metal', 'wood', 'metal', 'clay', 'stone'] as const)[run.chapter]
+    this.softenMusic()
+    this.play('collapse', whole ? 2 : 1, 0, whole ? 1 : 1.3)
+    this.play('punch2', 1.2, 0, .7)
+    this.play('punch1', .8, -.3, .8, .22)
+    this.play('crate1', .7, .4, .7, .4)
+    if (whole) this.play('glass', .3, .4, .8, .5)
+    this.sample('strike', .95, 0, .7)
+    this.hit(118, 26, 1, whole ? 1.5 : .6)
+    this.hit(520, 70, .8, whole ? 1.7 : .5, true, .05)
+    for (let i = 0; i < (whole ? 15 : 5); i++) {
+      const late = i / 15
+      this.sample(i % 3 ? 'stone' : material, .8 * (1 - .6 * late), Math.sin(i * 2.4) * .8, .62 + .5 * Math.random(), .06 + i * .085 + .3 * late * late)
+    }
+    if (whole) this.hit(64, 28, .75, 1.3, false, .55)
   }
 
-  cue(run: Run, { cue, power, item, piece, side = 1, bell = 0, tail, sweep }: Event) {
+  cue(run: Run, { cue, power, item, piece, side = 1, bell = 0, tail, sweep, at = 0 }: Event) {
+    if (cue === 'pound') {
+      // Each blow lands lower and heavier as the thing starts to give.
+      this.play(this.fist++ % 2 ? 'punch1' : 'punch2', .62 + .2 * at, side * .4, 1.12 - .3 * at)
+      this.play('thud', .4, 0, 1.1 - .35 * at)
+      this.sample('stone', .5, side * .4, 1.25 - .5 * at)
+      this.sample('strike', .34 + .4 * at, -side * .3, 1.2 - .45 * at)
+      this.hit(210 - 90 * at, 42, .62 + .3 * at, .2)
+      return
+    }
+    if (cue === 'topple' || cue === 'through') return this.rubble(run, cue === 'topple')
+    if (cue === 'meteor') {
+      this.hit(96, 27, .8, .7)
+      this.hit(900, 90, .5, .55, true)
+      this.sample('stone', .5, Math.sign(side) * .7, .6)
+      return
+    }
+    if (cue === 'gild') {
+      if (this.ctx.currentTime - this.lastGild < .09) return
+      this.lastGild = this.ctx.currentTime
+      if (!this.play('gild', .26, (item?.x ?? 0) * .1)) for (const [i, note] of [880, 1318, 1760].entries()) this.hit(note, note, .085, .42, false, i * .05)
+      return
+    }
+    if (cue === 'blocked' && run.growth) {
+      this.sample('strike', .7, 0, .8)
+      this.hit(330, 58, .6, .5)
+      this.play('shrink', .55, 0, 1, .05)
+      for (const [i, note] of [622, 466, 311].entries()) this.hit(note, note * .9, .12, .26, false, .06 + i * .09)
+      return
+    }
+    if ((cue === 'grow' || cue === 'minute') && run.growth) {
+      // Squeak, then growl, then the real thing.
+      const { tier } = run.growth
+      this.softenMusic()
+      this.play('grow', 1.1, 0, 1.42 - .07 * tier)
+      this.hit(82, 164, .5, .5)
+      for (const [i, note] of [330, 494, 659, 988].entries()) this.hit(note * .5, note, .08, .5, false, i * .045)
+      const voiced = tier < 4 ? this.play('chirp', .8, 0, 1.3 - .16 * tier, .1)
+        : tier < 6 ? this.play('roarMid', 1.7, 0, 1.3 - .12 * (tier - 4), .1) : this.play('roarBig', 1.9, 0, 1.1 - .12 * (tier - 6), .08)
+      if (!voiced && cue === 'minute') this.roar()
+      return
+    }
+    if (cue === 'break' && item?.gold) {
+      this.softenMusic()
+      const pan = item.x * .16
+      if (item.kind === 'low') {
+        this.play('crate1', 1.1, pan, .84)
+        this.play('bamboo', .6, -pan, .8)
+        this.play('crate2', .6, pan)
+      } else if (item.kind === 'arch') {
+        this.play('punch2', 1.1, 0, .85)
+        // It hits the road a third of a second later.
+        this.play('collapse', .5, 0, 1.5, .3)
+        this.play('punch1', .7, 0, .7, .34)
+      } else {
+        this.play('car1', 1.15, pan, 1.06)
+        this.play('car2', .7, pan)
+        this.play('glass', .3, -pan, 1.1, .05)
+      }
+      this.sample(item.kind === 'low' ? 'wood' : 'metal', .6, pan, .74)
+      this.sample('strike', .5, 0, 1)
+      this.hit(170, 36, .8, .34)
+      return
+    }
     if (piece) return this.burst(piece, !!run.udaan?.streak && !piece.cargo)
     if (cue === 'udaan' || cue === 'surfrun') {
       this.softenMusic()
@@ -362,6 +501,7 @@ export class Sound {
         return
       }
       this.hit(1400, 250, count ? .18 : .075, .13, true)
+      this.play('swipe', count ? .34 : .16, side * .4, 1.5 - .16 * run.size)
       if (!count) return
       if (sweep.lift) {
         this.sample('metal', .43, side * .48, 1.42)
@@ -427,9 +567,23 @@ export class Sound {
       }
       if (cue === 'stomp' || cue === 'shatter') this.sample(water ? 'water' : 'stone', .68, pan, .84)
       if (cue === 'cascade') this.sample('strike', .63, pan, 1, .1)
-      if (cue === 'step' && run.titan) this.sample(water ? 'water' : 'stone', .13, pan, 1.3)
+      // Pitter-patter to earthquake.
+      if (cue === 'step' && run.growth) {
+        if (heavy > 1.2) this.play('step', Math.min(.62, .1 * heavy), pan, 1.55 - .2 * heavy)
+        if (heavy > 2.4) this.play('thud', .13 * heavy, pan, 1.3 - .13 * heavy)
+        if (heavy < 1) {
+          this.hit(620 - 320 * heavy, 210, .13 + .1 * heavy, .05)
+          this.hit(3900, 1500, .06, .035, true)
+          return
+        }
+      } else if (cue === 'step' && run.titan) this.sample(water ? 'water' : 'stone', .13, pan, 1.3)
       if (cue === 'break' && item && this.bank) {
-        if (item.vehicle || item.train) this.sample('metal', .83, pan, .85)
+        if (item.vehicle || item.train) {
+          this.play('car1', 1.05, pan, 1.15)
+          this.play('car2', .6, pan, 1.1)
+          this.play('glass', .26, -pan, 1.2, .05)
+          this.sample('metal', .5, pan, .85)
+        }
         else if (item.kind === 'pots' || item.kind === 'jars') {
           this.sample('clay', .59, pan)
           this.hit(328, 96, .16, .13)
@@ -437,7 +591,10 @@ export class Sound {
         } else this.sample(item.kind === 'cane' ? 'bamboo' : 'wood', .56, pan)
       }
       if (cue === 'smash' && this.bank) {
-        this.sample('wood', .93, pan, .86)
+        this.play('crate1', 1.15, pan, .95)
+        this.play('crate2', .9, pan)
+        this.play('punch2', .5, pan, 1.15)
+        this.sample('wood', .8, pan, .86)
         this.hit(154, 36, .8, .33)
         return
       }
@@ -567,7 +724,7 @@ export class Sound {
         this.hit(chime * 2.69, chime * 2.69, 0.036, 0.81, false, 0.31)
       }
     } else if (cue === 'step' || cue === 'land' || cue === 'glide') {
-      const force = cue === 'step' ? 0.46 : 1.2
+      const force = (cue === 'step' ? 0.46 : 1.2) * (run.growth ? cue === 'step' ? .34 : .6 : 1)
       this.hit(134 / Math.sqrt(heavy), 39 / Math.sqrt(heavy), 0.78 * force, 0.29 * heavy)
       this.hit(338, 74, force, 0.36, true)
       this.hit(3240, 728, (0.24 + water * 0.52) * force, 0.21 + water * 0.43, true, 0.014)
@@ -633,7 +790,7 @@ export class Sound {
     const wind = Math.min(1, run.time * 2.2) * (0.054 + run.speed * 0.006 + 0.12 * run.rush + wetness * 0.29)
     const hush = run.level === 29 && run.levelDistance > 1675 || run.level === 5 && run.launched ||
       run.udaan?.soaring || run.udaan?.loaded
-    this.wind.gain.setTargetAtTime(wind * run.timeScale * (hush ? .14 : 1), this.ctx.currentTime, 0.13)
+    this.wind.gain.setTargetAtTime(wind * run.timeScale * (hush ? .14 : 1) * (run.growth ? .42 : 1), this.ctx.currentTime, 0.13)
     this.filter.frequency.setTargetAtTime(512 + run.speed * 17 + (run.sprinting ? 820 : 0) + wetness * 1100 + (run.udaan?.streak ?? 0) * 950,
       this.ctx.currentTime, 0.18)
     const beat = Math.floor(run.time * 4.5)

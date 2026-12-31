@@ -1,10 +1,10 @@
 import * as T from 'three'
 import { bend, ground, heading, length, type Run } from './run'
 import { Tutorial } from './tutorial'
-import { levelsPerChapter, levels } from './levels'
+import { Prologue, tearAt } from './prologue'
 
 const { smoothstep } = T.MathUtils
-export const arrival = 1.2
+const arrival = 1.2
 
 // A tear in time: a spinning rim of light around a glimpse of the other side.
 export function createPortal(scene: T.Scene, glow: T.Texture, view: T.Texture) {
@@ -55,23 +55,19 @@ export function createPortal(scene: T.Scene, glow: T.Texture, view: T.Texture) {
     // Light that the portal throws on the runner, 0 to 1.
     update(run: Run, clock: number, reduced: boolean, idle: boolean) {
       // The camera stops inside the arrival disc while waiting for the first drag.
-      const entry = run.chapter === 0 && run.distance < 60 && !(run instanceof Tutorial)
-      const at = entry ? arrival : run.levelEnd + 4
+      const tear = run instanceof Prologue
+      const entry = !tear && run.chapter === 0 && run.distance < 60 && !(run instanceof Tutorial)
+      const at = tear ? run.distance - run.at + tearAt : arrival
       const ahead = at - run.distance
-      // Within a chapter, let the next landmark show through the finish.
-      // The last approach goes straight to the reunion, not back in time.
-      const crossing = (run.level + 1) % levelsPerChapter === 0
-      group.visible = run.safar && run.level < levels.length - 1 && (entry || ahead < 65)
+      group.visible = run.safar && (tear ? ahead < 130 : entry)
       if (!group.visible) return 0
-      disc.visible = entry || crossing
       const s = ((at % length) + length) % length
       const rise = run.lift(s, 0, Math.floor(at / length) !== run.lap)
-      const open = entry ? idle ? 1 : 1 - smoothstep(-ahead, 16, 42) : smoothstep(-ahead, -58, -28)
+      const open = tear ? smoothstep(-ahead, -118, -52) : idle ? 1 : 1 - smoothstep(-ahead, 16, 42)
       uniforms.open.value = open
-      if (!entry && crossing) uniforms.open.value = smoothstep(-ahead, -29, -10)
       uniforms.clock.value = reduced ? 0 : clock
       // The tear has to be taller than whoever is about to use it.
-      group.scale.setScalar(entry ? 1 : 1 + .42 * (run.size - 1))
+      group.scale.setScalar(tear ? 3.1 : 1)
       group.position.set(bend(s), ground(s, 0) + rise - .25, -(at - run.lap * length))
       group.rotation.y = heading(s)
       if (idle) {

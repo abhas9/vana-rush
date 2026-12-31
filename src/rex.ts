@@ -230,9 +230,12 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
     const lash = (spin || (run.cargo?.side ?? 0) * Math.sin(sweep * Math.PI)) * (reduced ? .22 : 1) * (1 - jump)
     const twist = line && coil ? line.side * arc * (move === 'chakri' ? 1.35 : 1) : lash * .48
     const drag = (move === 'drag' ? clamp(age * 8, 0, 1) : line?.live ? 1 - jump : 0) * (reduced ? .65 : 1)
+    // A blow at the landmark: head down and through, then straight back up.
+    const since = !idle && run.finale && run.finale.struck >= 0 ? (run.time - run.finale.struck) / .24 : 1
+    const punch = since < 1 ? (since < .32 ? since / .32 : 1 - (since - .32) / .68) * (reduced ? .4 : 1) : 0
     crown.visible = run.crowned
-    material.emissive.setHex(run.guarded ? 0x65ffab : run.monsoon ? 0x167d98 : 0xb13c06)
-    material.emissiveIntensity = run.guarded ? 0.8 : run.sprinting ? 0.24 : 0
+    material.emissive.setHex(run.guarded ? run.growth ? 0xff3a22 : 0x65ffab : run.monsoon ? 0x167d98 : 0xb13c06)
+    material.emissiveIntensity = run.guarded ? run.growth ? .75 * Math.max(0, Math.sin(run.guarded * 26)) : 0.8 : run.sprinting ? 0.24 : 0
     const crouch = run.crouch
     const breath = idle ? Math.sin(clock * 2.4) : 0
     const bounce = idle ? breath * 0.003 : -Math.cos(phase * 2 - 1.6) * 0.012 * (1 - jump)
@@ -240,16 +243,24 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
     const flying = !idle && run.udaan?.soaring ? jump : 0
     const height = 0.239 + bounce - 0.072 * crouch - 0.031 * landing - 0.078 * crash - .024 * drag * (1 - crouch) - .021 * spring
     root.scale.setScalar(bodyLength * run.size)
+    // A growth spurt overshoots, tall first and then wide.
+    const spurt = run.growth && !reduced ? run.time - run.growth.grewAt : 9
+    if (spurt < .9) {
+      const wobble = .2 * Math.exp(-4.5 * spurt) * Math.sin(17 * spurt)
+      root.scale.y *= 1 + 1.35 * wobble
+      root.scale.x *= 1 + .55 * wobble
+      root.scale.z *= 1 - .4 * wobble
+    }
     hips.position.y = height
     hips.rotation.x = lean * 0.14 + twist * .48
-    hips.rotation.y = Math.sin(phase) * 0.048 + twist * .79
+    hips.rotation.y = Math.sin(phase) * 0.048 + twist * .79 + punch * .2 * (run.finale?.side ?? 0)
     chest.rotation.y = -.41 * twist
     chest.rotation.z = 0.026 * Math.sin(phase * 2) - crouch * 0.32 + jump * 0.08 - 0.2 * slam - crash * 0.26 -
-      (run.sprinting ? 0.088 : 0) - drag * .12 - spring * .085 - (run.udaan?.streak ?? 0) * .078 + flying * .09
-    neck.rotation.z = 0.06 + breath * 0.042 - bite * 0.152 + growth * 0.23 - crouch * 0.19 + roar * 0.37 - bow * 0.35 + loft * .17
+      (run.sprinting ? 0.088 : 0) - drag * .12 - spring * .085 - (run.udaan?.streak ?? 0) * .078 + flying * .09 - punch * .34
+    neck.rotation.z = 0.06 + breath * 0.042 - bite * 0.152 + growth * 0.23 - crouch * 0.19 + roar * 0.37 - bow * 0.35 + loft * .17 - punch * .3
     skull.rotation.z = -0.045 - chest.rotation.z * 0.27 + 0.05 * bite
     skull.rotation.y = idle ? 0.08 * breath - 0.24 : lean * -0.19 - .38 * twist
-    jaw.rotation.z = -0.19 * bite - growth * 0.22 - slam * 0.21 - roar * 0.54 + 0.019 * Math.sin(clock * 4)
+    jaw.rotation.z = -0.19 * bite - growth * 0.22 - slam * 0.21 - roar * 0.54 - punch * .3 + 0.019 * Math.sin(clock * 4)
     tail.forEach((b, i) => {
       const flick = Math.sin(t * 2 * Math.PI - i * .54) * twist + lash * (1.25 - .27 * i)
       b.rotation.y = Math.sin((idle ? clock * 1.6 : phase) - i * .92) * .179 + lean * .21 + flick * .62

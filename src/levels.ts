@@ -26,7 +26,7 @@ function road(name: string, feature: Feature, profile: number, well: number | nu
 }
 
 type Skill = 'fruit' | 'smash' | 'vehicle' | 'duck' | 'shortcut' | 'axle' | 'gate' | 'perfect' | 'cascade'
-  | 'combo' | 'glide' | 'tide' | 'timber' | 'bridge' | 'train' | 'chain' | 'well' | 'route' | 'pralay' | 'score'
+  | 'combo' | 'glide' | 'tide' | 'timber' | 'bridge' | 'train' | 'chain' | 'well' | 'route' | 'pralay' | 'damage'
 export interface Level {
   name: string
   par: number
@@ -107,7 +107,7 @@ export const levels: readonly Level[] = [
     ['rainbow', 'wall', 'zipper', 'domino'],
     road('First Crest', 'slope', 1, null, false, 137, ['jump', 34], ['jump', 83], ['gate', 168], ['jump', 223]),
     road('Pylon Pass', 'slope', 0, null, false, 113, ['jump', 38], ['gate', 76], ['jump', 164], ['jump', 227]),
-    road('Twin Peaks', 'slope', -1, 1, false, 105, ['jump', 35], ['jump', 76], ['jump', 202], ['gate', 259]),
+    road('Twin Peaks', 'slope', -1, null, false, 141, ['jump', 35], ['jump', 76], ['jump', 202], ['gate', 259]),
     road('Storm Front', 'slope', 1, null, false, 171, ['jump', 34], ['duck', 104], ['jump', 214], ['jump', 263]),
     road('Freefall', 'slope', 1, null, false, 149, ['jump', 34], ['jump', 94], ['jump', 195], ['jump', 274])),
   level('Toll Free', 68, 'route', 2, 'Build 2 shortcuts', 'Stomp the axle before a split to repair the gold road.',
@@ -121,11 +121,11 @@ export const levels: readonly Level[] = [
   // Baoli: from the rim to the pools. Only the stepped profiles auto-launch.
   level('First Rain', 76, 'well', 2, 'Clear 2 wells cleanly', 'Jump or take the wide shoulder. Stay off the rim.',
     ['zipper', 'domino', 'matka', 'rainbow'],
-    road('Upper Lip', 'water', 0, 0, false, 113, ['gate', 84], ['fruit', 167], ['duck', 218]),
+    road('Upper Lip', 'water', 0, null, false, 113, ['gate', 36], ['gate', 84], ['fruit', 167], ['duck', 218]),
     road('Spout', 'water', 1, 1, false, 74, ['jump', 40], ['gate', 106], ['wall', 222, -2.3]),
     road('Wash Steps', 'water', -1, null, false, 166, ['duck', 44], ['jump', 103], ['pots', 202], ['gate', 249]),
     road('Overflow', 'water', -1, 0, false, 139, ['jump', 101], ['gate', 178], ['duck', 258]),
-    road('Flood Gates', 'water', 2, 1, false, 89, ['gate', 18], ['gate', 49], ['gate', 276], ['gate', 305])),
+    road('Flood Gates', 'water', 2, null, false, 89, ['gate', 18], ['gate', 49], ['gate', 126], ['gate', 276], ['gate', 305])),
   level('Three Ripples', 74, 'tide', 2, 'Land 2 tidal Stomps', 'On the third drop, Stomp the ring in the pool.',
     ['rainbow', 'zipper', 'domino', 'zipper'],
     road('First Basin', 'water', 2, null, false, 87, ['fruit', 39], ['jump', 147], ['gate', 312]),
@@ -161,8 +161,8 @@ export const levels: readonly Level[] = [
     road('Station Clock', 'street', 0, null, false, 154, ['train', 86, 2.3], ['gate', 188], ['duck', 246]),
     road('Opposite Platform', 'street', -1, null, false, 91, ['duck', 43], ['train', 154, -2.25], ['gate', 217], ['jump', 262]),
     road('Ticket Hall', 'street', 0, null, false, 140, ['wall', 43, 2], ['jump', 98], ['duck', 196], ['gate', 243]),
-    road('Diagonal Crossing', 'street', 1, null, false, 124, ['gate', 33], ['train', 80, -2.3], ['train', 214, 2.3], ['gate', 264]),
-    road('Last Coach', 'street', -1, null, false, 165, ['duck', 40], ['train', 108, 2.25], ['gate', 209], ['train', 265, -2.4], ['gate', 305])),
+    road('Diagonal Crossing', 'street', 1, null, false, 124, ['gate', 33], ['train', 80, -2.3], ['wall', 214, 2.3], ['gate', 264]),
+    road('Last Coach', 'street', -1, null, false, 165, ['duck', 40], ['gate', 108, 1], ['gate', 209], ['train', 265, -2.4], ['gate', 305])),
   level('Signal Red', 72, 'duck', 5, 'Duck under 5 beams', 'Duck as you enter the tunnel. Watch the light wells.',
     ['wall', 'rainbow', 'domino', 'zipper'],
     road('Signal Box', 'tunnel', 0, null, false, 146, ['duck', 50], ['duck', 104], ['duck', 206], ['gate', 258]),
@@ -194,7 +194,7 @@ export const levels: readonly Level[] = [
 
   // Indore: light the shutters, rebuild the canal crossings, then hit the
   // heads of independent clay fans. Loaded stands, not scenery, earn chains.
-  level('Shutters Up', 73, 'smash', 85, 'Break 85 objects', 'Smash the stands to light the street. Follow the long sweep.',
+  level('Shutters Up', 73, 'smash', 100, 'Break 100 objects', 'Smash the stands to light the street. Follow the long sweep.',
     ['zipper', 'domino', 'matka', 'rainbow'],
     road('Silver Lane', 'market', 4, null, false, 128, ['rack', 27], ['stall', 54, -2.7], ['rack', 89, -3.3], ['gate', 158], ['stall', 183, 2.7], ['rack', 210, 3.3]),
     road('Crescent', 'market', -4, null, false, 88, ['stall', 25, 2.7], ['rack', 56, 3.3], ['duck', 129], ['rack', 159, -2.8], ['stall', 186, -3.4], ['rack', 211, -2.7], ['jump', 329]),
@@ -211,24 +211,24 @@ export const levels: readonly Level[] = [
   level('Five Pots', 70, 'chain', 10, 'Trigger 10 chain reactions', 'Hit a loaded cart at the head of each fan. The pots fall behind you.',
     ['matka', 'rainbow', 'zipper', 'domino'],
     road('Kiln Court', 'market', 4, null, false, 90, ['fan', 36], ['gate', 66], ['fan', 128, -2], ['duck', 191]),
-    road('Left to Right', 'market', -4, null, false, 141, ['fan', 31, -2.9], ['fan', 80, 2.9], ['fan', 174, -2.8], ['gate', 214], ['jump', 332]),
+    road('Left to Right', 'market', -4, 1, false, 122, ['fan', 31, -2.9], ['fan', 80, 2.9], ['fan', 203, -2.8], ['jump', 332]),
     road('Cassette Lane', 'market', 4, null, false, 115, ['fan', 45, 2.8], ['wall', 87, 2.2], ['fan', 164, -2.8], ['gate', 209]),
     road('Aftershock', 'market', -4, null, false, 78, ['fan', 28, 2.9], ['fan', 125, -2.9], ['fan', 175, 2.9], ['duck', 210]),
     road('Domino Row', 'market', 4, null, false, 159, ['fan', 28, -2.8], ['fan', 75, 2.8], ['jump', 121], ['fan', 198, -2.9], ['fan', 245, 2.9], ['fan', 292, -1])),
-  level('Pralay', 69, 'pralay', 2, 'Trigger Pralay twice', 'Choose Lotus and Wind with Guard. Pick up another blessing after cooldown.',
+  level('Pralay', 69, 'pralay', 1, 'Trigger Pralay', 'Take a different blessing each time. All three at once set it off.',
     ['rainbow', 'wall', 'zipper', 'domino'],
     road('Solar Square', 'market', 4, null, false, 61, ['tower', 112, -2], ['gate', 153], ['duck', 202]),
     road('Ignition', 'market', -4, null, false, 95, ['gate', 32], ['rack', 123, -2], ['stall', 149, 2], ['tower', 179, 2], ['gate', 212]),
     road('Dark Passage', 'market', -4, null, false, 182, ['duck', 42], ['jump', 93], ['wall', 138, 2.3], ['gate', 215]),
     road('Recharge', 'market', 4, null, false, 159, ['gate', 35], ['wall', 78, -2.5], ['tower', 116, 2], ['stall', 193, 1]),
-    road('Titan Square', 'market', 4, null, false, 74, ['gate', 21], ['rack', 110, 2], ['tower', 148, 2], ['tower', 151, -2], ['gate', 183], ['stall', 225, -2], ['gate', 304])),
-  level('Closing Time', 67, 'score', 35000, 'Score 35,000 points', 'Carry your combo from cart to cart as the lights go out.',
+    road('Titan Square', 'market', 4, 1, false, 74, ['gate', 21], ['rack', 110, 2], ['gate', 197], ['tower', 213, 2], ['tower', 216, -2], ['stall', 243, -2], ['gate', 304])),
+  level('Closing Time', 67, 'damage', 1_10_00_000, 'Cause ₹1.1 crore of damage', 'Tap through every stall, then bring the hall down.',
     ['domino', 'matka', 'rainbow', 'zipper'],
     road('First Bulb', 'market', 4, null, false, 117, ['gate', 25], ['rack', 51, 2.7], ['stall', 83, -2.7], ['jump', 148], ['gate', 178], ['rack', 205, 2.7], ['fan', 275], ['stall', 325, -2.8]),
     road('Supper Lane', 'market', -4, null, false, 88, ['fan', 27, -2.8], ['gate', 57], ['duck', 118], ['rack', 152, 2.7], ['fan', 190, -2.7], ['gate', 218], ['rack', 309, 2.7], ['gate', 343]),
     road('Lantern Bridge', 'flyover', -1, null, true, 242, ['gate', 25], ['stall', 205, -2], ['gate', 266]),
     road('Last Order', 'market', 4, null, false, 150, ['rack', 25, 2], ['gate', 63], ['jump', 106], ['stall', 179, -2], ['rack', 207, 1], ['fan', 274, -2], ['stall', 325, 2]),
-    road('Night Parade', 'market', -4, null, false, 111, ['jump', 37], ['fan', 67, 2], ['gate', 143], ['gate', 170], ['gate', 212], ['stall', 239], ['rack', 270, 2], ['duck', 312])),
+    road('Night Parade', 'market', -4, 1, false, 111, ['jump', 37], ['fan', 67, 2], ['gate', 126], ['gate', 198], ['gate', 219], ['stall', 243], ['rack', 274, 2], ['duck', 312])),
 
   // Narmada: the river gives way to dry fossil beds and two sets of tracks.
   level('Marble Rocks', 72, 'shortcut', 3, 'Take 3 gold shortcuts', 'Find the split above the gorge. Gold is faster.',
@@ -259,13 +259,13 @@ export const levels: readonly Level[] = [
     road('Two Crests', 'slope', -1, null, false, 175, ['jump', 37], ['wall', 88, -2.4], ['jump', 129], ['jump', 228]),
     road('Side by Side', 'slope', 1, 1, false, 111, ['jump', 34], ['gate', 76], ['jump', 208], ['jump', 259]),
     road('Two Horizons', 'slope', 0, null, false, 143, ['jump', 34], ['duck', 95], ['jump', 210], ['jump', 266], ['gate', 310])),
-  level('Akela Nahi', 66, 'score', 25000, 'Score 25,000 points', 'Keep your combo through the last run to the river.',
+  level('Akela Nahi', 66, 'damage', 1_15_00_000, 'Cause ₹1.15 crore of damage', 'Grow all the way. The rockfall is the last thing between you.',
     ['zipper', 'wall', 'domino', 'matka'],
     road('Distant Light', 'river', 1, null, false, 99, ['gate', 20], ['jump', 55], ['gate', 207], ['rack', 234, 2], ['gate', 264]),
-    road('Two Banks', 'slope', -1, null, false, 132, ['jump', 35], ['gate', 70], ['rack', 95, 2], ['duck', 174], ['gate', 210], ['jump', 255]),
+    road('Two Banks', 'slope', -1, 1, false, 117, ['jump', 35], ['gate', 70], ['duck', 91], ['gate', 204], ['jump', 251]),
     road('Signal Bridge', 'canyon', -1, null, true, 242, ['gate', 23], ['rack', 207, -2], ['gate', 268]),
-    road('Last Chain', 'slope', 1, null, false, 148, ['gate', 22], ['fan', 48, -2], ['gate', 78], ['jump', 111], ['rack', 181, 2], ['gate', 214], ['duck', 261]),
-    road('The Last Leap', 'river', 2, null, false, 91, ['gate', 19], ['jump', 53], ['gate', 283])),
+    road('Last Chain', 'canyon', 1, 0, false, 111, ['gate', 78], ['jump', 214], ['rack', 236, 2], ['duck', 268]),
+    road('The Last Leap', 'river', 2, 0, false, 91, ['gate', 19], ['duck', 118], ['gate', 283])),
 ]
 
 export function segmentAt(lap: number) {

@@ -5,6 +5,7 @@ import type { Kit } from './materials'
 import { createValley, valleyProps } from './valley'
 import { createCrossings } from './crossings'
 import { smashProps } from './smashProps'
+import { vehicleAt } from './bill'
 import { looks } from './biome'
 import { chapters, type Biome } from './safar'
 import { placeAt, type Street } from './street'
@@ -362,6 +363,17 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
   const gold = pigment(maps.goldleaf, 0xffed55, maps.grain)
   const red = pigment(maps.vermilion, 0xf66147, maps.stoneNormal)
   const arrows = pigment(maps.arrows, 0xff6248, maps.stoneNormal)
+  // Every red mark carries the gold one that replaces it once he is big enough.
+  function sign(move: 'jump' | 'duck' | 'left') {
+    const pair = new T.Group(), before = mark(move, gold, red, arrows)
+    const claws = move === 'left' ? [new T.PlaneGeometry(2.5, 1.9).translate(0, 1.3, 1.08)] : [-3.1, 0, 3.1].map(x => move === 'jump' ?
+      new T.PlaneGeometry(1.7, .92).translate(x / 1.93, .5, .62) : new T.PlaneGeometry(2.3, 1.05).translate(x, 2.85, .76))
+    const after = new T.Mesh(mergeGeometries(claws), gold)
+    after.visible = false
+    pair.name = 'sign'
+    pair.add(before, after)
+    return pair
+  }
   const brush = new T.Mesh(trail.fronds, trail.fern)
   brush.scale.set(1.18, 0.65, 1.18)
   const jewels = (Object.keys(powers) as Power[]).map(key => {
@@ -369,6 +381,14 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
     gem.name = key
     return gem
   })
+  // Safar has no Guard. Its third blessing is a mango the size of his head.
+  const feast = fruit(false, glow, maps.freckles)
+  feast.scale.setScalar(2.1)
+  const grow = new T.Group()
+  grow.name = 'grow'
+  grow.add(feast)
+  feast.position.y = -.25
+  jewels.push(grow)
   const bell = new T.Mesh(bellShape(), new T.MeshStandardMaterial({
     color: 0xffbd39, emissive: 0x703706, roughness: 0.35, side: T.DoubleSide,
   }))
@@ -383,10 +403,10 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
     guava: fruit(true, glow, maps.freckles), mango: fruit(false, glow, maps.freckles), grape: wishGrape(glow, maps.freckles), tape: cassette(glow),
   }
   templates.gate.add(mark('smash', gold, red, arrows))
-  templates.low.add(mark('jump', gold, red, arrows))
+  templates.low.add(sign('jump'))
   templates.low.scale.x = 5.9 / 3.06
-  templates.arch.add(mark('duck', gold, red, arrows))
-  templates.rock.add(mark('left', gold, red, arrows))
+  templates.arch.add(sign('duck'))
+  templates.rock.add(sign('left'))
   // The journey blocks the road with whatever each place left behind. The sizes match the stone originals.
   const skins = new Map<string, T.Object3D>()
   for (const key of ['coach', 'truck', 'tuk', 'ambassador']) {
@@ -418,14 +438,14 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
       else if (rock !== 'divider') wreck.rotation.set(0, 1.48, .05)
       wreck.scale.setScalar({ tuk: 1.42, ambassador: 1.02, paan: 1.4, boat: .7 }[rock] ?? 1.12)
       if (rock === 'boat') wreck.position.y = .62
-      const cross = mark('left', gold, red, arrows)
+      const cross = sign('left')
       cross.position.set(0, .1, rock === 'paan' ? .85 : .5)
       block.add(wreck, cross)
       skins.set(`rock:${id}`, block)
     }
     if (arch) {
       const beam = new T.Group()
-      beam.add(street.model(arch), mark('duck', gold, red, arrows))
+      beam.add(street.model(arch), sign('duck'))
       skins.set(`arch:${id}`, beam)
     }
   }
@@ -459,6 +479,67 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
   shine.position.z = -0.3
   ward.add(shine)
   models.add(ward)
+  // About to give way: gold light in the cracks and along the worn faces. It is
+  // done in the surface, so it follows the shape and keeps each thing's own colours.
+  const heat = { value: 0 }
+  const gilt = new Map<T.Material, T.MeshStandardMaterial>(), bare = new Map<T.Material, T.Material>()
+  function leaf(from: T.Material) {
+    if (!(from instanceof T.MeshStandardMaterial || from instanceof T.MeshLambertMaterial) || from === gold || from === red || from === arrows) return from
+    // Creeper stays green. It hangs on the thing; it isn't the thing.
+    if (from.alphaTest) return from
+    let to = gilt.get(from)
+    if (!to) {
+      to = new T.MeshStandardMaterial({
+        map: from.map, normalMap: from.normalMap, normalScale: from.normalScale, bumpMap: from.bumpMap, bumpScale: from.bumpScale,
+        side: from.side, color: from.color, roughness: .5, metalness: .12,
+      })
+      to.customProgramCacheKey = () => 'gilt'
+      to.onBeforeCompile = shader => {
+        shader.uniforms.crackMap = { value: maps['kit-plaster'] }
+        shader.uniforms.heat = heat
+        shader.vertexShader = 'varying vec3 crackAt;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+          #include <begin_vertex>
+          crackAt = position*vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),length(modelMatrix[2].xyz));
+        `)
+        shader.fragmentShader = `uniform sampler2D crackMap; uniform float heat; varying vec3 crackAt; float vein; float glow;
+          vec2 cell(vec2 p){ return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453); }
+          // Distance to the nearest fracture between two broken plates.
+          float fracture(vec2 p){
+            vec2 g = floor(p), f = fract(p); float a = 8., b = 8.;
+            for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){
+              vec2 r = vec2(i,j)+cell(g+vec2(i,j))-f; float d = dot(r,r);
+              if(d<a){ b = a; a = d; } else b = min(b,d);
+            }
+            return sqrt(b)-sqrt(a);
+          }
+          ` + shader.fragmentShader.replace('#include <map_fragment>', `
+          #include <map_fragment>
+          vec2 at = vec2(crackAt.x+crackAt.z*.76,crackAt.y-crackAt.z*.62+crackAt.x*.18);
+          // Jagged at the edges, wide where it is giving way, gone where it still holds.
+          vec2 jag = texture2D(crackMap,at*.13).rg*1.5+texture2D(crackMap,at*.61).gr*.34;
+          float give = .3+.7*smoothstep(.06,.5,texture2D(crackMap,at*.045+.3).r+.35*sin(at.x*.9+at.y*1.7));
+          float gap = fracture(at*vec2(.74,.92)+jag), hair = fracture(at*1.5+jag*1.4+7.);
+          vein = (1.-smoothstep(.008,.028+.066*give,gap))*(.35+.65*give);
+          vein = max(vein,.34*give*(1.-smoothstep(.0,.05,hair)));
+          glow = (1.-smoothstep(.0,.34,gap))*give;
+          float wear = sqrt(clamp(dot(diffuseColor.rgb,vec3(.3,.59,.11)),0.,1.));
+          diffuseColor.rgb = mix(diffuseColor.rgb*1.1,vec3(1.,.52,.08)*(.12+wear),.5);
+        `).replace('#include <emissivemap_fragment>', `
+          #include <emissivemap_fragment>
+          totalEmissiveRadiance += diffuseColor.rgb*.2+vec3(1.,.4,.04)*glow*glow*(.42+.2*heat)+vec3(1.,.62,.17)*vein*(1.+.4*heat);
+        `)
+      }
+      gilt.set(from, to)
+      bare.set(to, from)
+    }
+    return to
+  }
+  function gild(model: T.Object3D, on: boolean) {
+    const swap = (m: T.Material) => on ? leaf(m) : bare.get(m) ?? m
+    model.traverse(part => {
+      if (part instanceof T.Mesh) part.material = Array.isArray(part.material) ? part.material.map(swap) : swap(part.material)
+    })
+  }
   const pools = new Map<string, T.Object3D[]>()
   const active = new Map<Thing, T.Object3D>()
   const up = new T.Vector3(0, 1, 0), bank = new T.Quaternion()
@@ -466,11 +547,16 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
   function take(run: Run, item: Thing, kind: keyof typeof templates, place: Biome) {
     const skin = `${kind}:${place}`
     const key = item.fan ? item.kind === 'pots' ? 'single' : 'fanCart' :
-      item.train ? 'coach' : item.vehicle ? place === 'highway' ? 'truck' : item.s % 2 || run.level === 2 ? 'tuk' : 'ambassador'
+      item.train ? 'coach' : item.vehicle ? vehicleAt(run, item.s)
       : skins.has(skin) ? skin : kind
     const model = pools.get(key)!.pop() ?? (skins.get(key) ?? templates[key as keyof typeof templates]).clone()
     model.userData.pool = key
     if (!model.parent) models.add(model)
+    if (model.userData.wrecked !== undefined) {
+      model.userData.wrecked = undefined
+      model.scale.set(1, 1, 1)
+      model.rotation.set(0, 0, 0)
+    }
     model.position.set(bend(item.s) + item.x, run.ground(item.s, item.x), -item.s)
     if (breakable(item.kind)) {
       model.rotation.set(0, obstacleYaw(item.s), 0, 'YXZ')
@@ -489,6 +575,12 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
       model.children[0].matrixWorldNeedsUpdate = true
     }
     model.visible = true
+    if (item.kind === 'low' || item.kind === 'rock' || item.kind === 'arch') {
+      const marks = model.getObjectByName('sign')
+      model.userData.sign = marks
+      if (marks) { marks.children[0].visible = true; marks.children[1].visible = false }
+      gild(model, false)
+    }
     if (item.kind === 'brush') {
       model.scale.copy(brush.scale)
       if (Math.abs(item.s - ford) < 9) {
@@ -504,6 +596,22 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
     active.set(item, model)
     return model
   }
+  function wreck(model: T.Object3D, item: Thing, t: number, reduced: boolean) {
+    const age = t - (model.userData.wrecked ??= t), done = item.kind === 'arch' ? .34 : .05
+    // Once it has given way the light goes out, and it is just a wreck.
+    if (age >= done && model.userData.lit) { gild(model, false); model.userData.lit = false }
+    const u = reduced ? 1 : Math.min(1, age / (item.kind === 'arch' ? .34 : .085))
+    if (item.kind === 'arch') {
+      // Topples away from him about its feet, then bounces once.
+      const rock = reduced ? 0 : .11 * Math.max(0, Math.sin((age - .34) * 15)) * Math.exp(-(age - .34) * 6)
+      model.rotation.x = -1.49 * u * u + (u < 1 ? 0 : rock)
+      return
+    }
+    const spring = u < 1 || reduced ? 0 : .13 * Math.exp(-age * 11) * Math.abs(Math.sin(age * 24))
+    model.scale.set(1 + .14 * u, 1 - .82 * u + spring, 1 + .3 * u)
+    model.rotation.z = (model.userData.bank ?? 0) + .035 * u * Math.sin(item.s)
+    model.rotation.x += (.05 * u - model.rotation.x) * .2
+  }
   function update(run: Run, t: number, idle: boolean, reduced: boolean) {
     crossing(run)
     sets(run, reduced ? 0 : t)
@@ -511,6 +619,7 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
     smash(run, t, idle, reduced)
     footprints.count = 0
     ward.visible = false
+    heat.value = reduced ? .5 : .5 + .5 * Math.sin(t * 6)
     gold.emissiveIntensity = 0.93 + 0.49 * Math.max(0, Math.sin(t * 6)) ** 6
     for (const model of active.values()) model.visible = false
     for (const batch of [run.things, run.next]) for (const item of batch) {
@@ -518,8 +627,16 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
       if (distance > 80) break
       if (item.kind === 'fork' || item.kind === 'gap' || item.kind === 'collapse') continue
       if (item.kind === 'brush' && item.s > lip - 10 && item.s < lip + 10) continue
-      const move = action(item)
-      if (distance < (move ? -1.56 : -2.4) || item.deflected || (item.used && (!move || move === 'smash')) ||
+      const move = item.gold ? 'gold' : action(item)
+      // Cars and gold go flat, or over, and stay in the road behind him.
+      const wrecked = item.used && !idle && (item.gold || item.vehicle) && item.kind !== 'low' ? active.get(item) : undefined
+      if (wrecked && distance > -19) {
+        wreck(wrecked, item, t, reduced)
+        wrecked.visible = true
+        wrecked.position.z = -item.s - (batch === run.next ? length : 0)
+        continue
+      }
+      if (distance < (move ? -1.56 : -2.4) || (item.deflected && !item.train) || (item.used && (!move || move === 'smash')) ||
         (item.kind === 'crown' && run.crowned)) continue
       const model = active.get(item) ?? take(run, item, item.kind, placeAt(run))
       model.visible = true
@@ -539,6 +656,18 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
         ward.position.y += (item.kind === 'tower' ? 4.2 : 2.05) + .12 * Math.sin(t * 4)
         ward.position.z += 1.48
         ward.rotation.y = obstacleYaw(item.s)
+      }
+      if (item.gold) {
+        const marks = model.userData.sign as T.Object3D | undefined
+        if (marks?.children[0].visible) {
+          marks.children[0].visible = false
+          model.userData.gilded = t
+          gild(model, true)
+          model.userData.lit = true
+        }
+        // One bright pop as the paint turns.
+        const pop = reduced ? 0 : Math.max(0, 1 - (t - (model.userData.gilded ?? -9)) * 3.2)
+        marks?.scale.setScalar(1 + .45 * pop * pop)
       }
       if (item.vehicle) {
         const aligned = Math.abs(item.x - run.x) <= item.half + .38 * run.size
@@ -567,7 +696,8 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
       } else if (item.kind === 'blessing') {
         for (const socket of model.children) {
           if (!(socket instanceof T.Group)) continue
-          const key = run.choice(item.s, socket.position.x < 0)
+          const choice = run.choice(item.s, socket.position.x < 0)
+          const key = choice === 'guard' && run.growth ? 'grow' : choice
           socket.position.y = 1.79 + 0.19 * Math.sin(3 * t)
           socket.rotation.y = 0.37 * Math.sin(t * 2.7 + socket.position.x)
           for (const gem of socket.children) gem.visible = gem.name === key
@@ -620,5 +750,11 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
   }
   const library = new T.Group()
   library.add(...Object.values(templates), ...skins.values())
+  // Compile the gold with everything else, not the first time he outgrows something.
+  for (const model of [templates.low, templates.rock, templates.arch, ...skins.values()]) {
+    const golden = model.clone()
+    gild(golden, true)
+    library.add(golden)
+  }
   return { models, library, update }
 }

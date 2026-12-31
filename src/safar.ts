@@ -1,5 +1,4 @@
 import { finishDistance, lapsPerLevel, levelLength, levels, levelsPerChapter, segmentAt } from './levels.ts'
-import { isLine, style, type Line as TailLine } from './tailLines.ts'
 export { finishDistance, levelLength, levels, levelsPerChapter, type Level } from './levels.ts'
 
 export const lapsPerChapter = levelsPerChapter * lapsPerLevel
@@ -108,28 +107,23 @@ export interface Journey {
   tapes: number
   home: boolean
   stars: number[]
-  scores: number[]
   best: number[]
-  lines: (TailLine | null)[]
-  udaanSplits: number[][]
+  bills: number[]
 }
-const key = 'vana.safar.3'
+const key = 'vana.safar.4'
+// Older saves stay where they are. Their stars, tapes and unlocks carry over;
+// times and points came from a game where smashing didn't count.
+const earlier = ['vana.safar.3', 'vana.safar.2', 'vana.safar.1']
 
 export function totalStars(journey: Journey) {
   return journey.stars.reduce((n, mask) => n + (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1), 0)
 }
 
-export function completeLevel(journey: Journey, index: number, seconds: number, skillMet: boolean, score: number,
-  line?: TailLine, splits?: number[]) {
+export function completeLevel(journey: Journey, index: number, seconds: number, skillMet: boolean, bill: number) {
   const mask = 1 | (seconds <= levels[index].par ? 2 : 0) | (skillMet ? 4 : 0)
   journey.stars[index] |= mask
   journey.best[index] = Math.min(journey.best[index] || Infinity, seconds)
-  journey.scores[index] = Math.max(journey.scores[index], score)
-  const previous = journey.udaanSplits[index].at(-1)
-  if (splits?.length === lapsPerLevel - 1 && (!previous || seconds < previous)) {
-    journey.udaanSplits[index] = [...splits, seconds]
-  }
-  if (line && style(line) > style(journey.lines[index])) journey.lines[index] = line
+  journey.bills[index] = Math.max(journey.bills[index], bill)
   journey.unlocked = Math.max(journey.unlocked, Math.min(index + 1, levels.length - 1))
   journey.reached = Math.floor(journey.unlocked / levelsPerChapter)
   if (index === levels.length - 1) journey.home = true
@@ -138,11 +132,10 @@ export function completeLevel(journey: Journey, index: number, seconds: number, 
 
 export function loadJourney(): Journey {
   const journey: Journey = { reached: 0, tapes: 0, home: false, unlocked: 0,
-    stars: levels.map(() => 0), best: levels.map(() => 0), scores: levels.map(() => 0), lines: levels.map(() => null),
-    udaanSplits: levels.map(() => []) }
+    stars: levels.map(() => 0), best: levels.map(() => 0), bills: levels.map(() => 0) }
   try {
     const current = localStorage.getItem(key)
-    const save = JSON.parse(current ?? localStorage.getItem('vana.safar.2') ?? localStorage.getItem('vana.safar.1') ?? 'null')
+    const save = JSON.parse(current ?? earlier.map(old => localStorage.getItem(old)).find(Boolean) ?? 'null')
     if (Number.isInteger(save?.reached) && save.reached >= 0 && save.reached < chapters.length &&
       Number.isInteger(save.tapes) && save.tapes >= 0 && save.tapes < 1 << chapters.length) {
       journey.tapes = save.tapes
@@ -155,15 +148,10 @@ export function loadJourney(): Journey {
       for (let i = 0; i <= journey.unlocked; i++) {
         const mask = save.stars?.[i]
         if (Number.isInteger(mask) && mask >= 1 && mask <= 7 && (mask & 1)) journey.stars[i] = mask
-        // The previous routes and their records remain archived under the old keys.
         if (!current) continue
-        const seconds = save.best?.[i], score = save.scores?.[i]
+        const seconds = save.best?.[i], bill = save.bills?.[i]
         if (Number.isFinite(seconds) && seconds > 0) journey.best[i] = seconds
-        if (Number.isSafeInteger(score) && score > 0) journey.scores[i] = score
-        if (journey.best[i] && isLine(save.lines?.[i])) journey.lines[i] = save.lines[i]
-        const splits = save.udaanSplits?.[i]
-        if (journey.best[i] && Array.isArray(splits) && splits.length === lapsPerLevel &&
-          splits.every((s, j) => Number.isFinite(s) && s > (splits[j - 1] ?? 0))) journey.udaanSplits[i] = splits
+        if (Number.isSafeInteger(bill) && bill > 0) journey.bills[i] = bill
       }
     }
   } catch { /* A missing or damaged save starts the journey again. */ }

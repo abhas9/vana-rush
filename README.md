@@ -27,46 +27,42 @@ Follow the signal south through six chapters:
 
 The road rolls, dips and banks between ravines, mustard hills and marble cliffs. Cross Dilli’s flyovers and rooftops, leap between trucks on the highway, outrun rising water in the stepwell and switch tracks as empty trains roll across the sidings. The red X marks the blocked side; the carriage settles before you reach it.
 
-Each chapter has **five handcrafted levels** of about 60–90 seconds each. Titan arrives at 30 seconds in Safar. Clear a level to open the next one, or retry it immediately. The three stars are independent: finish, beat or match the target time, and finish with the skill objective met. You can earn them on different attempts. The redesigned courses keep your unlocked levels, stars, tapes and hides. Times and scores start fresh; records for the old layouts stay in the previous browser save.
+Each chapter has **five handcrafted levels** of about 60–90 seconds each. Clear a level to open the next one, or retry it immediately. The three stars are independent: finish, beat or match the target time, and finish with the skill objective met. You can earn them on different attempts. Unlocked levels, stars, tapes and hides carry over from earlier versions. Old scores and times stay behind in the previous browser save.
 
-In **Shutters Up**, hit a loaded stand to light the next row of shops. In **Five Pots**, aim for the cart at the head of the fan. Breaking the loose pots alone doesn't start a chain. In **Closing Time** and **Akela Nahi**, a scoring move at 5× earns an extra 75 points before the multiplier.
+In **Shutters Up**, hit a loaded stand to light the next row of shops. In **Five Pots**, aim for the cart at the head of the fan. Breaking the loose pots alone doesn't start a chain. **Closing Time** and **Akela Nahi** ask for damage: ₹1.1 crore and ₹1.15 crore.
 
 The third level of each chapter hides a **radio tape**; read them under **Tapes & more**. Earn **Palash Rex** at 12 stars, **Neel Rex** at 45 and **Surya Rex** at all 90. Finishing the story still unlocks **Samay Rex**, even without every star.
 
-Safar uses the same controls and powers as Endless. It never touches your Endless records, checkpoints, Trials or stamps.
+Safar never touches your Endless records, checkpoints, Trials or stamps.
 
-### Udaan · Ride the hills
+### Small to giant
 
-Follow the yellow petals and kite on marked ramps to take the high line. Try the right side of the first **2–1 Mustard Mile** ramp. Stay within the painted edges: the outside lanes stay grounded, and the ordinary line still leads to the cart axle. Land naturally for a glide and carry, or Stomp late to sweep nearby cargo instead.
+The first run opens 66 million years ago, with Rex at full size and the sky coming down. Tap to flatten everything, all the way to the tear. He comes out of it knee-high.
 
-Clean landings keep momentum while there is room before the next decision. A Perfect before linked spikes leaves mint claw prints and loads the next jump. Swipe up as usual, even a little early. The extra height doesn't stretch the flight past its landing. In **2–4 Rolling Thunder**, tap on both jumps to send a melon ahead of the second landing and catch its burst.
+**Everything he breaks or eats makes him bigger.** He grows in sudden spurts, from a third of a normal Rex to more than four times one, and he starts small again on every level.
 
-Follow consecutive breakables on open stretches, starting with **1–1 Ring Road** at 280 m, to build up to 126 km/h without holding Rush. Steer out to let the boost fade. Short approaches, flanking rows, wells and forks keep their normal pace. Combo slow-mo yields to a speed run or linked landing. No new buttons.
+- **Knee-high**, he runs straight under beams.
+- **Bigger**, spikes, then wrecks, then loose gantries start to crack and glow. Run through them.
+- **Red still hurts.** A hit costs him one size. At his smallest, it ends the run.
+- **Size doesn't help** with wells, gaps, the collapsing road or a train head-on. Clip a train with your side and it only costs a size.
 
-Finish without a save, deflection or rim graze to set a clean split reference. When the road is clear, later runs compare the elapsed time at a section boundary to that same point in your fastest clean Udaan finish. Existing best times, scores, stars, tapes, hides and Best Lines stay in place; older runs without splits aren't used for these comparisons.
+At the forks, **Grow a size** takes the place of Guard.
 
-### Smash stretches
+### The last smash
 
-**Tap to Wreck:** tap the playfield, click or press X when cargo rattles beside the road. On Ring Road, try three taps after the first gold gate: break one matka, sweep five more, then send a tyre through 25. No aiming or rhythm required. Steer to favour a side. On ordinary shelves a pause between hits costs nothing, and a fresh tap can speed up a rolling chain. Rex takes out larger loads as he grows. The extra cargo is optional: it cannot earn stars, change score, open shortcuts or destroy hazards.
+Every level ends at something big: a flyover, a toll plaza, a flood gate, a signal gantry, a market hall or a rockfall. The clock has already stopped. Tap as fast as you can. The bigger Rex is, the fewer blows it takes. If it doesn't come down in about four seconds, he shoulders through and you are billed for the part you broke.
 
-### Ek Pahiya · One wheel
+### Nuksaan ka bill
 
-**Easy finish:** hold anywhere at a fresh gold-rimmed cart and release on the gold cue (320 ms). Rex picks Spin Shot for tyres, Fruit Storm for melons, Shockwave for water tanks or Boomerang for market stalls. In Buttons mode use the gold button; on desktop press Z or hold the mouse. Try Spin Shot after Ring Road's first gate.
+Safar has no points. It has an itemised bill, in invented rupees, for everything you broke. **Share bill** sends it as a picture with a link that dares someone to beat it on the same level, even if they haven't unlocked it.
 
-**Call your shot:** tap first instead. Tap for light, hold and release for heavy (X and Z on desktop). Each hit gives you up to 1.2 seconds to follow up. One extra tap on the aqua cue clears the remaining cargo, including the sling. No aiming needed. A drag or swipe cancels a charge.
+### Loose wheels and high roads
 
-| Input | Shot | Tap once more |
-| --- | --- | --- |
-| Tap, tap, tap | Straight Drive through the near row | Spin Shot sweeps both shoulders. |
-| Tap, tap, hold | Carrom Cut across the road | Boomerang hooks back, unless a linked gold hub starts a new shot instead. |
-| Tap, hold, tap | Gully Six into the hanging melons | Fruit Storm showers both sides. |
-| Tap, hold, hold | Drop Shot into the near stack | Shockwave blasts the remaining shelves. |
+Break the front of a loaded shelf and a wheel comes loose. Tap or hold again within about a second to send it through the rest: tyres spin, melons rain, water tanks blow out and market stalls get swept from both sides. Holding Rush does the same without any timing.
 
-Try the bank after Ring Road's first gate, then chain it into a volley in **5–1 Shutters Up**. Jumping with a loose wheel lifts it too: tap in the air to volley or Stomp to drive it down. If you stop after the second hit, the wheel rolls out locally. A hazard interrupts the sequence. This wheel never substitutes for an axle Stomp or redirects its shortcut wheel.
+Yellow petals and a kite mark the ramps that carry him high. Land cleanly to keep the speed. Follow a line of breakables on an open stretch and he accelerates past 120 km/h on his own.
 
-Each level has four stretches to line up a smash before the finale. Follow the curve through 50 filled **matkas** (clay pots), run between paired rows of melons, marigolds and water tanks, burst seven colours of gulal, tip a bamboo domino chain or punch through 20 progressively thicker barricades. On the stepwell drops, the rows burst along the shoulders to keep your landing in view. Stomp the cart axle on a ramp to send its wheel through both screens and into a pyramid of pots.
-
-These extra breakables are optional. They don't count towards stars, award protection or change your lead over the collapsing trail. You can still fall or be caught. **Pause → Guide → Combo slow-mo** toggles brief slow-motion finishes, at most once every six seconds of game time. The level timer follows game time. **Effects only** turns off Safar's running music without losing impacts or warnings. Supported phones also have an **Impact vibration** switch. Reduced motion disables combo slow-mo, the impact freeze and vibration.
+**Guide** has the six things worth knowing, in pictures, along with switches for **Slow-mo finishes**, **Effects only** (no music) and, on phones that support it, **Vibration**. Reduced motion turns off slow motion, the impact freeze, camera kicks and vibration.
 
 ## Aage Kuan, Peeche Khai
 
@@ -109,11 +105,11 @@ Catch all twelve in one run to see the ending and unlock **Celestial Rex** in Fo
 | Start from zero | Space | Choose a control style, then tap Play or Fresh run |
 | Continue from a checkpoint | R | Tap Continue and the distance |
 | Steer | A/D or Left/Right | Tilt left/right or drag horizontally in Touch mode |
-| Sprint (optional) | Hold Shift | Hold Rush |
-| Jump | Space or Up | Swipe up |
-| Safar smash / landing sweep | X or click, Z for heavy; Jump again in the air also works | Tap the playfield; hold and release for a heavy wheel strike |
-| Stomp while airborne | Tap S or Down | Swipe down in the air |
-| Duck | Hold S or Down | Swipe down; the Rex stands up automatically |
+| Rush | Hold Shift or the mouse | Rest a thumb anywhere |
+| Jump | Space or Up | Flick up |
+| Smash (Safar) | X or click, Z for heavy | Tap anywhere |
+| Stomp while airborne | Tap S or Down | Flick down in the air |
+| Duck | Hold S or Down | Flick down; he stands up by himself |
 | Switch camera | C | Camera button |
 | Pause or resume | P or Escape | Pause or Resume |
 | Toggle audio | M | Speaker button |
@@ -122,29 +118,21 @@ Use **F** for fullscreen where supported. Both portrait and landscape are suppor
 
 ### Phone controls
 
-The first time you start **Safar 1–1** on a phone, a short practice stretch teaches steering, jumping, ducking, Stomping and Rush. It slows down and waits for each move. You can't die, and practice doesn't count towards your time, score or rewards. Finish or tap **Skip** to start the level. The browser remembers either choice.
+After the opening, the first **Safar 1–1** on a phone starts with a short practice stretch. It teaches steering, jumping, ducking, Stomping and Rush. It slows down and waits for each move. You can't die, and practice doesn't count towards your time, score or rewards. Finish or tap **Skip** to start the level. The browser remembers either choice.
+
+**One thumb does everything.** A press smashes straight away. Keep it down and he Rushes. Flick up to jump, down to duck or Stomp, and carry on Rushing without lifting. Smashing refills Rush. The ring in the corner only shows how much is left.
 
 With **Tilt**, hold the phone comfortably when starting. Small movements near center are ignored. Lean farther to steer faster, then level the phone to stop steering. Rotating the screen pauses tilt play; tap **Recenter & resume** to set a new neutral position.
 
-Tilt needs a compatible browser and a secure context such as HTTPS on GitHub Pages. Allow motion access when prompted. If motion access is blocked or the browser doesn't provide readings, the game switches to **Touch**. Drag anywhere on the playfield to steer. Use the same up/down swipes in both modes. Hold **Rush** for optional speed.
+Tilt needs a compatible browser and a secure context such as HTTPS on GitHub Pages. Allow motion access when prompted. If motion access is blocked or the browser doesn't provide readings, the game switches to **Touch**. Drag anywhere on the playfield to steer. Everything else works the same in both.
 
 Choose **Buttons** on the menu or while paused for left-thumb steering, Jump, Duck/Stomp and Rush controls. Illustrations still explain new situations like the first wall and bridge during play.
 
-Open **Guide** to replay the tutorial, reset in-run hints or adjust tilt sensitivity. Replaying exits the current run and leads into Level 1–1. **Gentle** needs more lean for a turn and **Quick** needs less. Resume to recenter.
-
-## Tail Lines · Safar only
-
-Jump over spikes, an open well or a broken gold crossing. **Tap anywhere in the jump** for a landing sweep. Rex automatically uses a Tail Drag to start a line when there’s a follow-up, or a Tail Whip to bank on landing. A slightly late tap still counts. With Buttons or a keyboard you can also press Jump or Space again in the air. A down swipe still Stomps immediately. On long ramp glides, wait until you pass the axle to tap for **Chakri**. The short automatic hops need no taps.
-
-Each new Drag, gold gate or clean duck keeps a line live for four seconds. Finish with a Whip, a direct hit that starts a loaded cart chain, a precise axle, pool or log Stomp, or a clean level finish. Start the next trick jump or precision dive in time and the landing can happen after the deadline. Miss a Stomp, graze a rim, spend a save or run out of time and you lose only the open line. Earlier banked lines are safe.
-
-Earn **100 style per move**, plus 50 for changing moves and 50 for a Perfect trick landing. Empty jumps, automatic destruction and decorative smash rows don't earn style. Finish the level to save your strongest **Best Line** in this browser. Style never changes points, stars, speed or protection.
-
-Try **Double Crest** on 2–4: jump the first two sets of spikes, tapping once during each jump. For **Skipping Stone** on 3–2, tap over the first spikes, ride the steps and Stomp the pool. For **Last Orders** on 5–5, tap over the first spikes, smash the gate and steer into the loaded cart on the right. See **Guide → Tail Lines** for more sequences, including the ground combos.
+Open **Guide** to replay the opening and practice, bring back hints or adjust tilt sensitivity. **Gentle** needs more lean for a turn and **Quick** needs less. Resume to recenter.
 
 ## Valley Stomp
 
-In Safar and Endless, land on your feet on a marked downslope for a speed boost. Or Stomp a cart axle before a split to repair its gold shortcut. Without the repair, jump the gap or take the safe jade side. Hit a loaded stall or barrow to topple the goods behind it. String together clean dodges, landings, smashes and crossings within four seconds to multiply your score up to **5×**. A save or a rim graze breaks the combo.
+Land on your feet on a marked downslope for a speed boost. Or Stomp a cart axle before a split to repair its gold shortcut. Without the repair, jump the gap or take the safe jade side. Hit a loaded stall or barrow to topple the goods behind it. In Endless, string together clean dodges, landings, smashes and crossings within four seconds to multiply your score up to **5×**. A save or a rim graze breaks the combo.
 
 Follow the gold chevrons down the first ridge. The ramp launches you automatically; the outside lanes stay on the ground. Steer in the air to line up with the cart. The action briefly slows on your first descent when the landing marker turns gold. **Swipe down, press Down or tap Stomp** to dive. Holding Duck before takeoff will not trigger a stomp.
 
@@ -179,7 +167,7 @@ Smash the first gold gate just past the first well for **Guard**. On your first 
 
 In the first minute, break something 20 seconds after a save to rebuild Guard. In the second minute the cooldown increases toward 24 seconds. Watch for the jade shield over a breakable. Missing it leaves the next smash eligible. After two minutes, keep any shield you have and collect replacements at blessing choices. Continuing a checkpoint doesn't restart the clock.
 
-Gold gates also refill sprint energy. Consecutive gates build a chain; missing one or spending a shield resets it. Steer left or right at altars for Lotus (pull fruit), Wind (longer sprints) or Guard. In Safar and Endless they combine automatically:
+Gold gates also refill sprint energy. Consecutive gates build a chain; missing one or spending a shield resets it. Steer left or right at altars for Lotus (pull fruit), Wind (longer sprints) or Guard. They combine automatically (in Safar, **Grow a size** counts as Guard):
 
 | Combination | Effect |
 | --- | --- |
@@ -231,10 +219,10 @@ Once Pages is enabled, the [workflow](.github/workflows/pages.yml) publishes onl
 
 The first chapter and every other mode are playable with the initial, lower-detail art. Selecting a later level loads its sky, road and any extra sign artwork. After startup, the game progressively upgrades textures and the Rex on capable devices, with a lighter water path for slower devices. It skips optional downloads on connections reporting data saver or 2G.
 
-The TypeScript simulation advances at 60 fixed steps per second. Three.js renders the skinned dinosaur, curved terrain, pickups and hazards. The legs use inverse kinematics to plant each foot as the ground moves. Web Audio layers local, recorded Foley in Safar over synthesised percussion, footsteps, air and pickup notes.
+The TypeScript simulation advances at 60 fixed steps per second. Three.js renders the skinned dinosaur, curved terrain, pickups and hazards. The legs use inverse kinematics to plant each foot as the ground moves. Web Audio layers two local reels of effects in Safar over synthesised percussion, footsteps, air and pickup notes. Back-to-back smashes climb in pitch.
 
 Desktop browsers add glow and light shafts over the finished frame. Phones and slower devices skip them. Phones also get fewer falling objects and a lighter version of the cracked sky. The reduced-motion preference turns off falling objects, time slips, colour waves and camera kicks. The two short story films load only when they are about to play. You can skip them, and data saver leaves them out.
 
-`src/levels.ts` sets the encounters, blessing positions and smash patterns for each stretch. `src/routeArt.ts` places the roadside sets in a moving window, using instanced shapes and the Blender street kit. See [how to rebuild the artwork](tools/art/README.md).
+`src/growth.ts` holds the sizes and what each one opens up, `src/bill.ts` the prices and `src/finale.ts` the last smash. `src/landmark.ts` builds each landmark out of the pieces it breaks into. `src/levels.ts` sets the encounters, blessing positions and smash patterns for each stretch. `src/routeArt.ts` places the roadside sets in a moving window, using instanced shapes and the Blender street kit. See [how to rebuild the artwork](tools/art/README.md).
 
 The trailers and GIF live outside the game bundle. See [asset credits](public/credits.txt) for source material and licenses. The Rex is adapted from an AI-generated Tripo model. Preserve the embedded AI-origin metadata when processing the GLBs. Publication of the game does not grant a separate open-source license for the artwork.

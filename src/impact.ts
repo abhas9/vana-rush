@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { approachLead, bend, ford, length, powers, surface, wet, type Event, type Run } from './run'
+import { approachLead, bend, ford, length, obstacleX, powers, surface, wet, type Event, type Run } from './run'
 import type { Atmosphere } from './atmosphere'
 import { poolHeight, random } from './ground'
 import { propTile, type PropTile } from './materials'
@@ -35,7 +35,9 @@ function tailTrail(scene: T.Scene) {
   function draw(run: Run, tip: T.Vector3 | undefined) {
     if (!run.lines || run.hit || run.finished || run.swing || run.diving) return reset()
     const offset = run.levelDistance - run.at
-    while (used && run.time - ages[used - 1] > .28) used--
+    // As long as he is: a full-length ribbon behind a knee-high Rex is just a loose string.
+    const keep = .28 * Math.min(1, .12 + .88 * run.size)
+    while (used && run.time - ages[used - 1] > keep) used--
     if (tip && (!used || run.time > ages[0])) {
       used = Math.min(count, used + 1)
       for (let i = used - 1; i > 0; i--) {
@@ -51,7 +53,7 @@ function tailTrail(scene: T.Scene) {
     const strength = run.lines.live ? .35 + .65 * T.MathUtils.smoothstep(run.lines.until - run.time, 0, 1) : 1
     for (let i = 0; i < used; i++) {
       const p = samples[i], before = samples[Math.max(0, i - 1)], after = samples[Math.min(used - 1, i + 1)]
-      const fade = 1 - (run.time - ages[i]) / .28
+      const fade = 1 - (run.time - ages[i]) / keep
       const dx = after.x - before.x, dz = after.z - before.z
       const width = (.1 + .23 * Math.sin(fade * Math.PI)) * run.size / Math.max(.01, Math.hypot(dx, dz))
       for (const side of [-1, 0, 1]) {
@@ -150,6 +152,20 @@ function shard(tile: PropTile) {
   return propTile(g.setAttribute('color', new T.Float32BufferAttribute(tint, 3)), tile)
 }
 
+// Torn bodywork: a thin sheet, folded and buckled.
+function panel() {
+  const g = new T.BoxGeometry(1, 1, 1, 4, 1, 4), p = g.getAttribute('position'), tint = []
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i)
+    const fold = 1.5 * Math.abs(x + .22 * Math.sin(z * 5)) + .9 * Math.sin(z * 6.3 + x * 2) * (.4 + Math.abs(x))
+    p.setXYZ(i, x * (1 - .16 * Math.abs(z)) + .07 * Math.sin(z * 17), p.getY(i) * .5 + fold, z + .08 * Math.sin(x * 15))
+    tint.push(...(Math.abs(x) > .45 || Math.abs(z) > .45 ? [1.25, 1.2, 1.12] : [.82, .82, .84]))
+  }
+  g.setAttribute('color', new T.Float32BufferAttribute(tint, 3))
+  g.computeVertexNormals()
+  return g
+}
+
 function tire() {
   const tyre = new T.TorusGeometry(.34, .13, 8, 18)
   const rim = new T.CylinderGeometry(.25, .25, .15, 14).rotateX(Math.PI / 2)
@@ -182,7 +198,8 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
   })
   const pigment = new T.MeshBasicMaterial({ alphaMap: maps.powder, transparent: true, depthWrite: false, opacity: .93, fog: false })
   const scenicRandom = random(7389)
-  function pool(geometry: T.BufferGeometry, material: T.Material, count: number, bounce = false, droplet = false) {
+  // `lies` is how a landed piece comes to rest: on its face, or as it is.
+  function pool(geometry: T.BufferGeometry, material: T.Material, count: number, bounce = false, droplet = false, lies = false) {
     const billow = material === mist || material === pigment
     const instances = new T.InstancedMesh(geometry, material, count)
     // Allocate the colour attribute before compileAsync, not on the first impact.
@@ -190,7 +207,7 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
     instances.frustumCulled = false
     instances.instanceMatrix.setUsage(T.DynamicDrawUsage)
     const items = Array.from({ length: count }, () => ({
-      pos: new T.Vector3(), v: new T.Vector3(), size: new T.Vector3(), life: 0, max: 0, spin: 0, color: 0,
+      pos: new T.Vector3(), v: new T.Vector3(), size: new T.Vector3(), life: 0, max: 0, spin: 0, color: 0, still: 0,
     }))
     let next = 0, active = false
     function spawn(x: number, y: number, z: number, dx: number, dy: number, dz: number,
@@ -199,7 +216,9 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
       active = true
       item.pos.set(x, y, z)
       item.v.set(dx, dy, dz)
-      item.life = item.max = life
+      // Solid pieces land and stay. A clean road after a smash feels like nothing happened.
+      item.life = item.max = life + (bounce ? 1.5 : 0)
+      item.still = 0
       item.size.set(w, h, d)
       item.spin = spin * 12 - 6
       item.color = color
@@ -212,24 +231,29 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
         if (wrap && item.pos.z < -length / 2) item.pos.z += length
         item.life -= dt
         const life = Math.max(0, item.life / item.max)
-        item.v.y -= dt * (billow ? -0.4 : 18)
-        item.pos.addScaledVector(item.v, dt)
-        if (bounce && run && item.v.y < 0) {
+        if (!item.still) {
+          item.v.y -= dt * (billow ? -0.4 : bounce ? 25 : 18)
+          item.pos.addScaledVector(item.v, dt)
+        }
+        if (bounce && !item.still && run && item.v.y < 0) {
           const s = -item.pos.z
-          const floor = Math.max(run.flooded && wet(s) ? surface : -Infinity, run.ground(s, item.pos.x - bend(s))) + item.size.y
+          const floor = Math.max(run.flooded && wet(s) ? surface : -Infinity, run.ground(s, item.pos.x - bend(s))) + item.size.y * (lies ? .24 : .5)
           if (item.pos.y < floor) {
             item.pos.y = floor
-            item.v.y *= -.56
-            item.v.x *= .82
+            if (item.v.y > -4.2) item.still = item.life
+            item.v.y *= -.44
+            item.v.x *= .7
+            item.v.z *= .7
           }
         }
         dummy.position.copy(item.pos)
-        const t = item.spin * item.life
-        if (droplet) {
+        const t = item.spin * (item.still || item.life)
+        if (item.still) dummy.rotation.set(lies ? -1.5 : 0, lies ? .16 * Math.sin(t * 9) : t, lies ? t : 0, 'XYZ')
+        else if (droplet) {
           dummy.rotation.set(Math.atan2(item.v.z, Math.hypot(item.v.x, item.v.y)), 0, -Math.atan2(item.v.x, item.v.y), 'ZXY')
         } else if (billow) dummy.rotation.set(0, 0, t, 'XYZ')
         else dummy.rotation.set(t * 2, t, t * 1.5, 'XYZ')
-        dummy.scale.copy(item.size).multiplyScalar(billow ? Math.sin(life * Math.PI) : Math.min(1, life * 4))
+        dummy.scale.copy(item.size).multiplyScalar(billow ? Math.sin(life * Math.PI) : bounce ? Math.min(1, item.life * 5) : Math.min(1, life * 4))
         dummy.updateMatrix()
         instances.setMatrixAt(used, dummy.matrix)
         instances.setColorAt(used++, tint.setHex(item.color))
@@ -244,18 +268,18 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
   }
   const bits = pool(new T.OctahedronGeometry(0.72), chip, 220)
   const glitter = pool(new T.OctahedronGeometry(.72), new T.MeshBasicMaterial(), 90)
-  const planks = pool(splinter(), fibers, 31)
+  const planks = pool(splinter(), fibers, 90, true)
   const petals = pool(new T.SphereGeometry(1, 6, 4), new T.MeshLambertMaterial({ emissive: 0x471505 }), 90)
   const harvest = pool(new T.SphereGeometry(1, 9, 6), new T.MeshStandardMaterial({
     map: maps.freckles, emissive: 0x432000, roughness: .5,
-  }), 34, true)
-  const metal = pool(propTile(splinter(), 'metal'), new T.MeshStandardMaterial({
+  }), 80, true)
+  const metal = pool(propTile(panel(), 'metal'), new T.MeshStandardMaterial({
     map: maps.smash, vertexColors: true, roughness: .58, metalness: .23,
-  }), 38, true)
+  }), 96, true)
   const chips = new T.MeshLambertMaterial({ vertexColors: true, map: maps.smash, side: T.DoubleSide })
-  const fragments = pool(shard('clay'), chips, 104, true)
-  const rind = pool(shard('melon'), chips, 48, true)
-  const tires = pool(tire(), new T.MeshStandardMaterial({ map: maps.smash, vertexColors: true, roughness: .69 }), 6, true)
+  const fragments = pool(shard('clay'), chips, 260, true, false, true)
+  const rind = pool(shard('melon'), chips, 130, true, false, true)
+  const tires = pool(tire(), new T.MeshStandardMaterial({ map: maps.smash, vertexColors: true, roughness: .69 }), 10, true, false, true)
   const florets = pool(propTile(new T.CircleGeometry(1, 6), 'flower'), new T.MeshLambertMaterial({
     map: maps.smash, side: T.DoubleSide, emissive: 0x301000,
   }), 410)
@@ -347,8 +371,9 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
           (p.cargo ? -17 : -6) - rand() * 16, r, r * (high ? 4 : 1.9), r, .54, wet ? (i % 3 ? 0x59d7ff : 0xf1ffff) : i % 2 ? 0xff193d : 0xff5344)
       }
       if (high) {
-        for (let i = 0; i < 4 * amount; i++) metal.spawn(x, y + 1, -s, sign * (3 + rand() * 7),
-          3 + rand() * 6, -9, .37, .12, .59, .62, i % 2 ? 0x409a9e : 0xbd813d)
+        // The tank comes apart into painted staves.
+        for (let i = 0; i < 6 * amount; i++) planks.spawn(x, y + 1, -s, sign * (3 + rand() * 7),
+          3 + rand() * 6, -9 - rand() * 6, .42 + rand() * .4, .06, .13, .62, i % 3 ? 0x5fa7a4 : 0xc99a62)
         for (let i = 0; i < 4 * amount; i++) {
           clouds.spawn(x, y + .8, -s, sign * (3 + 2 * i), 3 + 2 * i, -8, 3.5, 5, 1, .57, i % 2 ? 0x86dcff : 0xffffff)
         }
@@ -366,6 +391,72 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
   }
   function emit(run: Run, { cue, item, piece, power, side = 1, at, tail, sweep }: Event) {
     if (piece) return burst(run, piece)
+    if (cue === 'gild' && item) {
+      const x = bend(item.s) + obstacleX(item, item.s - run.at), y = run.ground(item.s, item.x) + (item.kind === 'arch' ? 2.8 : item.kind === 'low' ? .5 : 1.3)
+      const wide = item.kind === 'rock' ? 1.3 : 4.6
+      for (let i = 0; i < 26 * density; i++) {
+        glitter.spawn(x + (rand() * 2 - 1) * wide, y + rand() * .5, -item.s + .8, (rand() - .5) * 5, 2 + rand() * 5, 2 + rand() * 3,
+          .09, .13, .09, .5 + rand() * .3, i % 3 ? 0xffd24a : 0xfff6cf)
+      }
+      return
+    }
+    if (cue === 'pound' || cue === 'topple' || cue === 'through') {
+      const huge = cue !== 'pound', x = bend(run.at) + run.x, reach = run.at + 1.95 * run.size
+      const y = run.ground(run.at, run.x) + (huge ? 2 : 1.1 * run.size)
+      for (let i = 0; i < (huge ? 120 : 26) * density; i++) {
+        const dx = (rand() * 2 - 1) * (huge ? 9 : 1.6)
+        bits.spawn(x + dx + side * (huge ? 0 : 1), y + rand() * (huge ? 9 : 1.5), -reach, dx * (huge ? .8 : 3), 1 + rand() * 9, 3 + rand() * 9,
+          .1 + rand() * .16, .1 + rand() * .13, .12, .5 + rand() * .6, i % 3 ? 0xc9b8a4 : 0x8d7d70)
+      }
+      if (run.chapter === 2 && at && at > .5) for (let i = 0; i < (huge ? 150 : 40) * density; i++) {
+        // The flood gate leaks before it goes.
+        const dx = (rand() * 2 - 1) * 5
+        spray.spawn(x + dx, y + rand() * 3, -reach - 1, dx, 2 + rand() * 6, 9 + rand() * 12, .09, .42, .09, .7, i % 3 ? 0x7fdcf5 : 0xf3ffff)
+      }
+      // Grit off the thing he hit, and dust from under his feet.
+      for (let i = 0; i < (huge ? 40 : 12) * density; i++) {
+        const dx = (rand() * 2 - 1) * (huge ? 7 : 1.4), r = .08 + rand() * .2
+        fragments.spawn(x + dx + side * (huge ? 0 : 1), y + rand() * (huge ? 7 : 1), -reach, dx * 2, 1 + rand() * 6, 3 + rand() * 7, r, r, r, .5, i % 3 ? 0xb3a797 : 0x857767)
+      }
+      for (let i = 0; i < 7 * density; i++) clouds.spawn(x + (rand() * 2 - 1) * run.size, run.ground(run.at, run.x) + .3, -run.at - run.size * .6,
+        (rand() * 2 - 1) * 5, .8 + rand(), 1 + rand() * 2, 1.2 + run.size * .6, .8 + run.size * .4, 1, .45, air.rain > .5 ? 0xaeb4ac : 0xd8bd97)
+      return
+    }
+    if (cue === 'meteor' && at !== undefined) {
+      const x = bend(at) + side, y = run.ground(at, T.MathUtils.clamp(side, -6, 6))
+      for (let i = 0; i < 64 * density; i++) {
+        const a = rand() * 6.28, v = 4 + rand() * 13
+        bits.spawn(x, y + .6, -at, Math.cos(a) * v, 5 + rand() * 13, Math.sin(a) * v + 5, .18, .2, .18, .6 + rand() * .7, [0xff8a21, 0x5e3a28, 0xffd271][i % 3])
+        if (i % 5 === 0) clouds.spawn(x, y + 1, -at, Math.cos(a) * 5, 3, Math.sin(a) * 4, 4.4, 4, 1, .95, 0x8a5b44)
+      }
+      return
+    }
+    if ((cue === 'grow' || cue === 'minute') && run.growth) {
+      // He puts his weight down: dust rolls out along the road and the grit jumps.
+      const { size } = run, x = bend(run.at) + run.x, y = run.ground(run.at, run.x), dust = air.rain > .5 ? 0xaeb4ac : 0xd8bd97
+      for (let i = 0; i < 20 * density; i++) {
+        const a = i / 20 / density * Math.PI * 2, v = (3.4 + rand()) * (.55 + size)
+        clouds.spawn(x + Math.cos(a) * size * .5, y + .2 * size, -run.at + Math.sin(a) * size * .5, Math.cos(a) * v, .5 + .6 * size,
+          Math.sin(a) * v - run.speed * .7, .6 + 1.15 * size, .4 + .75 * size, 1, .5 + .2 * rand(), dust)
+      }
+      for (let i = 0; i < 26 * density; i++) {
+        const a = rand() * 6.3, v = 2 + rand() * 5 * Math.sqrt(size), r = (.03 + rand() * .06) * (.5 + .5 * size)
+        fragments.spawn(x + Math.cos(a) * size, y + .1, -run.at + Math.sin(a) * size, Math.cos(a) * v, 2.5 + rand() * 4 * Math.sqrt(size),
+          Math.sin(a) * v - run.speed * .8, r, r, r, .4, i % 3 ? 0x8f8577 : 0xc7b496)
+      }
+      return
+    }
+    if (cue === 'blocked' && run.growth) {
+      // What he had put on comes back off him.
+      const x = bend(run.at) + run.x, y = run.ground(run.at, run.x) + 1.2 * run.size
+      for (let i = 0; i < 30 * density; i++) {
+        const a = i * 2.4, v = 5 + rand() * 7
+        if (i % 3) harvest.spawn(x, y, -run.at - run.size, Math.cos(a) * v, 5 + rand() * 6, Math.sin(a) * v - 6, .24, .3, .24, 1, i % 2 ? 0xffb924 : 0xff6a3a)
+        else fragments.spawn(x, y, -run.at - run.size, Math.cos(a) * v, 4 + rand() * 7, Math.sin(a) * v - 6, .3, .3, .3, .9, 0xffe4c8)
+      }
+      for (let i = 0; i < 22 * density; i++) bits.spawn(x, y, -run.at - run.size, (rand() - .5) * 18, rand() * 9, -4, .1, .16, .1, .4, 0xff5a3c)
+      return
+    }
     if (cue === 'udaan' || cue === 'surfrun') {
       if (air.quiet) return
       const high = cue === 'udaan'
@@ -503,17 +594,28 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
       return
     }
     if (cue === 'break' && item) {
-      if (item.vehicle || item.train) {
+      if (item.gold && item.kind !== 'rock') {
+        // Spikes and gantries span the road, so they go up across all of it.
+        const high = item.kind === 'arch', y = run.ground(item.s, 0) + (high ? 2.4 : .3)
+        for (let i = 0; i < 34 * density; i++) {
+          const dx = (rand() * 2 - 1) * 5.4, v = dx * 2.2
+          if (i % 2) metal.spawn(bend(item.s) + dx, y + rand() * .8, -item.s, v, 3 + rand() * 9, -7 - rand() * 12, .5 + rand() * .9, .11, .3, .8, high ? 0xb0a394 : 0x55504c)
+          else planks.spawn(bend(item.s) + dx, y + rand(), -item.s, v, 2 + rand() * 8, -6 - rand() * 10, .7 + rand(), .13, .12, .7, 0xe6ad6c)
+          if (i % 4 === 0) clouds.spawn(bend(item.s) + dx, y, -item.s, v * .4, 2, -5, 2.6, 2.3, 1, .6, 0xd9c5a8)
+        }
+        return
+      }
+      if (item.vehicle || item.train || (item.gold && run.chapter !== 2)) {
         const x = bend(item.s) + item.x, y = run.ground(item.s, item.x)
         if (run.smash && !air.quiet) for (const sign of [-1, 1]) {
           tires.spawn(x + sign, y + .48, -item.s, sign * 5, 6 + rand() * 3, -18, 1, 1, 1, .96, 0xf2e9db)
-          metal.spawn(x, y + .93, -item.s, sign * 6, 5, -13, 1.31, .12, .86, .72, 0x667781)
+          metal.spawn(x, y + .93, -item.s, sign * 6, 5, -13, 1.1, .1, .8, .72, 0x7c878c)
         }
         for (let i = 0; i < 23 * density; i++) {
           const dx = (rand() * 2 - 1) * item.half, v = dx * 6 + side * 2
           const h = y + .42 + rand() * (item.train ? 2.6 : 1.2)
           metal.spawn(x + dx, h, -item.s, v, 2 + rand() * 8, -4 - rand() * 11, .31 + .62 * rand(),
-            .077, .26 + .24 * rand(), .72, [0x28757b, 0xffab2e, 0xaab9be, 0x302e39][i % 4])
+            .077, .26 + .24 * rand(), .72, [0x4b7a7a, 0xc08a3c, 0x9aa5a8, 0x4a4648][i % 4])
           bits.spawn(x + dx, h, -item.s, v * 1.5, 2 + rand() * 11, -10, .07, .26, .14, .47, 0xb5f6ff)
           if (i < 6) clouds.spawn(x + dx, h, -item.s, v * .5, 3, -6, 2.55, 2.78, 1, .58, 0xd1c9b7)
         }
@@ -758,7 +860,7 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
       const wrap = !!run.smash && run.lap === lap + 1 && run.at < 6
       lap = run.lap
       for (const p of pools) p.move(dt, run, wrap)
-      ward.visible = run.guarded > 0 || (!run.newYear && (!!run.ranks.guard || run.rampage))
+      ward.visible = !run.growth && (run.guarded > 0 || (!run.newYear && (!!run.ranks.guard || run.rampage)))
       if (ward.visible) {
         ward.position.set(bend(run.at) + run.x, run.ground(run.at, run.x) + run.y + 1.08 * run.size, -run.at)
         ward.scale.set(1.47, 1.44, 2.67).multiplyScalar(run.size + 0.35 * Math.max(0, 0.7 - run.guarded))

@@ -66,6 +66,12 @@
         </div>
         <div id="chapters" role="group" aria-label="Safar chapters"></div>
         <div id="levels" role="group" aria-label="Levels in this chapter"></div>
+        <div id="bill" hidden>
+          <h3>Nuksaan ka bill</h3>
+          <p id="billPlace"></p>
+          <dl id="billLines"></dl>
+          <div id="billTotal"><span>Total</span><strong id="billSum"></strong></div>
+        </div>
         <div id="levelName"></div>
         <div id="objectives" role="list" aria-label="Level stars">
           <span role="listitem"><svg aria-hidden="true"><use href="#starIcon"/></svg>Clear</span>
@@ -75,10 +81,6 @@
         <div id="attempt"></div>
         <div id="pauseStats"></div>
         <div id="records"></div>
-        <div id="bestLine" hidden>
-          <b id="lineTitle"></b><strong id="lineStyle"></strong>
-          <span id="lineMoves"></span>
-        </div>
         <button id="unlock" aria-haspopup="dialog" hidden></button>
       </div>
       <div id="rules"><span><i class="claws"></i>Smash gold</span><span><i class="danger"></i>Avoid red</span></div>
@@ -144,72 +146,31 @@
         <p><a href="./credits.txt" target="_blank" rel="noopener">Full credits and licences</a></p>
       </section>
       <section id="guide" hidden>
+        <ol id="cards">
+          <li><img src="./guide/tap.webp" alt="" width="360" height="270" loading="lazy"><b>Tap to smash</b><span id="tapHow">Anywhere. Everything he breaks or eats makes him bigger.</span></li>
+          <li><img src="./guide/rush.webp" alt="" width="360" height="270" loading="lazy"><b>Hold to Rush</b><span id="rushHow">He runs faster and ploughs through carts. Smashing refills it.</span></li>
+          <li><img src="./guide/gold.webp" alt="" width="360" height="270" loading="lazy"><b>Glowing cracks break. Red hurts.</b><span>Grow, and red starts to crack. A hit makes him smaller.</span></li>
+          <li><img src="./guide/well.webp" alt="" width="360" height="270" loading="lazy"><b>Holes don’t care how big you are</b><span>Wells, gaps, the falling road or a train head-on end the run.</span></li>
+          <li><img src="./guide/last.webp" alt="" width="360" height="270" loading="lazy"><b>Bring it down</b><span>Tap as fast as you can. Bigger Rex, fewer taps.</span></li>
+          <li><img src="./guide/bill.webp" alt="" width="360" height="270" loading="lazy"><b>Send the bill</b><span>Share the damage. Dare a friend to beat it.</span></li>
+        </ol>
+        <p id="moves"></p>
+        <p id="endlessNote">Endless has its own rules: Guard blocks one hit, Jugaad saves one well, and Titan arrives at 60 seconds.</p>
         <div id="safarFeel">
-          <h3>Udaan · Ride the hills</h3>
-          <p><b>Follow the yellow petals</b> along the side of a marked ramp to glide above the kites. Stay in the middle for the cart. Land on your feet to carry speed, or swipe down to Stomp the cargo.</p>
-          <p><b>Watch for mint claw prints.</b> A Perfect can load your next jump. Swipe up as usual for extra height. On Rolling Thunder, tap in the air to send a melon ahead of Rex.</p>
-          <p>Follow a clear row of breakables to build speed without Rush. After a clean finish, section times compare against your fastest clean Udaan run. A save or rim graze rules out that comparison, not your level rewards.</p>
-          <h3>Tap to wreck</h3>
-          <p><b>Tap anywhere on the road</b> (click or press X) to smash rattling cargo. On Ring Road, try three taps after the first gold gate: one matka, a shelf, then the whole stack. Tap again to speed up a rolling tyre.</p>
-          <p>Steer toward a side to favour it. Bigger Rex hits more at once. Cargo never clears a red obstacle or earns points or stars.</p>
-          <h3>Ek Pahiya · One wheel</h3>
-          <p><b>One hold, full smash.</b> Hold anywhere at a fresh gold wheel. Release on the gold cue. Rex picks a finisher for that cart. Try it after Ring Road’s first gate for <b>Spin Shot</b>. In Buttons, use the gold button; on desktop, hold the mouse or press Z.</p>
-          <p><b>Prefer tapping?</b> Tap four times for Spin Shot. Or choose a three-hit shot below, then tap once more on the aqua cue to clear the remaining cargo.</p>
-          <p><b>Tap · Tap · Tap</b> — Straight Drive → Spin Shot spins across both sides.<br>
-            <b>Tap · Tap · Hold</b> — Carrom Cut → Boomerang hooks back. A linked gold cart starts a new shot instead.<br>
-            <b>Tap · Hold · Tap</b> — Gully Six → Fruit Storm rains melons down both sides.<br>
-            <b>Tap · Hold · Hold</b> — Drop Shot → Shockwave bursts the stacks from below.</p>
-          <p>Tap with X or a click, hold with Z or Smash. Jump to lift a loose wheel, tap in the air to volley or Stomp to spike it. Swipes and steering always take priority.</p>
-          <h3>Tail Lines</h3>
-          <p><b>Tap at any point in a jump</b> for a landing sweep, or press Jump or Space again. Clear spikes, a well or a gap for style. Rex picks a Tail Drag to start a line or a Tail Whip to bank it.</p>
-          <p>Link a gate or a clean duck within four seconds. Finish with a Whip, loaded cart chain or precise axle, pool or log Stomp. Swipe down always wins. On a long glide, tap after the axle for <b>Chakri</b>.</p>
-          <p>Each move earns 100 style. Add 50 for changing moves and 50 for a Perfect landing. A miss, save or timeout drops the open line. Finish to save your <b>Best Line</b> separately from points and stars.</p>
-          <details id="lineExamples">
-            <summary>Try these lines</summary>
-            <p><b>Double Crest · 2–4</b> Jump both sets of spikes and tap once during each jump. Sweep both shoulders on the second landing.</p>
-            <p><b>Skipping Stone · 3–2</b> Tap over the first spikes. Let the short hops play out, then Stomp the pool.</p>
-            <p><b>Rail Scrape · 4–4</b> Tap while jumping the broken gold roof and smash the next gate.</p>
-            <p><b>Last Orders · 5–5</b> Tap over the first spikes, smash the gate and steer right into the loaded cart.</p>
-            <p><b>Wheel Deal</b> Stomp the axle, let the wheel clear both screens and take the repaired gold shortcut.</p>
-            <p>On flat stretches, duck two beams separately in the Metro or Signal Red, weave between opposite vehicles in Auto Alley or Horn OK, or chain loaded carts on opposite sides of the bazaar.</p>
-          </details>
-          <h3>Safar sound &amp; feel</h3>
-          <button id="slowMotion" aria-pressed="true">Combo slow-mo</button>
+          <button id="slowMotion" aria-pressed="true">Slow-mo finishes</button>
           <button id="effectsOnly" aria-pressed="false">Effects only</button>
-          <button id="vibration" aria-pressed="true" hidden>Impact vibration</button>
-          <p>Combo slow-mo briefly slows the action on big finishes. Effects only turns off the running music. Footsteps, smashes and warnings stay on.</p>
+          <button id="vibration" aria-pressed="true" hidden>Vibration</button>
         </div>
         <div id="phoneSettings">
           <h3>Tilt sensitivity</h3>
           <div id="sensitivity" role="group" aria-label="Tilt sensitivity"><button>Gentle</button><button>Normal</button><button>Quick</button></div>
-          <button id="replay">Replay tutorial</button>
-          <p>Practise all five moves, then start Level 1–1.</p>
-          <button id="resetHints">Reset in-run hints</button>
+          <button id="replay">Replay opening</button>
+          <button id="resetHints">Show hints again</button>
         </div>
-        <h3>Safar</h3>
-        <p>Finish a level to open the next one. Earn a star for <b>finishing</b>, one for <b>meeting the target time</b> and one for the <b>skill goal</b>. Finish to bank your stars. You can earn them on separate runs.</p>
-        <p>Replay any open level for a faster time or higher score. Collect stars to unlock <b>Rex hides</b>. Find a radio tape in level 3 of each chapter.</p>
-        <h3>Moves &amp; score</h3>
-        <p><b>Steer</b> by tilt, drag or A/D. Swipe up or press Space to jump. Swipe down or press S to duck, or stomp in midair. Hold Rush or Shift to sprint.</p>
-        <p>Chain clean moves within four seconds for up to <b>5&times; points</b>. Land naturally on a downslope for a <b>Perfect</b> speed boost. Take the gold ramp, line up with the cart and <b>stomp its axle</b> to bridge the fast lane.</p>
-        <h3>Combine blessings</h3>
-        <p><b>Lotus</b> attracts fruit. <b>Wind</b> extends sprints. <b>Guard</b> blocks a hit. Steer toward a blessing to add it to your run.</p>
-        <p><b>Monsoon</b> &middot; Lotus + Wind. Sprint for more speed and a stronger fruit pull.</p>
-        <p><b>Thunder</b> &middot; Wind + Guard. Sprint to block ordinary obstacles. Each hit uses 30% of your energy.</p>
-        <p><b>Earthquake</b> &middot; Lotus + Guard. Your stomps reach farther.</p>
-        <p><b>Pralay</b> &middot; Collect all three for a six-second rampage. Pick up another blessing after 30 seconds to trigger it again.</p>
-        <p>No combination protects you from <b>wells, gaps or a collapsing trail</b>.</p>
-        <h3>Survival</h3>
-        <p><b><svg><use href="#shieldIcon"/></svg> Guard</b> blocks one obstacle hit. Each Safar level starts with Guard. Smash the first gold gate in Endless to earn it.</p>
-        <p><b><svg><use href="#bucketIcon"/></svg> Jugaad</b> saves one well fall automatically. Stomp a cart axle or cross on the logs to earn it. No stacking or refills.</p>
-        <p><b>Khai</b> means broken ground. Neither power saves you. Steer inward. Release Duck when the trail catches up.</p>
-        <p><b>Lantern Rush</b> refills sprint energy when you sprint past three torch pairs. Sprint is optional.</p>
-        <p><b>Titan</b> arrives at 30 seconds in Safar and 60 seconds in Endless. Stomp through the market with four seconds of obstacle protection, not well protection.</p>
-        <p><b>Blue lotus &amp; crown</b> are visual discoveries. The first milestone bell refills Rush and lends you a crown.</p>
       </section>
     </dialog>
     <div id="controls">
-      <span><kbd>A</kbd><kbd>D</kbd> Steer</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>Space</kbd> Jump</span><span><kbd>S</kbd> Duck / Stomp in air</span><span><kbd>C</kbd> Camera</span>
+      <span><kbd>A</kbd><kbd>D</kbd> Steer</span><span><kbd>Shift</kbd> Rush</span><span><kbd>Space</kbd> Jump</span><span><kbd>S</kbd> Duck / Stomp in air</span><span><kbd>C</kbd> Camera</span>
     </div>
     <div id="touchHelp" role="group" aria-label="Phone controls">
       <button id="tilt" title="Tilt to steer"><svg><use href="#phone"/></svg>Tilt</button>
@@ -222,7 +183,7 @@
     <button id="fastRetry" hidden>Retry</button>
     <div id="practiceBar">
       <span>Practice <b id="practiceCount"></b></span>
-      <button id="skipTutorial" aria-label="Skip tutorial">Skip</button>
+      <button id="skipTutorial">Skip</button>
     </div>
     <div id="hud">
       <div id="wishHud">
@@ -232,10 +193,13 @@
       <div id="distance"><span id="meters">0</span><small>m</small><span id="continued" hidden>Continued</span></div>
       <div id="scoreHud" hidden><b id="multiplier"></b><span id="points"></span></div>
       <div id="wellHud" hidden></div>
-      <div id="stageHud" hidden>
-        <div><b id="stageIndex"></b><span id="landmark"></span><svg id="tapeHud" aria-label="Radio tape"><use href="#tapeIcon"/></svg><span id="timer"><span id="elapsed"></span><span id="par"></span></span></div>
+      <div id="ride" hidden>
+        <b id="damage">₹0</b>
+        <span id="aim"><svg aria-hidden="true"><use href="#starIcon"/></svg><b id="aimValue"></b></span>
+        <svg id="rideTape" aria-label="Hidden tape"><use href="#tapeIcon"/></svg>
+        <svg id="ridePail" aria-label="Well save ready"><use href="#bucketIcon"/></svg>
+        <span id="rideClock"></span>
         <div id="courseProgress"><i></i></div>
-        <div id="skillHud"><svg aria-hidden="true"><use href="#starIcon"/></svg><span id="skillName"></span><b id="skillValue"></b></div>
       </div>
       <div id="level"><img src="./mango.svg" alt="Fruit"><b id="count">0</b><div><span id="stage">Young Rex</span><div id="meter"><i></i></div></div></div>
       <div id="powers"><span id="lotus"></span><span id="wind"></span><span id="shield" hidden><svg role="img" aria-label="Guard"><use href="#shieldIcon"/></svg><b id="guard"></b></span><span id="pail" hidden><svg role="img" aria-label="Jugaad"><use href="#bucketIcon"/></svg><b>Jugaad</b></span></div>
@@ -251,6 +215,7 @@
       </div>
       <div id="notice" aria-live="polite"></div>
       <div id="hint"></div>
+      <div id="blow" hidden><i></i><b id="blowText">Tap!</b></div>
       <div id="lesson" hidden>
         <svg viewBox="0 0 64 54" aria-hidden="true">
           <path class="toward" d="M14 20l-8 7 8 7"/>

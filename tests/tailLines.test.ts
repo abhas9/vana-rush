@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { MobileControls } from '../src/mobile.ts'
 import { Run, clamp, step } from '../src/run.ts'
 import { lineName, style } from '../src/tailLines.ts'
 import { Tutorial } from '../src/tutorial.ts'
@@ -22,7 +21,7 @@ function jumpAt(run: Run, metres: number, trick?: 'drag' | 'whip') {
   until(run, () => !run.y)
 }
 
-test('Double Crest banks one line without changing the two jumps, score or speed', () => {
+test('Double Crest banks one line without changing the two jumps or speed', () => {
   const plain = Run.journey(1, 3), styled = Run.journey(1, 3)
   jumpAt(plain, 22.5)
   jumpAt(styled, 22.5, 'drag')
@@ -32,7 +31,7 @@ test('Double Crest banks one line without changing the two jumps, score or speed
   jumpAt(styled, 70, 'whip')
   assert.equal(lineName(styled.lines!.best!), 'Double Crest')
   assert.equal(style(styled.lines!.best), 300)
-  for (const key of ['distance', 'time', 'speed', 'energy', 'lead', 'score', 'combo', 'skillCount'] as const) {
+  for (const key of ['distance', 'time', 'speed', 'lead', 'combo', 'skillCount'] as const) {
     assert.equal(styled[key], plain[key], key)
   }
   assert.equal(plain.lines!.best, undefined)
@@ -81,7 +80,7 @@ test('a Stomp cancels the pose; missing the second jump drops only the open line
   until(run, () => run.at >= 90)
   assert.equal(run.lines!.live, undefined)
   assert.equal(run.lines!.best, undefined)
-  assert.equal(run.ranks.guard, 0)
+  assert.equal(run.growth!.hits, 1)
 })
 
 test('long glide opens Chakri only after the axle; empty road and other modes cannot farm tricks', () => {
@@ -106,43 +105,6 @@ test('a single held duck cannot earn the two-beam line', () => {
       run.step(0, held)
     }
     assert.equal(style(run.lines!.best), held ? 0 : 200)
-  }
-})
-
-test('a loose tap through the apex starts the same line; swipes, holds and cancels are not taps', () => {
-  const point = (timeStamp: number, clientX = 0, clientY = 0) =>
-    ({ timeStamp, pointerId: 1, clientX, clientY }) as PointerEvent
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: { isSecureContext: false } })
-  try {
-    for (const scheme of ['tilt', 'touch'] as const) {
-      const input = new MobileControls()
-      input.select(scheme)
-      const run = Run.journey(1, 3)
-      until(run, () => run.at >= 22.5)
-      input.begin(point(0), run)
-      input.release(point(50, 0, -50), run)
-      until(run, () => run.y > 0)
-      input.begin(point(60), run)
-      input.move(point(80, 0, 18), run)
-      input.release(point(100), run)
-      input.begin(point(110), run)
-      input.release(point(411), run)
-      input.begin(point(420), run)
-      input.end(1, true)
-      input.release(point(445), run)
-      assert.equal(run.lines!.move, undefined)
-      until(run, () => run.time - run.lines!.takeoff >= .42)
-      input.begin(point(500), run)
-      until(run, () => run.time - run.lines!.takeoff >= .68)
-      input.release(point(765, 0, 15), run)
-      assert.equal(run.lines!.move, 'drag')
-      input.begin(point(790), run)
-      input.release(point(840), run)
-      until(run, () => !run.y)
-      assert.deepEqual(run.lines!.live?.moves, ['drag'])
-    }
-  } finally {
-    Reflect.deleteProperty(globalThis, 'window')
   }
 })
 

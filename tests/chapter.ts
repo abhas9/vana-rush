@@ -9,7 +9,13 @@ function attempt(run: Run, style: 'skill' | 'race' | 'safe') {
   const skill = levels[run.level].skill
   let refill = false
   let lastPower = -Infinity
-  while (!run.finished && !run.hit && run.time < 90) {
+  let nextTap = 0
+  while (!run.finished && !run.hit && run.time < 97) {
+    // Only the skill line smashes for its supper. Everyone else still gets past the landmark.
+    if (!race && !safe && run.time >= nextTap && !run.y) {
+      run.tap(-1)
+      nextTap = run.time + (run.arrived ? .2 : .5)
+    }
     const s = run.at, k = run.kuan
     const well = k ? k.well.s - s : Infinity
     let x = 0, duck = false, jump = false
@@ -29,7 +35,7 @@ function attempt(run: Run, style: 'skill' | 'race' | 'safe') {
       x = run.choice(gift, true) === power ? -2 : 2
     }
     if (!race && !safe && skill === 'perfect' && s >= 22 && s < 23 && !run.y) jump = true
-    if (!race && !safe && ['vehicle', 'chain', 'smash', 'score'].includes(skill)) {
+    if (!race && !safe && ['vehicle', 'chain', 'smash', 'damage'].includes(skill)) {
       const target = run.things.find(o => !o.used && o.s > s && o.s < s + 28 &&
         (o.vehicle || ['barrow', 'stall', 'gate', 'tower'].includes(o.kind)))
       if (target && well > 22) x = target.x
@@ -37,7 +43,7 @@ function attempt(run: Run, style: 'skill' | 'race' | 'safe') {
     for (const o of run.things) {
       const gap = o.s - s
       if (gap > 36) break
-      if (o.used || gap < -2) continue
+      if (o.used || o.gold || gap < -2) continue
       if (o.kind === 'rock') x = -Math.sign(o.x) * 3.6
       if (o.kind === 'arch' && gap < 17) duck = true
       if (o.kind === 'low' && gap > 6 && gap < Math.min(16, .49 * run.speed) && !run.y) jump = true
@@ -70,7 +76,7 @@ export function finishes(i: number) {
       const skill = attempt(Run.journey(i, j), 'skill')
       const race = attempt(Run.journey(i, j), 'race')
       const safe = attempt(Run.journey(i, j), 'safe')
-      if (i === 4 && ['smash', 'chain', 'bridge', 'score'].includes(level.skill)) {
+      if (i === 4 && ['smash', 'chain', 'bridge', 'damage'].includes(level.skill)) {
         assert.ok(!safe.skillMet, `${level.name} awarded the skill star on the bypass (${safe.skillCount})`)
       }
       assert.equal(skill.tapes, j === 2 ? 1 << i : 0)

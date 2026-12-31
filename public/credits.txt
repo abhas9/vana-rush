@@ -40,6 +40,8 @@ https://www.tripo3d.ai/terms (sections 3.2 and 5.2.2)
 Carvings, plant studies, basalt, plank, silk, marigolds, roundel, shield face
 and feather: FLUX.2 Pro via Microsoft Foundry.
 Original Blender props, paint masks, material maps and game effects.
+crunch.mp3 (smashes, roars, growth, collapse, receipt): ElevenLabs Sound Effects,
+edited, levelled and assembled for this game.
 kit-smash.webp: original surface patterns with grain, wear and flower
 detail adapted from the existing plank, basalt, street and marigold maps.
 Moon surface in valley-lights.webp: NASA's Scientific Visualization Studio,

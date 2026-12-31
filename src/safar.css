@@ -1,4 +1,4 @@
-.safar :is(#record,#secrets,#rules,#starter,#wellHud,#challenge,#distance #continued) { display: none; }
+.safar :is(#record,#secrets,#rules,#starter,#wellHud,#challenge,#distance,#level,#powers,#speed,#velocity small) { display: none; }
 .safar { --aqua: #7aefe2; --gold: #ffcf70; }
 .safar:not([data-mode="play"],[data-mode="ending"]) #shade {
   background: linear-gradient(90deg,#061717ed, #071f20a8 28%,transparent 69%),linear-gradient(0deg,#031519dd,transparent 21%,transparent 88%,#030e154d);
@@ -27,11 +27,11 @@
   font-size: clamp(21px,3vh,33px); min-height: 46px; gap: .7em; padding-inline: 1em;
 }
 .safar #panel #go:hover { background: #b1fff5; }
-.safar #panel :is(#trials,#retryLevel,#chooseLevel) {
+.safar #panel :is(#trials,#retryLevel,#chooseLevel,#share) {
   font: 700 clamp(14px,1.85vh,19px)/1 var(--face); letter-spacing: .045em; text-transform: uppercase; white-space: nowrap;
   border: 1px solid #c8ede276; color: #e5fff9; background: #0a2225ef; padding: .9em 1em; min-height: 44px; border-radius: 5px;
 }
-.safar #panel :is(#trials,#retryLevel,#chooseLevel):hover { border-color: var(--aqua); }
+.safar #panel :is(#trials,#retryLevel,#chooseLevel,#share):hover { border-color: var(--aqua); }
 #campaign {
   --pad: clamp(10px,1.2vw,18px);
   border: 1px solid #a2e1d456; border-radius: 11px; padding: 0 var(--pad) 13px; margin-top: clamp(12px,2.2vh,24px);
@@ -75,15 +75,32 @@
 #objectives svg,#skillHud svg { flex: none; width: 1.03em; height: 1.03em; }
 #records:not(:empty),#attempt:not(:empty) { margin-top: .44em; color: #adcac5; }
 #attempt:not(:empty) { font-size: 1.2em; color: #d8fff9; margin-top: .7em; }
-#bestLine:not([hidden]) {
-  display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 3px 8px;
-  margin-top: .63em; padding: .48em .64em; background: #73ffe011; border-left: 3px solid var(--aqua);
+/* The bill is paper: it sits on the glass, not in it. */
+#bill:not([hidden]) {
+  --torn: polygon(0 7px,2.5% 0,5% 7px,7.5% 0,10% 7px,12.5% 0,15% 7px,17.5% 0,20% 7px,22.5% 0,25% 7px,27.5% 0,30% 7px,32.5% 0,35% 7px,37.5% 0,40% 7px,42.5% 0,45% 7px,47.5% 0,50% 7px,52.5% 0,55% 7px,57.5% 0,60% 7px,62.5% 0,65% 7px,67.5% 0,70% 7px,72.5% 0,75% 7px,77.5% 0,80% 7px,82.5% 0,85% 7px,87.5% 0,90% 7px,92.5% 0,95% 7px,97.5% 0,100% 7px,100% 100%,0 100%);
+  margin: 0 calc(var(--pad) * -1) 11px; padding: 20px 18px 13px; background: #f8f3e6; color: #26211b; clip-path: var(--torn);
+  font: 600 clamp(13.5px,1.75vh,17px)/1.3 var(--sans, Barlow), sans-serif; font-family: Barlow, sans-serif; transform-origin: top; animation: print .55s cubic-bezier(.2,.8,.3,1) both;
 }
-#lineTitle { color: var(--aqua); text-transform: uppercase; letter-spacing: .03em; }
-#lineStyle { color: var(--gold); white-space: nowrap; font: var(--heavy); font-size: 1.08em; }
-#lineMoves { grid-column: 1 / -1; color: #d3eae3; font-size: .94em; line-height: 1.2; }
-.safar[data-mode="ready"] #lineMoves { display: none; }
-#lineExamples summary { cursor: pointer; color: var(--aqua); font: 700 18px/44px var(--face); }
+#bill h3 { margin: 0; font: var(--heavy); font-size: clamp(25px,3.7vh,37px); line-height: 1; letter-spacing: -.005em; color: inherit; text-transform: none; }
+#billPlace { margin: 3px 0 0; color: #6d6354; font-size: .92em; }
+#billLines {
+  display: grid; grid-template-columns: auto 1fr auto; gap: .12em .7em; margin: 9px 0; padding: 8px 0; overflow: hidden;
+  border-block: 2px dashed #a4988a; font-variant-numeric: tabular-nums;
+}
+#billLines :is(dt,dd) { margin: 0; animation: item .26s calc(.32s + var(--row) * 95ms) both; }
+#billLines dd { text-align: right; }
+#billLines .landmark { color: #a82f0d; }
+#billTotal {
+  display: flex; align-items: baseline; justify-content: space-between; font: 700 1.2em/1 var(--face); text-transform: uppercase;
+  animation: item .3s calc(.42s + var(--row) * 95ms) both;
+}
+#billSum { font: var(--heavy); font-size: clamp(29px,4.4vh,45px); color: #b8330f; font-variant-numeric: tabular-nums; }
+@keyframes print { from { transform: scaleY(.12); opacity: 0; } }
+@keyframes item { from { opacity: 0; transform: translateY(-5px); } }
+.cleared #campaign { overflow: hidden; }
+.cleared :is(.route-heading,#levelName) { display: none; }
+.cleared #records:not(:empty) { color: var(--gold); }
+@media (prefers-reduced-motion: reduce) { #bill:not([hidden]),#bill * { animation: none !important; } }
 #unlock:not([hidden]) {
   margin-top: .65em; width: 100%; min-height: 44px; border-radius: 5px;
   padding: .55em; color: var(--gold); border: 1px solid #ffc65691; background: #6b460747;
@@ -100,7 +117,7 @@
 #runScore { color: #adffe0; font-size: clamp(14px,2.1vh,21px); text-shadow: 0 1px 5px #0b211e; }
 .kuan #runScore { width: fit-content; margin: .5em auto; background: #0b211edd; border-radius: 4px; padding: .28em .55em; }
 
-/* Keep score, timer and skill together; leave the middle of the trail for hazard cues. */
+/* Endless keeps its score beside the distance. */
 body:not(.kuan):has(#scoreHud:not([hidden])) #distance { display: inline-block; vertical-align: middle; font-size: clamp(32px,5.3vh,65px); }
 #scoreHud:not([hidden]) {
   display: inline-flex; align-items: center; vertical-align: middle; gap: .48em; margin-left: .5em;
@@ -109,21 +126,51 @@ body:not(.kuan):has(#scoreHud:not([hidden])) #distance { display: inline-block; 
 }
 #multiplier { font: var(--heavy); font-size: 1.18em; padding: .3em .43em; color: #c3ebe5; background: #1d5655; border-radius: 4px; }
 .chained #multiplier { color: #392003; background: #ffcf70; }
-#stageHud:not([hidden]) {
-  width: clamp(188px,21vw,270px); margin-top: .42em; padding: .42em .62em; border-radius: 5px;
-  color: #c1faf4; background: #081e20ee; font: 700 clamp(14px,1.95vh,19px)/1.14 var(--face); letter-spacing: .02em;
+
+/* Safar shows one number. */
+#ride:not([hidden]) {
+  position: relative; display: flex; align-items: center; gap: .7em; width: max-content; min-width: clamp(300px,27vw,430px);
+  padding: .32em .75em .46em; border-radius: 9px; background: #061b1ce0; box-shadow: 0 2px 8px #06171833;
+  font: 700 clamp(16px,2.3vh,23px)/1 var(--face); color: #d9fffa; white-space: nowrap;
 }
-#stageHud > div:first-child { display: flex; align-items: center; gap: .42em; }
-#landmark { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-#stageIndex,#tapeHud { flex: none; }
-#tapeHud { height: 1.1em; width: 1.1em; color: #c4d8d7; }
-#tapeHud.found { color: var(--gold); }
-#timer,#skillValue { margin-left: auto; white-space: nowrap; }
-#timer.late { color: #ffac92; }
-#courseProgress { height: 4px; background: #fff3; margin-block: .35em; }
-#courseProgress i { display: block; height: 100%; background: var(--aqua); }
-#skillHud { color: #fffae9; gap: .35em; }
-#skillHud.gold { color: var(--gold); }
+#damage { font: var(--heavy); font-size: clamp(31px,4.9vh,52px); line-height: 1; letter-spacing: -.015em; color: #fff; font-variant-numeric: tabular-nums; transform-origin: 0 60%; will-change: transform; }
+#aim { display: inline-flex; align-items: center; gap: .26em; font-variant-numeric: tabular-nums; }
+#ride svg { flex: none; width: 1.02em; height: 1.02em; }
+#aim svg { fill: none; }
+#aim.gold { color: var(--gold); }
+#aim.gold svg { fill: currentColor; }
+#aim.gold b { display: none; }
+#rideTape { color: #a9c6c3; }
+#ridePail { color: var(--gold); }
+#rideClock { margin-left: auto; font-variant-numeric: tabular-nums; }
+#rideClock.late { color: #ffac92; }
+#courseProgress { position: absolute; inset: auto 7px 0; height: 3px; }
+#courseProgress i { display: block; height: 100%; background: var(--aqua); border-radius: 2px; }
+.safar #velocity { padding-block: .4em; }
+
+/* The last smash: a slab that fills as the thing gives way. */
+#blow:not([hidden]) {
+  position: fixed; z-index: 2; left: 50%; bottom: max(9%,calc(var(--base) + 34px)); translate: -50% 0; min-width: 5.4em; padding: .14em .7em .2em; overflow: hidden;
+  text-align: center; border-radius: 8px; background: #2a1c08e8; border: 2px solid var(--gold); transform: skewX(-7deg);
+  font: var(--heavy); font-size: clamp(42px,11vw,76px); line-height: 1; text-transform: uppercase; color: #fff3cf; animation: urge .34s ease-in-out infinite alternate;
+}
+[data-controls="buttons"] #blow:not([hidden]) { bottom: calc(var(--base) + 236px); font-size: clamp(34px,9vw,60px); }
+#blow i { position: absolute; inset: 0 auto 0 0; width: var(--damage,0%); background: linear-gradient(#ffc64f,#f0801f); transition: width .07s; }
+#blow b { position: relative; text-shadow: 0 2px 7px #2a1300c9; }
+@keyframes urge { to { scale: 1.055; } }
+@media (prefers-reduced-motion: reduce) { #blow:not([hidden]) { animation: none; } }
+
+/* The guide is six pictures. */
+#cards { list-style: none; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(148px,40%),1fr)); gap: 12px; margin: 0 0 14px; padding: 0; }
+#cards[hidden] { display: none; }
+#cards img { display: block; width: 100%; height: auto; aspect-ratio: 4/3; object-fit: cover; border-radius: 8px; background: #0b2422; }
+#cards b { display: block; margin-top: 7px; font: 700 18px/1.12 var(--face); color: var(--ivory); text-wrap: balance; }
+#cards span { display: block; margin-top: 3px; font-size: 13.5px; line-height: 1.36; color: #bcd6d0; }
+#guide #moves,#guide #endlessNote { font-size: 14px; color: #dcebe4; margin: 0 0 14px; }
+#guide :is(#safarFeel,#phoneSettings) { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#guide :is(#safarFeel,#phoneSettings)[hidden] { display: none; }
+#guide #sensitivity { flex-basis: 100%; }
+#guide #phoneSettings h3 { flex-basis: 100%; margin: 14px 0 0; }
 .safar #notice,.endless:not(.raasta) #notice { font-size: clamp(25px,4.65vh,56px); }
 @media (orientation: landscape) and (min-height: 736px) {
   #campaign { font-size: clamp(17px,2.12vh,21px); }
@@ -154,7 +201,7 @@ body:not(.kuan):has(#scoreHud:not([hidden])) #distance { display: inline-block; 
   .safar #panel #result { grid-area: copy; font-size: 13px; }
   .safar #panel #actions { grid-area: actions; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
   .safar #panel #actions #go { font-size: 18px; min-height: 44px; gap: .42em; padding-inline: .72em; }
-  .safar #panel #actions :is(#trials,#retryLevel,#chooseLevel) { font-size: 13px; padding-inline: .65em; }
+  .safar #panel #actions :is(#trials,#retryLevel,#chooseLevel,#share) { font-size: 13px; padding-inline: .65em; }
   #campaign { grid-area: campaign; margin: 0; font-size: 14px; }
   #levelName { margin-top: 8px; }
   #objectives { gap: .3em .7em; }
@@ -190,11 +237,14 @@ body:not(.kuan):has(#scoreHud:not([hidden])) #distance { display: inline-block; 
   .safar #panel #tagline { font-size: clamp(14px,4vw,19px); }
   .safar #panel #actions { justify-content: center; gap: 8px; flex-wrap: wrap; }
   .safar #panel #actions #go { font-size: clamp(18px,5.2vw,26px); padding-inline: .85em; }
-  .safar #panel #actions :is(#trials,#retryLevel,#chooseLevel) { font-size: clamp(13px,3.6vw,17px); padding-inline: .8em; }
+  .safar #panel #actions :is(#trials,#retryLevel,#chooseLevel,#share) { font-size: clamp(13px,3.6vw,17px); padding-inline: .8em; }
+  .cleared #panel #actions #share { order: 1; }
+  .cleared #panel #actions #go { flex: 1 0 100%; justify-content: center; }
+  .cleared #panel #actions :is(#retryLevel,#chooseLevel) { order: 2; }
+  .cleared #panel #actions :is(#share,#retryLevel,#chooseLevel) { flex: 1; justify-content: center; }
   #campaign { margin-top: auto; font-size: clamp(14px,4vw,19px); }
   #chapters,#levels { gap: 5px; }
   #objectives { gap: .36em .7em; }
-  #stageHud:not([hidden]) { width: min(53vw,230px); font-size: 13px; }
   #scoreHud:not([hidden]) { font-size: 13px; margin-left: 0; }
   body:not(.kuan):has(#scoreHud:not([hidden])) #distance { font-size: clamp(24px,7.2vw,38px); }
   .safar #notice,.endless:not(.raasta) #notice { top: max(27%,210px); font-size: clamp(20px,5.5vw,32px); }
@@ -220,12 +270,10 @@ body:not(.kuan):has(#scoreHud:not([hidden])) #distance { display: inline-block; 
 }
 @media (max-width: 370px) {
   .safar #panel #actions { gap: 5px; }
-  .safar #panel #actions :is(#trials,#retryLevel,#chooseLevel) { padding-inline: .55em; }
+  .safar #panel #actions :is(#trials,#retryLevel,#chooseLevel,#share) { padding-inline: .55em; }
   #campaign { --pad: 8px; }
   #chapters,#levels { gap: 4px; }
   #chapters button { gap: .1em; }
-  #stageHud:not([hidden]) { width: calc(100vw - 2 * var(--side) - 126px); }
-  #landmark { display: none; }
   .safar #charge div,.endless #charge div { width: 37px; }
   .safar #charge,.endless #charge { padding-inline: .5em; }
   #scoreHud:not([hidden]) { font-size: 12px; }
@@ -233,9 +281,8 @@ body:not(.kuan):has(#scoreHud:not([hidden])) #distance { display: inline-block; 
 @media (orientation: landscape) and (max-height: 525px) {
   #scoreHud:not([hidden]) { font-size: 12px; }
   body:not(.kuan):has(#scoreHud:not([hidden])) #distance { font-size: 25px; }
-  #stageHud:not([hidden]) { width: 172px; font-size: 12px; }
-  .safar #level { font-size: 12px; margin-top: 4px; }
-  .safar #level img { width: 20px; }
+  #ride:not([hidden]) { min-width: 250px; font-size: 14px; }
+  #damage { font-size: 28px; }
   .safar #notice,.endless:not(.raasta) #notice { font-size: min(3.5vw,23px); white-space: normal; max-width: 40vw; }
 }
 
@@ -264,30 +311,12 @@ body:not(.kuan):has(#scoreHud:not([hidden])) #distance { display: inline-block; 
 .safar[data-mode="play"]:has(#card:not([hidden])) :is(#notice,#trialUpdate) { visibility: hidden; }
 .safar:has(#hint[data-action="danger"]:not(:empty)) #card { visibility: hidden; }
 .safar #hint[data-action="tail"] { border-color: var(--aqua); color: #caffee; }
-.safar #hint[data-action="sky"] { border-color: var(--gold); color: #ffde83; font-variant-numeric: tabular-nums; }
 .safar canvas { -webkit-touch-callout: none; }
-.safar #hint[data-action="wheel"] { color: #fff4d8; border-color: var(--gold); }
-.safar #hint[data-action="follow"] { color: #072125; background: var(--aqua); border-color: #e3fff7; text-shadow: none; }
-.safar #hint:is([data-action="follow"],[data-action="charged"]) { font-size: clamp(13px,4vw,19px); letter-spacing: .045em; }
-.safar #hint[data-action="charged"] { color: #222019; background: var(--gold); border-color: #fff4cf; text-shadow: none; }
 #touch #heavy[hidden] { display: none; }
 #touch #heavy:not([hidden]) {
   bottom: calc(var(--base) + clamp(140px,26vh,188px)); right: var(--side);
   color: #211709; background: var(--gold); border-color: #fff5d0;
 }
-@media (pointer: coarse) and (orientation: portrait) {
-  .safar:has(#heavy:not([hidden])) #hint:is([data-action="wheel"],[data-action="charged"]) {
-    left: calc(50% - 41px); font-size: clamp(13px,3.8vw,17px); padding-inline: .68em; letter-spacing: .04em;
-  }
-}
-.safar #hud #notice[data-tail] {
-  color: var(--gold); padding: .27em .62em; border-radius: 5px; background: #092120de;
-  font-size: clamp(17px,3vh,31px); letter-spacing: .01em;
-}
-.safar #hud #notice[data-tail="live"] { color: var(--aqua); }
-.safar #hud #notice[data-tail="split"] { font-size: clamp(14px,4vw,22px); color: var(--aqua); white-space: normal; width: max-content; max-width: 88vw; }
-.safar #hud #notice[data-tail]:empty { display: none; }
-.safar:has(:is(#choice,#fork,#lesson):not([hidden]),#hint[data-action="danger"]:not(:empty)) #notice[data-tail] { visibility: hidden; }
 body:not([data-mode="play"]) :is(#radio,#card) { display: none; }
 
 #tapeList p,#credits p { margin: 0 0 11px; font-size: 14px; line-height: 1.45; user-select: text; -webkit-user-select: text; }
@@ -335,27 +364,10 @@ body:not([data-mode="play"]) :is(#radio,#card) { display: none; }
   }
   .safar[data-mode="play"] #tools :is(#angle,#mute) { display: none; }
   .safar #tools #pause { width: 44px; }
-  .safar[data-mode="play"] #hud {
-    display: flex; align-items: center; gap: clamp(6px,2vw,12px);
-    right: calc(var(--side) + 54px); max-width: none; height: 44px; padding: 0 11px 3px;
-    border-radius: 9px; background: #061b1cd9; box-shadow: 0 2px 8px #06171833;
-  }
-  .safar #hud #stageHud, .safar #stageHud > div:first-child { display: contents; }
-  .safar #hud :is(#stageIndex,#landmark,#skillHud,#par,#points,#velocity,#level > div,#lotus,#wind,#powers b),
-  .safar #hud #scoreHud:not(.chained) { display: none; }
-  .safar[data-mode="play"] #hud #distance { font-size: clamp(23px,6.3vw,30px); }
-  .safar #hud #scoreHud { margin: 0; padding: 0; }
-  .safar #multiplier { font-size: 14px; padding: .23em .36em; }
-  .safar #courseProgress { position: absolute; inset: auto 6px 0; height: 3px; margin: 0; }
-  .safar #courseProgress i { border-radius: 2px; }
-  .safar #timer { order: 2; font-size: 16px; font-variant-numeric: tabular-nums; }
-  .safar #tapeHud { order: 1; }
-  .safar #hud #level { margin: 0; padding: 0; gap: 3px; background: none; }
-  .safar #level img { width: 18px; }
-  .safar #level b { font-size: 18px; margin: 0; }
-  .safar #hud #powers { display: contents; }
-  .safar #powers :is(#shield,#pail) { background: none; border: 0; padding: 0; line-height: 0; }
-  .safar #powers svg { width: 17px; height: 17px; margin: 0; }
+  .safar[data-mode="play"] #hud { right: calc(var(--side) + 54px); max-width: none; }
+  #ride:not([hidden]) { width: auto; min-width: 0; height: 44px; gap: clamp(7px,2.4vw,13px); padding: 0 12px 3px; font-size: 16px; }
+  #damage { font-size: clamp(25px,7.1vw,33px); }
+  .safar #hud #velocity { display: none; }
   .safar #touch #sprint::before {
     content: ''; position: absolute; inset: -1px; border-radius: 50%;
     background: conic-gradient(currentColor var(--fuel,100%),#fff2 0);
@@ -376,10 +388,13 @@ body:not([data-mode="play"]) :is(#radio,#card) { display: none; }
   .safar[data-mode="play"] :is(#hud,#tools) {
     --side: max(10px,env(safe-area-inset-left),env(safe-area-inset-right));
   }
-  .safar[data-mode="play"] #hud { gap: 4px; padding-inline: 7px; }
-  .safar #hud #level img, .safar #powers svg { width: 15px; height: 15px; }
-  .safar #level b, .safar #timer { font-size: 15px; }
+  #ride:not([hidden]) { gap: 6px; padding-inline: 8px; font-size: 14px; }
 }
+
+/* With gestures the whole screen is the Rush button. The ring only shows what is left. */
+body:not([data-controls="buttons"]) #touch #sprint { pointer-events: none; }
+.prologue #practiceBar span { visibility: hidden; }
+.prologue[data-mode="play"] #touch,.felling:not([data-controls="buttons"]) #touch { display: none; }
 
 /* Practice uses the regular controls and one cue, never the timed run HUD. */
 #practiceBar, .safar.training #pauseStats, .safar.training[data-mode="play"] #hud > :not(#lesson),
@@ -416,4 +431,22 @@ body:not([data-mode="play"]) :is(#radio,#card) { display: none; }
 }
 @media (orientation: portrait) {
   .training[data-controls="buttons"] #lesson:not([hidden]) { top: calc(var(--top) + 56px); bottom: auto; }
+}
+
+.cleared #touchHelp { display: none; }
+.safar.cleared #panel { bottom: max(12px,env(safe-area-inset-bottom)); }
+/* Short screens: the bill and the way on are all that matter. */
+@media (max-height: 700px) and (orientation: portrait), (max-height: 735px) and (orientation: landscape) {
+  .cleared #paths { display: none; }
+  .safar.cleared #panel { top: var(--top); }
+  #bill:not([hidden]) { padding: 15px 14px 8px; margin-bottom: 7px; font-size: 13px; line-height: 1.2; }
+  #bill h3 { font-size: 22px; }
+  #billLines { margin: 5px 0; padding: 5px 0; }
+  #billSum { font-size: 27px; }
+}
+@media (max-height: 410px) {
+  #bill:not([hidden]) { padding-top: 12px; font-size: 12px; line-height: 1.14; }
+  #bill h3 { font-size: 18px; }
+  #billLines { margin: 3px 0; padding: 3px 0; }
+  .cleared #campaign { padding-bottom: 7px; }
 }

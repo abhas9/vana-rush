@@ -4,8 +4,9 @@ import { Sound } from './audio'
 import { loadCheckpoint, storeCheckpoint } from './checkpoint'
 import { MobileControls, type Scheme } from './mobile'
 import { moves, Tutorial } from './tutorial'
+import { Prologue } from './prologue'
 import { Run, action, apex, apexSize, approachLead, axle, bridge, grapes, length, lip, maxLead, openingGate, powers, rampWidth,
-  step, threshold, titanSize, torches, type Power, type Secret, type Thing } from './run'
+  step, threshold, titanSize, torches, type Event, type Power, type Secret, type Thing } from './run'
 import { createWorld } from './world'
 import { celestial, hides, Trials } from './trials'
 import { fortune, shareWish } from './wish'
@@ -15,8 +16,8 @@ import { collections, Passport } from './passport'
 import { chapterAt, chapters, completeLevel, finishDistance, levels, levelsPerChapter, loadJourney, storeJourney, totalStars } from './safar'
 import { makers } from './makers'
 import { playFilm } from './film'
-import { lineMoves, lineName, style, type TailCue } from './tailLines'
-import type { Finisher } from './cargo'
+import { rupees, parseDare, type Dare } from './bill'
+import { shareBill } from './billCard'
 
 const el = (id: string) => document.getElementById(id)!
 const canvas = document.querySelector('canvas')!
@@ -35,10 +36,6 @@ const chase = el('chase')
 const shade = el('shade')
 const leadBar = chase.querySelector('i')!
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-const finishCue: Record<Finisher, { label: string; lesson: number }> = {
-  'Spin Shot': { label: 'Spin', lesson: 8 }, 'Fruit Storm': { label: 'Storm', lesson: 16 },
-  Boomerang: { label: 'Return', lesson: 32 }, Shockwave: { label: 'Wave', lesson: 64 },
-}
 type Mode = 'loading' | 'ready' | 'play' | 'pause' | 'lost' | 'ending'
 let mode: Mode = 'loading'
 let run = new Run()
@@ -62,7 +59,10 @@ let effectsOnly = false
 let slowMotion = true
 let vibration = true
 let firstRun = true
-let wreckLesson = 0
+let taught = 0
+let shown = 0, bumped = 0
+let dare: Dare | undefined
+let prologueSeen = false
 let holdNoticeUntil = 0
 let ending = 0
 let lastBell = -1
@@ -75,7 +75,6 @@ let spoken = 0
 let radioUntil = 0
 let cardUntil = 0
 let goalShown = false
-let shownSplit = 0
 type Path = typeof paths[number]
 let teachWell = true
 let record = false
@@ -86,7 +85,7 @@ try {
   vibration = localStorage.getItem('vana.vibration') !== '0'
   best = Number(localStorage.getItem('rush2.best')) || 0
   firstRun = !best && !localStorage.getItem('vana.started')
-  wreckLesson = Number(localStorage.getItem('vana.wreckLesson')) || 0
+  taught = Number(localStorage.getItem('vana.taught')) || 0
   if (localStorage.getItem('vana.moon')) secrets.add('moon')
   if (localStorage.getItem('vana.crown')) secrets.add('crown')
 } catch { /* The game also works without persistent storage. */ }
@@ -147,14 +146,15 @@ el('slowMotion').onclick = () => {
 }
 el('resetHints').onclick = () => {
   mobile?.resetHints()
-  learnWreck(0)
+  teach(-1)
   teachWell = true
-  text('resetHints', 'Hints reset')
+  text('resetHints', 'Hints are back')
 }
 el('replay').onclick = () => {
   if (!mobile || preparing) return
   journal.close()
   pick = 0
+  prologueSeen = false
   history.replaceState(history.state, '', '#safar')
   choosePath('safar')
   void play(false, 0, true)
@@ -163,6 +163,13 @@ el('replay').onclick = () => {
 function showJournal(page = mode === 'pause' ? 'guide' : run.safar ? 'tapes' : 'trialsPage') {
   if (preparing) return
   el('safarFeel').hidden = !run.safar
+  el('endlessNote').hidden = run.safar
+  el('cards').hidden = !run.safar
+  const keys = !mobile, thumbs = mobile?.gestures
+  text('tapHow', keys ? 'Click, or press X. Everything he breaks or eats makes him bigger.' : 'Anywhere. Everything he breaks or eats makes him bigger.')
+  text('rushHow', `${keys ? 'Hold Shift or the mouse. ' : thumbs ? 'Rest a thumb anywhere. ' : 'Hold the Rush button. '}He ploughs through carts. Smashing refills it.`)
+  text('moves', keys ? 'A D to steer · Space to jump · S to duck, or stomp in the air' : thumbs
+    ? `${mobile!.steering} to steer · Flick up to jump · Flick down to duck, or stomp in the air` : 'Stick to steer · Jump, Duck and Rush on the right')
   el('vibration').hidden = !mobile || !navigator.vibrate || reduced.matches
   el('slowMotion').hidden = reduced.matches
   el('slowMotion').setAttribute('aria-pressed', String(slowMotion))
@@ -189,8 +196,8 @@ function showJournal(page = mode === 'pause' ? 'guide' : run.safar ? 'tapes' : '
     block.append(reward)
     return block
   }))
-  text('replay', mode === 'pause' ? 'Exit run & replay tutorial' : 'Replay tutorial')
-  text('resetHints', 'Reset in-run hints')
+  text('replay', mode === 'pause' ? 'Exit run & replay opening' : 'Replay opening')
+  text('resetHints', 'Show hints again')
   syncSensitivity()
   text('standing', trials.completed === trials.total ? 'Every trial complete' :
     `${trials.completed}/${trials.total} complete \u00b7 Personal progress`)
@@ -294,7 +301,7 @@ function storyRun() {
 }
 
 function nextLevel() {
-  return mode === 'lost' && run.arrived && run.level < levels.length - 1
+  return mode === 'lost' && run.arrived && run.level < Math.min(levels.length - 1, journey.unlocked)
 }
 
 function safarAction() {
@@ -304,6 +311,7 @@ function safarAction() {
 
 function selectLevel(index: number) {
   if (preparing || index > journey.unlocked) return
+  dare = undefined
   pick = index
   choosePath('safar')
   el('go').focus({ preventScroll: true })
@@ -350,14 +358,39 @@ function showLevels() {
   }))
 }
 
+function billInfo() {
+  const { level, chapter } = run
+  return { level, number: levelNumber(level), name: levels[level].name, place: chapters[chapter].name,
+    lines: run.bill!.lines(level), total: run.bill!.total }
+}
+
+function showBill() {
+  const { number, name, place, lines, total } = billInfo()
+  text('billPlace', `${place}  ·  ${number} ${name}`)
+  el('billLines').replaceChildren(...lines.flatMap(({ label, count, cost, part }, i) => {
+    const cells = [String(count), label + (part && part < 1 ? ` (${Math.round(part * 100)}%)` : ''), rupees(cost)]
+    return cells.map((value, column) => {
+      const cell = document.createElement(column === 1 ? 'dt' : 'dd')
+      cell.textContent = value
+      cell.style.setProperty('--row', String(i))
+      cell.classList.toggle('landmark', !!part)
+      return cell
+    })
+  }))
+  el('billTotal').style.setProperty('--row', String(lines.length))
+  text('billSum', rupees(total))
+  sound?.bill(lines.length)
+}
+
 interface LevelClear { mask: number; record: string; rewards: number[] }
 
 function showCampaign(clear?: LevelClear) {
   const ready = mode === 'ready'
-  el('campaign').hidden = !run.safar || run instanceof Tutorial || !(ready || mode === 'lost' || mode === 'pause')
+  el('campaign').hidden = !run.safar || !run.bill || !(ready || mode === 'lost' || mode === 'pause')
   el('retryLevel').hidden = !nextLevel()
-  el('chooseLevel').hidden = !run.safar || ready
+  el('chooseLevel').hidden = !run.safar || ready || run instanceof Prologue
   el('trials').hidden = nextLevel()
+  document.body.classList.remove('cleared')
   if (el('campaign').hidden) return
   const i = run.level
   const level = levels[i]
@@ -370,27 +403,25 @@ function showCampaign(clear?: LevelClear) {
   const tape = i % levelsPerChapter === 2 ? journey.tapes & (1 << run.chapter) ? '  ·  Tape found' : '  ·  Hidden tape' : ''
   text('levelName', `Level ${levelNumber(i)}  /  ${level.name}${tape}`)
   text('timeGoal', `In ${clock(level.par)}`)
-  text('skillGoal', level.goal + (!ready && !run.skillMet && level.skill !== 'score' ? ` (${run.skillCount}/${level.target})` : ''))
+  text('skillGoal', level.goal + (!ready && !run.skillMet && level.skill !== 'damage' ? ` (${run.skillCount}/${level.target})` : ''))
   el('objectives').querySelectorAll<HTMLElement>(':scope > span').forEach((goal, n) => {
     const earned = !!(mask & (1 << n))
     goal.classList.toggle('gold', earned)
     goal.setAttribute('aria-label', `${goal.textContent}: ${earned ? 'star earned' : 'not earned'}`)
   })
-  const cargo = run.cargo?.broken
-  text('attempt', ready ? '' : `${clock(run.levelTime, true)}  ·  ${scoreLine()}${cargo ? `  ·  Cargo: ${cargo}` : ''}`)
+  const cleared = !!clear
+  document.body.classList.toggle('cleared', cleared)
+  text('attempt', ready || cleared ? '' : `${clock(run.levelTime, true)}  ·  ${rupees(run.bill?.total ?? 0)}`)
   const firstTime = i === journey.unlocked && !journey.home && i < levels.length - 1
   const duration = firstTime ? '60–90 sec  ·  Finish to unlock the next level' : '60–90 sec  ·  No personal best yet'
-  text('records', journey.best[i] ? `Best  ${clock(journey.best[i], true)}  ·  ${points.format(journey.scores[i])} pts` +
-    (clear?.record ? `  /  ${clear.record}` : '') : ready ? duration : '')
-  const best = journey.lines[i]
-  const line = ready ? best : run.lines?.best
-  el('bestLine').hidden = !line
-  if (line) {
-    const title = ready ? 'Best Line' : clear && line === best ? 'New best line' : 'Best this run'
-    text('lineTitle', `${title}  /  ${lineName(line)}`)
-    text('lineStyle', `${points.format(style(line))} style`)
-    text('lineMoves', lineMoves(line))
+  text('records', cleared ? clear.record : journey.best[i] ? `Best  ${clock(journey.best[i], true)}  ·  ${rupees(journey.bills[i])}` : ready ? duration : '')
+  if (dare && dare.level === i) {
+    const gap = (run.bill?.total ?? 0) - dare.total
+    text('records', ready ? `Beat ${rupees(dare.total)}` : !cleared ? `Still to beat: ${rupees(dare.total)}`
+      : gap > 0 ? `You beat it by ${rupees(gap)}` : `${rupees(-gap)} short. Go again?`)
   }
+  el('bill').hidden = !cleared
+  if (cleared) showBill()
   el('unlock').hidden = !clear?.rewards.length
   if (clear?.rewards.length) {
     text('unlock', `Unlocked: ${clear.rewards.map(i => hides[i].name).join(' + ')}  ›`)
@@ -444,15 +475,17 @@ async function finishLevel() {
   const final = i === levels.length - 1
   const first = !journey.best[i]
   const faster = run.levelTime < journey.best[i]
-  const higher = run.score > journey.scores[i]
-  const record = first ? 'First clear' : faster && higher ? 'New bests' : faster ? 'New best time' : higher ? 'New top score' : ''
+  const bigger = run.bill!.total > journey.bills[i]
+  const record = first ? 'First clear' : faster && bigger ? 'Biggest bill, fastest time' : bigger ? 'Your biggest bill here' : faster ? 'Your fastest time here' : ''
   const locked = hides.map((_, index) => !trials.unlocked(index))
-  const mask = completeLevel(journey, i, run.levelTime, run.skillMet, run.score, run.lines?.best,
-    run.udaan?.clean ? run.udaan.splits : undefined)
+  // A dare can open a level this player hasn't reached. It counts for the dare, not the journey.
+  const counts = i <= journey.unlocked
+  const mask = counts ? completeLevel(journey, i, run.levelTime, run.skillMet, run.bill!.total)
+    : 1 | (run.levelTime <= levels[i].par ? 2 : 0) | (run.skillMet ? 4 : 0)
   journey.tapes |= run.tapes
   storeJourney(journey)
   trials.safarStars = totalStars(journey)
-  if (final) trials.grantJourney()
+  if (final && counts) trials.grantJourney()
   const rewards = locked.flatMap((wasLocked, index) => wasLocked && trials.unlocked(index) ? [index] : [])
   hush()
   if (final) {
@@ -478,7 +511,8 @@ async function finishLevel() {
     text('eyebrow', `Safar  /  ${i + 1} of ${levels.length}`)
     text('title', chapterClear ? 'Chapter clear' : 'Level clear')
     text('tagline', `Next: ${levelNumber(i + 1)}  /  ${levels[i + 1].name}`)
-    text('result', mask === 7 ? 'All three stars!' : levels[i].tip)
+    text('result', '')
+    if (!counts) text('tagline', `Back to ${levelNumber(journey.unlocked)}  /  ${levels[journey.unlocked].name}`)
   }
 }
 
@@ -581,7 +615,11 @@ function openPath() {
   const route = hash === '#raasta' ? raasta() : parseRaasta(hash)
   if (route) choosePath('kuan', undefined, route)
   else if (hash === '#grapes') choosePath('midnight')
-  else if (!hash || hash === '#safar') choosePath('safar')
+  else if (hash.startsWith('#bill/')) {
+    dare = parseDare(hash, levels.length)
+    if (dare) pick = dare.level
+    choosePath('safar')
+  } else if (!hash || hash === '#safar') choosePath('safar')
   else choosePath('kuan', parseInvite(hash, hides.length))
 }
 window.addEventListener('hashchange', openPath)
@@ -589,6 +627,8 @@ window.addEventListener('hashchange', openPath)
 for (const id of paths) {
   el(id).onclick = () => {
     if (preparing) return
+    if (dare) pick = journey.home ? 0 : journey.unlocked
+    dare = undefined
     history.replaceState(history.state, '', id === 'midnight' ? '#grapes' : `#${id}`)
     choosePath(id)
     el('go').focus({ preventScroll: true })
@@ -611,7 +651,7 @@ el('share').onclick = async () => {
   const current = run
   paint()
   try {
-    const message = current.kuan && (current.kuan.fate || current.raasta) ? await shareWell(current.kuan, trials.selected)
+    const message = current.bill ? await shareBill(billInfo(), canvas) : current.kuan && (current.kuan.fate || current.raasta) ? await shareWell(current.kuan, trials.selected)
       : current.lastMove ? await shareMove(current.lastMove) : await shareWish(current, canvas)
     if (run === current && message) text('share', message)
   } catch { text('share', 'Try sharing again') }
@@ -625,7 +665,6 @@ el('saveCard').onclick = () => {
 function resetControls() {
   keys.clear()
   playfield.releaseDrag()
-  if (run.cargo) run.cargo.charged = false
   el('heavy').hidden = true
   stick = null
   steer = 0
@@ -666,13 +705,14 @@ el('buttons').onclick = () => selectControls('buttons')
 function change(next: Mode, clear?: LevelClear) {
   mode = next
   document.body.dataset.mode = mode
-  document.body.classList.toggle('training', run instanceof Tutorial)
+  document.body.classList.toggle('training', run instanceof Tutorial || run instanceof Prologue)
+  document.body.classList.toggle('prologue', run instanceof Prologue)
   document.body.classList.toggle('kuan', !!run.kuan?.invite || (!!run.kuan?.fate && (!run.safar || mode === 'ending')))
   el('fastRetry').hidden = true
   el('today').hidden = mode !== 'ready' || !run.ranked
   showCampaign(clear)
-  el('stageHud').hidden = !run.safar
-  el('scoreHud').hidden = !run.safar && !run.ranked
+  el('ride').hidden = !run.bill
+  el('scoreHud').hidden = !run.ranked
   el('runScore').hidden = !run.ranked || (mode !== 'lost' && mode !== 'pause')
   if (!el('runScore').hidden) text('runScore', scoreLine())
   resetControls()
@@ -686,7 +726,8 @@ function change(next: Mode, clear?: LevelClear) {
     el('continue').hidden = el('checkpointNote').hidden = !checkpoint || mode === 'pause' || !run.ranked
     const k = run.kuan
     el('saveCard').hidden = run.safar || !k?.fate || mode !== 'lost' || !!k.invite?.practice
-    el('share').hidden = run.safar || mode !== 'lost' || !!k?.invite?.practice || (!k?.fate && !run.raasta && !run.lastMove && (!run.newYear || !run.picked))
+    if (run.bill) text('share', 'Share bill')
+    el('share').hidden = run.safar ? !clear : mode !== 'lost' || !!k?.invite?.practice || (!k?.fate && !run.raasta && !run.lastMove && (!run.newYear || !run.picked))
     if (checkpoint && mode !== 'pause' && run.ranked) {
       text('continueLabel', `Continue ${checkpoint.distance} m`)
       text('action', mode === 'lost' ? 'Retry' : 'Fresh run')
@@ -699,7 +740,8 @@ function change(next: Mode, clear?: LevelClear) {
     if (mode !== 'pause') phoneMenu()
   }
   document.body.classList.toggle('lantern', mode === 'play' && run.lantern)
-  document.body.classList.remove('closing', 'pursued')
+  document.body.classList.remove('closing', 'pursued', 'felling')
+  el('blow').hidden = true
   const clue = !secrets.has('moon') ? 'Find the blue lotus at the falls' : 'Leap for the hanging bell'
   text('secrets', run.safar ? '' : `Forest secrets ${secrets.size}/2` + (secrets.size === 2 ? '  /  Lotus & crown' : next === 'ready' ? '' : '  /  ' + clue))
   if (mode !== 'play') sound?.stop()
@@ -722,39 +764,27 @@ function audio() {
 }
 
 function flash(message: string, milestone: boolean | 'titan' = false) {
-  if (!milestone && run.smash?.contains(run.at)) return
-  if (run.safar && portraitTouch.matches && (!milestone || el('trialUpdate').getAnimations().length)) return
-  if (!run.newYear && milestone !== 'titan' && run.titan && run.time < run.titanAt + 1.25) return
+  if (run.bill && message !== 'Bach gaya!') return
+  if (!run.newYear && milestone !== 'titan' && !run.growth && run.titan && run.time < run.titanAt + 1.25) return
   if (!milestone && run.time < holdNoticeUntil) return
   if (milestone) holdNoticeUntil = run.time + 1.25
-  notice.removeAttribute('data-tail')
   notice.textContent = message
   for (const a of notice.getAnimations()) a.cancel()
   notice.animate([{ opacity: 0 }, { opacity: 1, offset: 0.09 }, { opacity: 1, offset: 0.74 }, { opacity: 0 }],
     { duration: milestone ? 1450 : 990, fill: 'forwards' })
 }
 
-function learnWreck(stage: number) {
-  wreckLesson = stage
-  try { localStorage.setItem('vana.wreckLesson', String(stage)) } catch { /* This tab only. */ }
-}
-
-function tailNotice(cue: TailCue) {
-  const line = run.lines!
-  if (cue === 'windup' || run.nearCollapse || run.nearWell || run.swing || run.hit ||
-    (run.level === 29 && run.levelDistance > 1675) || el('trialUpdate').getAnimations().length) return
-  const bank = cue === 'bank'
-  const result = bank ? line.banked : line.live
-  const name = result && (bank || cue === 'carry') ? lineName(result) : 'Linked'
-  if (cue === 'drop' && run.events.some(e => e.cue === 'blocked' || e.cue === 'graze')) return
-  if (run.titan && run.time < run.titanAt + 1.25) return
-  flash(result ? `${name}  ·  ${style(result)} ${bank ? 'style' : 'live'}` : 'Line dropped', true)
-  notice.dataset.tail = bank ? 'bank' : 'live'
+// One bit per idea, shown once each. -1 forgets them all.
+function teach(bit: number) {
+  const next = bit < 0 ? 0 : taught | bit
+  if (next === taught) return
+  taught = next
+  try { localStorage.setItem('vana.taught', String(taught)) } catch { /* This tab only. */ }
 }
 
 async function play(resumeCheckpoint = false, safarLevel = nextLevel() ? run.level + 1 : pick, replay = false) {
   if (mode === 'loading' || mode === 'play' || (mode === 'ending' && el('fastRetry').hidden) || journal.open || preparing) return
-  if (run.safar && safarLevel > journey.unlocked) return
+  if (run.safar && safarLevel > journey.unlocked && safarLevel !== dare?.level) return
   let fallback = false
   if (mobile?.scheme === 'tilt') {
     preparing = true
@@ -776,20 +806,19 @@ async function play(resumeCheckpoint = false, safarLevel = nextLevel() ? run.lev
     for (const a of el('trialUpdate').getAnimations()) a.cancel()
     const footprint = run.landing ?? run.lastLanding
     const invite = run.kuan?.invite, route = run.raasta
-    const opening = run.safar && !safarLevel && !journey.unlocked && !journey.tapes
+    const opening = run.safar && !safarLevel && !journey.unlocked && !journey.tapes && !dare
     goalShown = false
-    shownSplit = 0
+    shown = bumped = 0
     if (run.safar) {
       const before = run
       preparing = true
-      if (opening && !replay && mode === 'ready') {
-        audio()
-        await playFilm('start', muted)
-      }
-      await scene.prepare(safarLevel)
+      const past = (opening || replay) && !prologueSeen
+      if (past) audio()
+      await scene.prepare(past ? new Prologue().level : safarLevel)
       preparing = false
       if (run !== before || document.hidden) return
       pick = safarLevel
+      if (past) return startPrologue(replay)
     }
     const story = run.safar
     const guided = mobile && (replay || (opening && mobile.needsTutorial))
@@ -811,7 +840,6 @@ async function play(resumeCheckpoint = false, safarLevel = nextLevel() ? run.lev
     el('continued').hidden = !run.continuedFrom || run.safar
     skipIntro = true
     for (const a of notice.getAnimations()) a.cancel()
-    delete notice.dataset.tail
     notice.textContent = ''
     holdNoticeUntil = 0
     sinceHit = 0
@@ -826,6 +854,35 @@ async function play(resumeCheckpoint = false, safarLevel = nextLevel() ? run.lev
   else if (run.jugaad === 'ready') announce('Jugaad ready \u00b7 One well save')
 }
 
+let replaying = false
+function startPrologue(replay: boolean) {
+  replaying = replay
+  run = new Prologue()
+  equipPlayer(trials.selected)
+  scene.reset(true, run.size)
+  change('play')
+  cancelAnimationFrame(animation)
+  animation = requestAnimationFrame(frame)
+  audio()
+  hud()
+}
+
+// The tear takes him, the film carries him across, and Ring Road starts small.
+async function finishPrologue() {
+  if (!(run instanceof Prologue) || mode !== 'play') return
+  prologueSeen = true
+  mobile?.releaseDrag()
+  sound?.slip()
+  const past = run
+  change('ending')
+  preparing = true
+  if (!replaying) await playFilm('start', muted)
+  preparing = false
+  if (run !== past) return
+  choosePath('safar')
+  void play(false, 0, replaying)
+}
+
 function pause() {
   if (mode !== 'play') return
   change('pause')
@@ -835,6 +892,12 @@ function pause() {
   text('result', run.safar ? levels[run.level].tip : run.newYear ? 'Catch all twelve purple grapes in one run.' : run.chasing
     ? 'Dodge red and release Duck after each arch.' : run.y ? 'Tap down to stomp' : 'Sprint for bonus speed and torches.')
   phoneMenu()
+  if (run instanceof Prologue) {
+    text('eyebrow', 'Vana Rush')
+    text('tagline', '66 million years ago')
+    text('result', '')
+    return
+  }
   if (run instanceof Tutorial) {
     text('eyebrow', 'Safar  /  Practice')
     text('tagline', `${run.completed} of ${moves.length} moves learnt`)
@@ -842,9 +905,9 @@ function pause() {
   }
   if (run.safar) {
     text('tagline', `${Math.floor(run.levelDistance)} of ${finishDistance} m`)
-    const inventory = powerNames.filter(key => run.ranks[key]).map(key => `${powers[key].name} ${run.ranks[key]}`)
+    const inventory = powerNames.filter(key => run.ranks[key] && !(run.growth && key === 'guard')).map(key => `${powers[key].name} ${run.ranks[key]}`)
     if (run.jugaad === 'ready') inventory.push('Jugaad')
-    text('pauseStats', [run.segment?.name, el('stage').textContent, ...inventory, run.powerName].filter(Boolean).join(' · '))
+    text('pauseStats', [run.segment?.name, run.growth ? `${run.size.toFixed(1)}\u00d7 size` : el('stage').textContent, ...inventory, run.powerName].filter(Boolean).join(' · '))
   }
   else stats()
   if (run.newYear) text('tagline', `${run.picked}/12 grapes  \u00b7  ${grapes[run.bells]?.[2] ?? 'Midnight'}`)
@@ -1077,7 +1140,7 @@ function tutorialHud(practice: Tutorial) {
     : move === 'jump' ? button ? 'Tap Jump' : 'Swipe up to jump'
     : move === 'duck' ? button ? 'Hold Duck' : 'Swipe down to duck'
     : move === 'stomp' ? button ? 'Tap Stomp in air' : 'Swipe down to stomp'
-    : move === 'rush' ? 'Hold Rush to sprint'
+    : move === 'rush' ? button ? 'Hold Rush' : 'Hold anywhere to Rush'
     : practice.diving ? 'Stomp!'
     : ['', 'Nice turn!', 'Good jump!', 'Nice duck!', 'Great Stomp!', 'You\u2019re ready!'][completed]
   const cue = move === 'steer' ? mobile!.scheme === 'tilt' ? 'tilt-left' : 'drag-left'
@@ -1108,32 +1171,53 @@ function finishTutorial() {
   chapterCard()
   hud()
 }
-el('skipTutorial').onclick = finishTutorial
+el('skipTutorial').onclick = () => run instanceof Prologue ? void finishPrologue() : finishTutorial()
 
-function stageHud() {
-  const level = levels[run.level]
-  const tape = el('tapeHud')
-  text('stageIndex', levelNumber(run.level))
-  text('landmark', run.segment?.name ?? '')
-  tape.toggleAttribute('hidden', run.level % levelsPerChapter !== 2)
-  tape.classList.toggle('found', !!(run.tapes & (1 << run.chapter)))
-  text('elapsed', clock(run.levelTime))
-  text('par', ` / ${clock(level.par)}`)
-  el('timer').classList.toggle('late', run.levelTime > level.par)
-  courseProgress.style.width = `${100 * run.levelDistance / finishDistance}%`
-  text('skillName', level.goal)
-  text('skillValue', run.skillMet ? '✓' : level.skill === 'score' ? '' : `${run.skillCount}/${level.target}`)
-  el('skillHud').classList.toggle('gold', run.skillMet)
+const damage = el('damage')
+function rideHud() {
+  const level = levels[run.level], total = run.bill!.total
+  // Count up rather than jump, and kick harder for bigger hits.
+  shown = Math.abs(total - shown) < 60 ? total : shown + (total - shown) * .17
+  text('damage', rupees(shown === total ? total : Math.round(shown / 10) * 10))
+  if (total - bumped > 3000) {
+    const force = Math.min(1, Math.log10((total - bumped) / 3000) / 2.4 + .12)
+    bumped = total
+    if (!reduced.matches) damage.animate([{ transform: `scale(${1 + .34 * force})`, color: '#ffd35c' }, { transform: 'none', color: '#fff' }],
+      { duration: 210 + 190 * force, easing: 'cubic-bezier(.2,.8,.3,1)' })
+  }
+  text('rideClock', clock(run.levelTime))
+  el('rideClock').classList.toggle('late', run.levelTime > level.par)
+  courseProgress.style.width = `${Math.min(100, 100 * run.levelDistance / finishDistance)}%`
+  text('aimValue', run.skillMet ? '' : level.skill === 'damage' ? '' : `${run.skillCount}/${level.target}`)
+  el('aim').classList.toggle('gold', run.skillMet)
+  el('rideTape').toggleAttribute('hidden', run.level % levelsPerChapter !== 2 || !!(run.tapes & (1 << run.chapter)))
+  el('ridePail').toggleAttribute('hidden', run.jugaad !== 'ready')
   if (run.skillMet && !goalShown) {
     goalShown = true
-    announce('Skill met · Finish to earn the star')
+    if (!reduced.matches) el('aim').animate([{ transform: 'scale(1.9) rotate(-18deg)' }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,.9,.3,1.2)' })
+  }
+  const finale = run.finale!
+  el('blow').hidden = !finale.ready
+  document.body.classList.toggle('felling', finale.state !== 'road')
+  if (finale.ready) {
+    text('blowText', mobile?.gestures === false ? 'Tap Jump!' : mobile ? 'Tap!' : 'Click!')
+    el('blow').style.setProperty('--damage', `${Math.round(finale.damage * 100)}%`)
   }
 }
 
+function prologueHud(past: Prologue) {
+  const waiting = past.taps < 5
+  lesson.hidden = !waiting || past.at < 12
+  if (lesson.dataset.cue !== 'tap') lesson.dataset.cue = 'tap'
+  text('instruction', mobile ? 'Tap to smash' : 'Click to smash')
+  el('streaks').style.opacity = past.taps ? '.8' : '0'
+}
+
 function blessingHint(key: Power) {
+  if (run.bill) return { lotus: 'Fruit pull', wind: 'Longer Rush', guard: 'Grow a size' }[key]
   const { name, effect } = powers[key]
   if (run.ranks[key] === 3) return `${name} max`
-  if ((!run.ranked && !run.safar) || run.ranks[key]) return effect
+  if (!run.ranked || run.ranks[key]) return effect
   const { lotus, guard, wind } = run.ranks
   const held = Number(!!lotus) + Number(!!guard) + Number(!!wind)
   if (!held) return effect
@@ -1144,20 +1228,10 @@ function blessingHint(key: Power) {
 
 function hud() {
   const cargo = run.cargo
-  if (cargo) {
-    const charged = playfield.charged(run, performance.now())
-    if (charged && !cargo.charged) sound?.chargeWheel()
-    cargo.charged = charged
-  }
-  const shortcut = cargo?.shortcutCart(run)?.shortcut
-  el('heavy').hidden = !mobile || mobile.gestures || !(cargo?.rally || shortcut) || !!run.y || run.nearCollapse || run.nearWell
-  if (!el('heavy').hidden) {
-    const control = shortcut ? finishCue[shortcut].label : 'Smash'
-    text('heavy', control)
-    el('heavy').setAttribute('aria-label', shortcut ?? 'Heavy wheel strike')
-  }
+  el('heavy').hidden = !mobile || mobile.gestures || !(cargo?.rally || cargo?.shortcutCart(run)) || !!run.y || run.nearCollapse || run.nearWell
   text('duckLabel', run.y ? 'Stomp' : 'Duck')
   el('duck').classList.toggle('air', !!run.y)
+  if (run instanceof Prologue) return prologueHud(run)
   if (run instanceof Tutorial) return tutorialHud(run)
   if (run.kuan?.invite) return wellHud()
   el('wellHud').hidden = !run.raasta
@@ -1171,9 +1245,15 @@ function hud() {
   }
   if (run.safar) {
     narrate()
-    stageHud()
+    rideHud()
+    if (run.arrived) {
+      text('hint', '')
+      lesson.hidden = choice.hidden = fork.hidden = chase.hidden = true
+      el('streaks').style.opacity = '0'
+      return
+    }
   }
-  if (run.safar || run.ranked) {
+  if (run.ranked) {
     text('multiplier', `${run.combo}×`)
     text('points', `${points.format(run.score)} pts`)
     el('scoreHud').classList.toggle('chained', run.combo > 1)
@@ -1207,7 +1287,7 @@ function hud() {
   text('mission', run.lantern ? 'Lantern Rush' : `Bonus: ${touch.matches ? 'Rush' : 'Shift'} at torches ${run.lights}/3`)
   text('count', String(run.fruit))
   const remaining = Math.ceil(run.titanAt - run.time)
-  text('stage', run.titan ? run.safar ? 'Titan' : `Titan ${titanSize}\u00d7` : run.apex ? `Apex / Titan ${remaining}s`
+  text('stage', run.titan ? `Titan ${titanSize}\u00d7` : run.apex ? `Apex / Titan ${remaining}s`
     : run.hunter ? `Hunter / ${apex}` : `Young / ${threshold}`)
   text('speed', String(Math.round(run.speed * 3.6)))
   const progress = run.apex ? run.time / run.titanAt : run.fruit / (run.hunter ? apex : threshold)
@@ -1216,7 +1296,7 @@ function hud() {
   const charge = run.sprinting ? 'active' : run.exhausted ? 'spent' : 'ready'
   if (el('charge').dataset.mode !== charge) el('charge').dataset.mode = charge
   const active = run.powerTime ? `Pralay ${Math.ceil(run.powerTime)}s` : run.powerName
-  const sprintLabel = run.monsoon ? 'Monsoon' : run.sprinting ? 'Rush' : 'Sprint'
+  const sprintLabel = run.monsoon ? 'Monsoon' : run.sprinting || run.growth ? 'Rush' : 'Sprint'
   text('chargeLabel', run.exhausted && !run.powerTime ? run.energy < 0.15 ? 'Refill' : 'Release' : active || sprintLabel)
   const fuel = `${Math.round(run.energy * 100)}%`
   energy.style.width = fuel
@@ -1227,9 +1307,9 @@ function hud() {
   } else if (mobile) text('rushLabel', 'Rush')
   for (const key of powerNames) {
     const rank = run.ranks[key]
-    text(key, rank ? `${powers[key].name} ${rank}` : '')
+    text(key, rank && !run.bill ? `${powers[key].name} ${rank}` : '')
   }
-  el('shield').hidden = !run.ranks.guard
+  el('shield').hidden = !run.ranks.guard || !!run.bill
   el('pail').hidden = run.jugaad !== 'ready'
   if (run.swing) {
     hint.dataset.action = 'smash'
@@ -1238,9 +1318,9 @@ function hud() {
     lesson.hidden = choice.hidden = fork.hidden = true
     return
   }
-  const next = run.things.find(o => !o.used && !(run.routeOpen && o.kind === 'gap') && o.s - run.at > (o.kind === 'arch' ? -1.6 : 0) && o.s - run.at <
+  const next = run.things.find(o => !o.used && !o.gold && !(run.routeOpen && o.kind === 'gap') && o.s - run.at > (o.kind === 'arch' ? -1.6 : 0) && o.s - run.at <
     (o.kind === 'blessing' ? 21 : run.speed * 1.82 + 2.5 * run.size) &&
-    (o.kind === 'blessing' || action(o) && (o.kind !== 'gate' || !run.wrecked))) ??
+    (o.kind === 'blessing' || action(o) && !(o.kind === 'arch' && run.growth?.slips) && (o.kind !== 'gate' || !run.wrecked))) ??
     run.next.find(o => o.s + length - run.at < run.speed * 1.5 && (o.kind === 'low' || o.kind === 'arch'))
   choice.hidden = next?.kind !== 'blessing'
   if (next?.kind === 'blessing') {
@@ -1282,9 +1362,10 @@ function hud() {
     }
     label = ''
   }
-  if (!next && !run.lines?.live && !run.cargo?.waves.length && !run.smash?.contains(run.at) && !run.newYear && !run.raasta && !run.chasing && !run.y && !run.lantern && !run.sprinting &&
+  // Torches explain themselves after the first few levels.
+  if (!next && !(run.safar && run.level > 2) && !run.lines?.live && !run.cargo?.waves.length && !run.smash?.contains(run.at) && !run.newYear && !run.raasta && !run.chasing && !run.y && !run.lantern && !run.sprinting &&
     torches.some(s => s > run.at && s - run.at < run.speed * 1.28)) {
-    label = touch.matches ? 'Hold Rush to light' : 'Hold Shift to light'
+    label = !touch.matches ? 'Hold Shift to light' : mobile?.gestures ? 'Hold to light' : 'Hold Rush to light'
   }
   let type = move === 'smash' ? 'smash' : move ? 'danger' : ''
   if (move === 'choose' && run.at < bridge.entry - 30) label = ''
@@ -1328,100 +1409,54 @@ function hud() {
         : cue.endsWith('-fork') ? `${mobile!.steering} to choose` : `${mobile!.steering} to steer`)
     }
   }
-  const line = run.lines
-  const flight = run.udaan
-  if (flight && !cue && !run.nearCollapse && !run.nearWell && fork.hidden && choice.hidden &&
-    (!next || move === 'smash') && !run.diving) {
-    const sky = flight.lane && run.at >= 25 && run.at < lip && !run.y
-    if (sky) {
-      const aligned = run.x * flight.lane >= 1.65 && Math.abs(run.x) <= rampWidth
-      const right = run.x < flight.lane * 2.47
-      const steer = mobile?.gestures ? mobile.steering : 'Steer'
-      label = aligned ? 'Kite line · Fly high' : `High jump · ${steer} ${right ? 'right' : 'left'}`
-      type = 'sky'
-      arrow = undefined
-    } else if (flight.soaring) {
-      label = ''
-      type = 'sky'
-      arrow = undefined
-    } else if (flight.streak > .1 && mobile) {
-      label = `${Math.round(run.speed * 3.6)} km/h`
-      type = 'sky'
-      arrow = undefined
-    }
-  }
-  if (line && !cue && choice.hidden && fork.hidden && !run.nearCollapse && !run.nearWell &&
-    type !== 'sky' && !run.launched && !run.diving && run.levelDistance < finishDistance - 110) {
-    const tap = mobile ? 'Tap' : 'Click or X'
-    const rally = cargo?.rally
-    if (!run.y && (!next || move === 'smash') && rally) {
-      const hold = !mobile ? 'Z' : mobile.gestures ? 'Hold' : 'Smash'
-      const light = mobile ? 'Tap' : 'X'
-      const action = rally.phase === 'hub' ? 'lift' : rally.phase === 'low' ? 'bank' : 'drop'
-      const quick = rally.phase === 'hub' ? 'low' : rally.phase === 'low' ? 'drive' : 'volley'
-      label = cargo.charged ? `Release to ${action}` : `${light}: ${quick}  /  ${hold}: ${action}`
-      type = cargo.charged ? 'charged' : 'wheel'
-      arrow = undefined
-    } else if ((!next || move === 'smash') && !run.y && cargo?.followUp) {
-      const extra = finishCue[cargo.followUp.name].label
-      label = `${cargo.lastShot}  /  ${mobile ? 'Tap' : 'X'}: ${extra}`
-      type = 'follow'
-      arrow = undefined
-    } else if ((!next || move === 'smash') && !run.y && cargo?.special) {
-      label = `${cargo.special.name}  ·  ${cargo.special.count} cargo`
-      type = 'charged'
-      arrow = undefined
-    } else if ((!next || move === 'smash') && !run.y && cargo?.lastShot && run.time - cargo.shotAt < .85) {
-      label = cargo.lastShot
-      type = 'charged'
-      arrow = undefined
-    } else if (!label && run.y && rally && run.tailTap) {
-      label = `${tap} to volley`
-      type = 'wheel'
-      arrow = undefined
-    } else if (!label && run.y && run.tailTap && (line.marked || move === 'jump') && (line.live || !(wreckLesson & 2))) {
-      label = line.live ? `${tap} to finish` : `${tap} in air to smash`
+  if (cargo && !cue && choice.hidden && fork.hidden && !run.nearCollapse && !run.nearWell && (!next || move === 'smash') && !run.launched && !run.diving) {
+    const ready = !run.y && cargo.ready(run), tap = mobile ? 'Tap' : 'Click'
+    const idea = ready && !(taught & 1) ? `${tap} to smash & grow`
+      : run.y && run.tailTap && !(taught & 2) ? `${tap} in the air`
+      : ready && !(taught & 4) && run.energy > .5 && run.time > 8 ? mobile?.gestures === false ? 'Hold Rush to plough through' : `Hold ${mobile ? 'anywhere ' : ''}to Rush`
+      : ''
+    if (idea) {
+      label = idea
       type = 'tail'
-    } else if ((!next || move === 'smash') && shortcut && (cargo?.charged || !(wreckLesson & finishCue[shortcut].lesson))) {
-      label = cargo?.charged ? `Release · ${shortcut}` : mobile && !mobile.gestures
-        ? `Press ${finishCue[shortcut].label}` : `${mobile ? 'Hold' : 'Z'} for ${shortcut}`
-      type = cargo?.charged ? 'charged' : 'wheel'
       arrow = undefined
-    } else if (!run.y && !next && !(wreckLesson & 4) && cargo?.ready(run)?.sling) {
-      label = `${tap} to free the wheel`
-      type = 'wheel'
-    } else if (!run.y && !next && !(wreckLesson & 1) && cargo?.ready(run)) {
-      label = `${tap} to ${['smash', 'sweep', 'wreck it all'][cargo.beat]}`
-      type = 'tail'
-    }
-    if (type === 'tail') arrow = undefined
-  }
-  if (notice.dataset.tail === 'live' && line?.move) {
-    for (const a of notice.getAnimations()) a.cancel()
-    notice.textContent = ''
-    delete notice.dataset.tail
-  }
-  if (flight?.clean && shownSplit < flight.splits.length && !next && !label && !cue && choice.hidden &&
-    fork.hidden && !run.nearWell && !run.nearCollapse && !run.y && !radioUntil && !cardUntil &&
-    run.time >= holdNoticeUntil && !el('trialUpdate').getAnimations().length) {
-    shownSplit = flight.splits.length
-    const best = journey.udaanSplits[run.level][shownSplit - 1]
-    if (best && run.at < 55) {
-      const difference = best - flight.splits[shownSplit - 1]
-      const delta = Math.abs(difference) < .05 ? 'On pace' : `${Math.abs(difference).toFixed(1)} s ${difference > 0 ? 'ahead' : 'behind'}`
-      flash(`${levels[run.level].sections[shownSplit - 1].name} · ${delta}`, true)
-      notice.dataset.tail = 'split'
     }
   }
   if (hint.dataset.action !== type) hint.dataset.action = type
   if (hint.dataset.move !== (arrow ?? '')) hint.dataset.move = arrow ?? ''
   text('hint', label)
-  el('streaks').style.opacity = String(Math.min(1, (flight?.streak ?? 0) * .85 + run.rush * .76 + (run.sprinting ? .85 : 0)))
+  el('streaks').style.opacity = String(Math.min(1, (run.udaan?.streak ?? 0) * .85 + run.rush * .76 + (run.sprinting ? .85 : 0)))
+}
+
+// Safar stays quiet: a near miss, a tape, and each new idea once.
+function storyCue({ cue, item }: Event) {
+  switch (cue) {
+    case 'pass': if (!run.kuan?.flewWide) flash('Bach gaya!'); break
+    case 'swing': mobile?.releaseDrag(); flash('Bach gaya!', true); break
+    case 'pail': mobile?.releaseDrag(); break
+    case 'slip': sound?.slip(); break
+    case 'gild':
+      if (!(taught & 8) && item && item.s - run.at < 60) { teach(8); announce('Cracking! Run through it') }
+      break
+    case 'blocked':
+      if (!(taught & 16)) { teach(16); announce('Smaller! Smash to grow back') }
+      break
+    case 'tape': {
+      const i = chapterAt(item!.s + run.lap * length), fresh = !(journey.tapes & (1 << i))
+      journey.tapes |= 1 << i
+      storeJourney(journey)
+      if (fresh) announce(`Tape found \u00b7 ${chapters[i].tape.title}`)
+      break
+    }
+    case 'moon': case 'crown':
+      secrets.add(cue)
+      try { localStorage.setItem(`vana.${cue}`, '1') } catch { /* Session only. */ }
+      break
+  }
 }
 
 function announce(message: string) {
   const update = el('trialUpdate')
-  if (run.safar && portraitTouch.matches) {
+  if (run.bill) {
     for (const a of notice.getAnimations()) a.cancel()
     notice.textContent = ''
   }
@@ -1451,6 +1486,7 @@ function frame(now: number) {
   }
   if (mode === 'play') {
     if (run.cargo) run.cargo.slowMotion = slowMotion && !reduced.matches
+    playfield.tick(run, now)
     accumulator += dt
     while (accumulator + 1e-9 >= step / run.timeScale) {
       accumulator -= step / run.timeScale
@@ -1459,7 +1495,16 @@ function frame(now: number) {
       const direction = stick == null ? Number(right) - Number(left) || mobile?.direction(run) || 0 : steer
       const completed = run instanceof Tutorial ? run.completed : 0
       const gate = run.step(direction, duck || keys.has('KeyS') || keys.has('ArrowDown'),
-        sprint || keys.has('ShiftLeft') || keys.has('ShiftRight'))
+        sprint || playfield.rushing || keys.has('ShiftLeft') || keys.has('ShiftRight'))
+      if (run instanceof Prologue) {
+        for (const event of run.events) {
+          scene.cue(run, event)
+          sound?.cue(run, event)
+          if (event.cue === 'pound' && vibration && !reduced.matches) navigator.vibrate?.(14)
+        }
+        if (run.finished) { void finishPrologue(); break }
+        continue
+      }
       if (run instanceof Tutorial) {
         for (const event of run.events) {
           scene.cue(run, event)
@@ -1497,42 +1542,32 @@ function frame(now: number) {
       for (const event of run.events) {
         scene.cue(run, event)
         sound?.cue(run, event)
-        if (event.tail) tailNotice(event.tail)
-        if (event.sweep) {
-          const learned = event.sweep.finisher ? 5 | finishCue[event.sweep.finisher].lesson :
-            event.sweep.shot ? 5 : event.sweep.landing ? 2 : event.sweep.heavy ? 1 : 0
-          if ((wreckLesson | learned) !== wreckLesson) learnWreck(wreckLesson | learned)
-        }
+        if (event.sweep?.count) teach(event.sweep.landing ? 2 : run.sprinting ? 4 : 1)
         if (run.smash && !reduced.matches) {
-          const slam = event.cue === 'stomp' || event.cue === 'shatter'
+          const slam = event.cue === 'stomp' || event.cue === 'shatter' || event.cue === 'topple' || event.cue === 'through' || event.cue === 'blocked'
           const impact = event.sweep?.count || (event.piece && !event.piece.cargo) || event.cue === 'smash' ||
-            event.cue === 'cascade' || (event.item?.vehicle && event.cue === 'break')
+            event.cue === 'cascade' || event.cue === 'pound' || ((event.item?.vehicle || event.item?.gold) && event.cue === 'break')
           if (slam && !run.inDanger) impactUntil = now + 50
+          if (event.cue === 'pound') impactUntil = now + 22
+          if (event.item?.gold && event.cue === 'break') impactUntil = now + 45
           if (event.sweep?.heavy && !run.udaan?.carrying && !run.nearCollapse && !run.nearWell) impactUntil = Math.max(impactUntil, now + 32)
           if (mobile && vibration && (slam || (impact && now >= vibrateAfter))) {
             navigator.vibrate?.(slam || event.sweep?.heavy ? 22 : event.piece || event.sweep?.count === 1 ? 6 : 12)
-            vibrateAfter = now + 180
+            vibrateAfter = now + (event.cue === 'pound' ? 60 : 180)
           }
         }
+        if (run.bill) {
+          storyCue(event)
+          continue
+        }
         if (event.cue === 'span') flash('Timber bridge!', true)
-        if (event.cue === 'pass' && run.kuan && run.endless && !run.goalMet) flash(run.safar || run.raasta ? 'Bach gaya!' : `Well ${run.kuan.number} clear!`)
+        if (event.cue === 'pass' && run.kuan && run.endless && !run.goalMet) flash(run.raasta ? 'Bach gaya!' : `Well ${run.kuan.number} clear!`)
         if (event.cue === 'perfect') flash('Perfect landing!', true)
         if (event.cue === 'route') flash('Fast bridge open!', true)
         if (event.cue === 'chain') flash('Chain reaction!')
         if (event.cue === 'power') {
           flash('Pralay!', true)
-          announce(run.safar && portraitTouch.matches ? 'Pralay · 6s rampage' : '6s rampage · Avoid falls')
-        }
-        if (event.cue === 'slip') {
-          sound?.slip()
-          flash(['Samay phisla!', 'Kal? Ya aaj?', 'Ek pal, do zamaane!'][Math.floor(run.distance / 203) % 3], true)
-        }
-        if (event.cue === 'tape') {
-          const i = chapterAt(event.item!.s + run.lap * length)
-          const fresh = !(journey.tapes & (1 << i))
-          journey.tapes |= 1 << i
-          storeJourney(journey)
-          announce(fresh ? `Tape found \u00b7 ${chapters[i].tape.title}` : 'You already have this tape')
+          announce('6s rampage · Avoid falls')
         }
         if (event.cue === 'milestone') flash('Bell!  /  Rush refilled', true)
         if (event.cue === 'jugaad') announce('Jugaad ready \u00b7 One well save')
@@ -1552,14 +1587,14 @@ function frame(now: number) {
           flash(line || reward, true)
           if (run.picked === grapes.length) scene.equip(celestial)
         }
-        if (event.cue === 'grow') flash(run.apex ? run.safar ? 'Apex!' : `Apex ${apexSize}\u00d7` : 'Hunter!')
+        if (event.cue === 'grow') flash(run.apex ? `Apex ${apexSize}\u00d7` : 'Hunter!')
         if (event.cue === 'smash' && !run.lantern && !(event.item?.s === openingGate && !run.lap && run.hunter)) {
           flash(run.chain > 1 ? `${run.chain} smashed!` : 'Smashed!')
         }
         if (event.cue === 'blessing' && event.power) {
           flash(`${powers[event.power].name} / ${powers[event.power].effect}`)
           if (run.powerName === 'Earthquake') announce('Earthquake · Wider stomps')
-          else if ((run.safar || run.ranked) && !run.powerName && run.ranks.wind && (run.ranks.guard || run.ranks.lotus)) {
+          else if (run.ranked && !run.powerName && run.ranks.wind && (run.ranks.guard || run.ranks.lotus)) {
             announce(`Sprint for ${run.ranks.guard ? 'Thunder' : 'Monsoon'}`)
           }
         }
@@ -1576,11 +1611,7 @@ function frame(now: number) {
         if (event.cue === 'torch' && run.at > lip) flash(`Torch ${run.lights}/3`)
         if (event.cue === 'axle') flash('Axle hit!')
         if (event.cue === 'cascade') flash('Wheel combo!', true)
-        if (event.cue === 'glide' && !run.events.some(e => e.cue === 'udaan')) flash('Long jump!')
-        if (event.cue === 'udaan' && !run.nearCollapse && !run.nearWell) {
-          flash('Udaan · High glide', true)
-          notice.dataset.tail = 'bank'
-        }
+        if (event.cue === 'glide') flash('Long jump!')
         if (event.cue === 'stomp' && !run.events.some(e => e.cue === 'axle')) flash('Stomp!')
         if (event.cue === 'lantern') flash('Lantern Rush!', true)
         if (event.cue === 'finish') flash(run.chain ? `${run.chain} gate chain!` : 'Rush complete!')
@@ -1614,13 +1645,13 @@ function frame(now: number) {
   if (mode === 'ending') {
     const before = ending
     ending += dt
-    if (run.arrived) { /* The film is playing; finishLevel takes it from here. */ }
+    if (run.arrived || run instanceof Prologue) { /* A film is playing and moves things on when it ends. */ }
     else if (run.kuan) wellEnding(before)
     else if (before < 2.65 && ending >= 2.65) {
       sound?.reply()
       text('answer', 'Something answered.')
     }
-    if (!run.kuan && !run.arrived && ending >= 4.4) wishResult()
+    if (!run.kuan && !run.arrived && !(run instanceof Prologue) && ending >= 4.4) wishResult()
   }
   if (mode === 'lost') sinceHit += dt
   if (mode !== 'lost' || sinceHit < 0.8) paint(dt)
@@ -1629,7 +1660,8 @@ function frame(now: number) {
 
 el('go').onclick = () => play()
 el('retryLevel').onclick = () => play(false, run.level)
-el('chooseLevel').onclick = () => selectLevel(run.level)
+// A dare can be on a level that isn't open yet.
+el('chooseLevel').onclick = () => selectLevel(Math.min(run.level, journey.unlocked))
 el('fastRetry').onclick = () => play()
 el('continue').onclick = () => play(true)
 el('pause').onclick = pause

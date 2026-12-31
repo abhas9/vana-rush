@@ -304,7 +304,9 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
   }
   function draw(run: Run, p: Piece, t: number, reduced: boolean, pin: boolean, rattle = 0) {
     const gap = p.s - run.at
-    if (p.broken || gap < -3 || gap > 76) return
+    // Pressed flat for an instant before it goes.
+    const squash = p.broken ? (run.time - (p.brokeAt ?? -1)) / .075 : 0
+    if (squash >= 1 || (squash && reduced) || gap < -3 || gap > 76) return
     const wall = !pin && run.smash!.pattern === 'wall'
     const seed = Math.sin(p.index * 14.71 + p.x * 22)
     const round = !wall && !pin && p.kind !== 'bamboo'
@@ -318,6 +320,11 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
     pose.quaternion.premultiply(bank)
     const buckle = !reduced && wall && Math.abs(run.x - p.x) < 2.8 ? 1 - T.MathUtils.smoothstep(gap, 2, 5) : 0
     pose.scale.set(scale + .09 * buckle, scale - .14 * buckle, scale * p.thickness)
+    if (squash) {
+      pose.scale.y *= 1 - .8 * squash
+      pose.scale.x *= 1 + .5 * squash
+      pose.scale.z *= 1 + .5 * squash
+    }
     show(meshes[p.kind], seed > .45 ? 0xffeccd : seed < -.45 ? 0xd8d3c7 : 0xffffff)
     if (wall && p.kind === 'bamboo') {
       // Bind three bundles rather than stretching individual round stalks.
@@ -328,6 +335,7 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
         show(meshes.bamboo, 0xdedaa8)
       }
     }
+    if (squash) return
     if (p.fill || p.kind === 'gulal') {
       const powder = p.kind === 'gulal'
       pose.translateY((powder ? .75 : .84) * scale)
@@ -415,8 +423,7 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
       if (pile.sling && !pile.taken && gap > -1) {
         seat(run, pile.s + 2.4, pile.side * 4.38)
         pose.translateY(1.02)
-        const armed = stock.charged && pile === ready
-        goldWheel(armed ? 1.88 : pile === ready ? 1.44 : 1.18, -.39 * pile.side, armed ? 0xfff99d : gold)
+        goldWheel(pile === ready ? 1.5 : 1.18, -.39 * pile.side, gold)
       }
     }
     if (melon && line) {
@@ -461,7 +468,7 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
       show(meshes.shadow)
       pose.translateY(.8 + (high ? 2.44 * rise : Math.sin(pull * Math.PI) * 1.26) +
         (reduced ? 0 : .21 * Math.abs(Math.sin(age * 10))))
-      goldWheel(1.48 + (stock.charged ? .13 : 0), side * .56, stock.charged ? 0xffdf52 : 0x7affdc,
+      goldWheel(1.48, side * .56, 0x7affdc,
         reduced ? 0 : -run.time * 9)
     }
     for (const wave of stock.waves) {

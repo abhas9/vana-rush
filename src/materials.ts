@@ -80,7 +80,7 @@ export function horizon(scene: T.Scene, sky: T.ShaderMaterial, air: Atmosphere) 
           if (smoothstep(2.8,5.1,vFogDepth) <= pixel) discard;
         ` : ''}
         float horizonFade = smoothstep(51., 82., vFogDepth);
-        ${mat.isMeshBasicMaterial && mat.map ? `
+        ${mat.isMeshBasicMaterial && mat.map && !mat.userData.lamp ? `
           float glow = dot(outgoingLight, vec3(.28,.6,.12));
           outgoingLight = mix(outgoingLight, outgoingLight*vec3(.37,.79,.81)+vec3(.002,.027,.035),weather.x);
           outgoingLight = mix(outgoingLight, outgoingLight*vec3(1.24,.51,.28)+vec3(.03,.006,.013), weather.y);
@@ -108,6 +108,6 @@ export function horizon(scene: T.Scene, sky: T.ShaderMaterial, air: Atmosphere) 
         gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, mist * (1.-horizonFade));
       `)
     }
-    mat.customProgramCacheKey = () => previousKey + (mat.userData.overhead ? 'overhead' : 'landscape')
+    mat.customProgramCacheKey = () => previousKey + (mat.userData.overhead ? 'overhead' : mat.userData.lamp ? 'lamp' : 'landscape')
   })
 }

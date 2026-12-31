@@ -199,6 +199,11 @@ export class Atmosphere {
           this.dawn = [.21, .35, .6, .41, .92][run.level - 25]
           if (run.level === 29) rift *= 1 - exit
         }
+        if (run.era === 'past') {
+          this.fire = 1
+          this.dawn = rift = lamps = 0
+          this.local.setHex(0xffa06a)
+        }
       }
     } else {
       this.here = 'shivalik'
@@ -213,7 +218,7 @@ export class Atmosphere {
     this.uniforms.rift.value = rift
     this.uniforms.localLight.value.set(this.local.r, this.local.g, this.local.b)
     this.uniforms.time.value = this.motion ? run.time : 0
-    this.uniforms.slip.value = this.motion && since >= 0 && since < 1.9 ? smoothstep(since, 0, .1) * (1 - smoothstep(since, .75, 1.9)) : 0
+    this.uniforms.slip.value = run.era === 'past' ? 1 : this.motion && since >= 0 && since < 1.9 ? smoothstep(since, 0, .1) * (1 - smoothstep(since, .75, 1.9)) : 0
     this.uniforms.ripple.value.set(wave * 62 - 3, this.motion && wave >= 0 && wave < 1.4 ? 1 - wave / 1.4 : 0, this.hue)
     this.uniforms.skyA.value = this.sky(this.here, run.level)
     this.weather.set(this.rain, this.fire, this.night, this.dawn)

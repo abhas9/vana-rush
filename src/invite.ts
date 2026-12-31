@@ -9,10 +9,11 @@ export function shareWell(k: Kuan, hide: number) {
   return send(k.link(hide), title, k.instruction ? `${title}: ${k.instruction}` : question)
 }
 
-async function send(hash: string, title: string, text: string) {
+export async function send(hash: string, title: string, text: string, picture?: File) {
   const base = location.protocol === 'file:' ? 'https://abhas9.github.io/vana-rush/' : location.origin + location.pathname
   const url = base + hash
-  const payload = { title, text, url }
+  const payload: ShareData = { title, text, url }
+  if (picture && navigator.canShare?.({ files: [picture] })) payload.files = [picture]
   if (navigator.share && (!navigator.canShare || navigator.canShare(payload))) {
     try {
       await navigator.share(payload)
@@ -22,9 +23,16 @@ async function send(hash: string, title: string, text: string) {
     }
   }
   const invitation = `${text}\n${url}`
+  if (picture) {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(picture)
+    a.download = picture.name
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+  }
   try {
     await navigator.clipboard.writeText(invitation)
-    return 'Link copied!'
+    return picture ? 'Saved, link copied' : 'Link copied!'
   } catch {
     window.prompt('Copy invitation', invitation)
   }

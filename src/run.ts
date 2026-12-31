@@ -5,6 +5,9 @@ import { SmashLane, type Piece } from './smash.ts'
 import { Cargo, type Sweep } from './cargo.ts'
 import { TailLines, type TailCue, type TailTap } from './tailLines.ts'
 import { Udaan } from './udaan.ts'
+import { Bill } from './bill.ts'
+import { Finale } from './finale.ts'
+import { Growth } from './growth.ts'
 
 export const step = 1 / 60
 export const length = 360
@@ -168,6 +171,8 @@ export interface Thing {
   lift: number
   used: boolean
   deflected?: boolean
+  // Painted gold once Rex is big enough to run straight through it.
+  gold?: boolean
   sliding?: boolean
   train?: boolean
   vehicle?: boolean
@@ -182,11 +187,12 @@ export type Cue = 'bite' | 'smash' | 'jump' | 'duck' | 'land' | 'grow' | 'crash'
   | 'span' | 'pass' | 'graze' | 'milestone' | 'jugaad' | 'swing' | 'pail' | 'market'
   | 'perfect' | 'power' | 'route' | 'chain' | 'burst'
   | 'sprint' | 'blessing' | 'blocked' | 'torch' | 'lantern' | 'finish' | 'minute' | 'wish' | 'miss' | 'chapter' | 'tape' | 'slip' | Secret
-  | 'tail' | 'clearBeam' | 'sweep' | 'snap' | 'udaan' | 'surfrun'
+  | 'tail' | 'clearBeam' | 'sweep' | 'snap' | 'udaan' | 'surfrun' | 'gild' | 'pound' | 'topple' | 'through' | 'meteor'
 export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; at?: number; bell?: number; piece?: Piece; tail?: TailCue; direct?: boolean; sweep?: Sweep }
 
 // This is the only obstacle classification, shared by collision, signs and HUD.
 export function action(o: Thing) {
+  if (o.gold) return 'smash'
   switch (o.kind) {
     case 'gate': return 'smash'
     case 'rock': return o.x > 0 ? 'left' : 'right'
@@ -576,6 +582,7 @@ function journeyCourse(lap: number) {
 export class Run {
   readonly routeSeed: number
   safar = false
+  era: 'now' | 'past' = 'now'
   tapes = 0
   level = 0
   score = 0
@@ -592,6 +599,10 @@ export class Run {
   smash?: SmashLane
   cargo?: Cargo
   udaan?: Udaan
+  growth?: Growth
+  bill?: Bill
+  finale?: Finale
+  private clearedAt = 0
   lines?: TailLines
   raasta?: Raasta
   // How each well was passed, for the daily goals.
@@ -725,7 +736,10 @@ export class Run {
     run.safar = true
     run.level = chapter * levelsPerChapter + withinChapter
     run.distance = run.level * levelLength
-    run.ranks.guard = 1
+    run.growth = new Growth()
+    run.size = run.growth.size
+    run.bill = new Bill()
+    run.finale = new Finale(run.level)
     run.lines = new TailLines()
     run.cargo = new Cargo()
     run.udaan = new Udaan()
@@ -835,14 +849,14 @@ export class Run {
   get chapter() { return this.safar ? chapterAt(this.distance) : 0 }
   get levelEnd() { return this.level * levelLength + finishDistance }
   get levelDistance() { return this.distance - this.level * levelLength }
-  get levelTime() { return this.time }
+  get levelTime() { return this.clearedAt || this.time }
   get arrived() { return this.safar && this.distance >= this.levelEnd }
   get segment() { return this.safar ? segmentAt(this.lap) : undefined }
   get skillCount() {
     if (!this.safar) return 0
     switch (levels[this.level].skill) {
       case 'combo': return this.bestCombo
-      case 'score': return this.score
+      case 'damage': return this.bill?.total ?? 0
       case 'fruit': return this.fruit
       case 'gate': return this.wrecked
       case 'smash': return this.crushed + this.wrecked
@@ -852,12 +866,14 @@ export class Run {
     }
   }
   get skillMet() { return this.safar && this.skillCount >= levels[this.level].target }
-  get finished() { return this.arrived ? true : this.kuan ? !!this.kuan.fate : this.newYear && this.distance >= 700 }
+  get finished() { return this.arrived ? !this.finale || this.finale.state === 'done' : this.kuan ? !!this.kuan.fate : this.newYear && this.distance >= 700 }
   get won() { return this.newYear && this.finished && this.picked === grapes.length }
-  get titanAt() { return this.safar ? 30 : titanTime }
-  get titan() { return this.time >= this.titanAt || !!(this.months & (1 << 9)) }
-  get hunter() { return this.titan || this.fruit >= threshold }
-  get apex() { return this.titan || this.fruit >= apex }
+  get titanAt() { return titanTime }
+  // Short legs go faster, but not so fast that they blur.
+  private get pace() { return 5.46 * (this.size < 1 ? this.size ** .55 : this.size) }
+  get titan() { return this.growth ? this.growth.tier >= 6 : this.time >= this.titanAt || !!(this.months & (1 << 9)) }
+  get hunter() { return this.growth ? this.growth.tier >= 1 : this.titan || this.fruit >= threshold }
+  get apex() { return this.growth ? this.growth.tier >= 4 : this.titan || this.fruit >= apex }
   get at() { return this.distance % length }
   get lap() { return Math.floor(this.distance / length) }
   // Lap number in the Endless rotation. The journey visits those laps in its own order.
@@ -887,14 +903,12 @@ export class Run {
   }
   get finisher() { return this.bound === terraces[2] || this.bound === chute.lip }
   get landingTarget() { return this.finisher ? (this.terrain === 'steps' ? pool : chute.stack) : axle }
-  // He grows in the story too, but stays small enough for the cities to tower over him.
-  get build() { return this.titan ? 2 : this.apex ? 1.7 : this.hunter ? 1.32 : 1 + this.fruit * .026 }
-  get rampage() { return !this.newYear && this.titan && this.time < this.titanAt + 4 }
+  get rampage() { return !this.growth && !this.newYear && this.titan && this.time < this.titanAt + 4 }
   get guardSmash() {
     return !this.newYear && !this.ranks.guard && this.time < guardWindow && this.refill && this.time >= this.guardReady
   }
   offersGuard(o: Thing) {
-    return this.endless && ((!this.safar && !this.lap && o.kind === 'gate' && o.s === firstGate) ||
+    return this.endless && !this.growth && ((!this.lap && o.kind === 'gate' && o.s === firstGate) ||
       (this.guardSmash && (o.kind === 'gate' || breakable(o.kind))))
   }
   get lantern() { return this.distance < this.rushEnd }
@@ -935,7 +949,7 @@ export class Run {
     // Wind only helps sprinting, which the daily route doesn't have.
     if (this.raasta) return (index % 2 === 0) === left ? 'lotus' : 'guard'
     const key = this.deck[(index + (left ? 0 : 1)) % 3]
-    if (key !== 'guard' || (!this.ranks.guard && !this.guardReady)) return key
+    if (key !== 'guard' || this.growth || (!this.ranks.guard && !this.guardReady)) return key
     return this.deck[(index + 2) % 3]
   }
 
@@ -947,14 +961,19 @@ export class Run {
   }
 
   tap(flight = this.lines?.takeoff, heavy = false) {
-    if (!this.cargo || !this.lines || this.finished || this.hit || this.swing || this.diving || this.diveQueued || this.bound) return
+    if (this.arrived) return this.finale?.tap()
+    if (!this.cargo || !this.lines || this.finished || this.hit || this.swing || this.diving || this.diveQueued) return
     if (this.y) {
       const tap = this.tailTap
       if (tap && tap.takeoff === flight) this.lines.tap(this, tap)
+      else if (!this.lines.move) this.cargo.promise()
     } else if (!this.lines.lateTap(this, flight) && flight === -1) this.cargo.tap(heavy)
   }
 
+  hold() { if (!this.arrived && !this.finished && !this.hit && !this.y) this.cargo?.hold() }
+
   jump(tricks = true) {
+    if (this.arrived) return this.finale?.tap()
     if (this.swing) return
     const t = !tricks && this.y && this.lines?.marked && !this.launched && !this.diving ? .28 : .13
     if (tricks && this.lines && this.y && !this.diving && !this.diveQueued && !this.bound &&
@@ -999,6 +1018,7 @@ export class Run {
       Math.abs(this.x - this.cart.x) <= this.cart.half + 0.36
   }
   get timeScale() {
+    if (this.arrived) return this.finale?.slow(this.time) && this.cargo?.slowMotion ? .34 : 1
     if (this.swing) return (this.swing.end - this.swing.start) / (this.speed * .84)
     if (this.kuan?.invite?.practice) return .62
     if (this.kuan?.goal) return 1
@@ -1012,7 +1032,7 @@ export class Run {
       return 0.32 + 0.68 * ease((this.distance - this.continuedFrom) / 36)
     }
     if (this.finisher && !this.diving && this.onTarget) return 0.65
-    if (this.cargo?.special && !this.udaan?.carrying && !this.y && !this.hit && !this.finished && !this.nearWell && !this.nearCollapse) {
+    if (this.cargo?.special && !this.udaan?.carrying && !this.y && !this.hit && !this.finished && this.cargo.clear(this)) {
       return 1 - .62 * this.cargo.focus(this.time)
     }
     if (this.lap || !this.launched || this.diving || this.at >= axle || !this.onTarget) return 1
@@ -1074,11 +1094,11 @@ export class Run {
 
   private eat() {
     this.fruit++
-    if (this.skills) this.score += 5 * this.combo
+    if (this.skills && !this.bill) this.score += 5 * this.combo
     this.energy = Math.min(1, this.energy + 0.023)
     this.events.push({ cue: 'bite' })
     if (!this.kuan?.invite && !this.titan && (this.fruit === threshold || this.fruit === apex)) {
-      this.events.push({ cue: 'grow' })
+      if (!this.growth) this.events.push({ cue: 'grow' })
       this.rush = 1.15
     }
   }
@@ -1115,9 +1135,7 @@ export class Run {
       this.bestCombo = Math.max(this.bestCombo, this.combo)
       this.streakAt = this.time
     }
-    // The chapter score finales reward holding a full chain across encounters.
-    const relay = this.safar && levels[this.level].skill === 'score' && this.combo === 5
-    this.score += (points + (relay ? 75 : 0)) * this.combo
+    if (!this.bill) this.score += points * this.combo
   }
 
   private resetCombo() {
@@ -1137,7 +1155,7 @@ export class Run {
     const side = Math.sign(o.x - this.x) || 1
     this.events.push({ cue: 'break', item: o, side, direct: cause === 'contact' })
     if (this.skills) {
-      this.score += 25 * this.combo
+      if (!this.bill) this.score += 25 * this.combo
       if (o.vehicle) this.record('vehicle')
       if (o.kind === 'stall' || o.kind === 'barrow') {
         if (this.smash && o.rack !== undefined) {
@@ -1429,11 +1447,26 @@ export class Run {
       }
     }
     this.resetCombo()
-    if (!this.newYear && o.kind !== 'collapse' && (this.guarded > 0 || this.rampage)) {
+    // A big Rex is wide enough to brush a carriage he has already dodged.
+    const clipped = !!o.train && Math.abs(this.x - obstacleX(o, o.s - this.at)) > o.half
+    const knock = o.kind === 'rock' || o.kind === 'low' || o.kind === 'arch' || o.kind === 'fork'
+    if (!this.newYear && (this.growth ? knock && (!o.train || clipped) : o.kind !== 'collapse') && (this.guarded > 0 || this.rampage)) {
       o.used = o.deflected = true
       return
     }
-    if (o.kind !== 'collapse' && (this.starter || this.ranks.guard)) {
+    // A hit costs him a size. Gaps, broken ground and a train head-on don't bargain.
+    if (this.growth && knock && (!o.train || clipped) && this.growth.shrink()) {
+      this.guarded = 1
+      this.lastSave = this.time
+      this.chain = 0
+      if (this.chasing) this.lead = Math.min(this.lead, warningLead - 1)
+      o.used = o.kind !== 'fork'
+      o.deflected = true
+      this.events.push({ cue: 'blocked', item: o })
+      return
+    }
+    // In Safar this rank only means he picked a mango. It feeds the combined powers and saves nobody.
+    if (!this.growth && o.kind !== 'collapse' && (this.starter || this.ranks.guard)) {
       const starter = this.starter
       this.starter = false
       this.ranks.guard = 0
@@ -1479,9 +1512,30 @@ export class Run {
     }
   }
 
+  // Past the line: the clock has stopped and only the landmark is left.
+  private bringDown() {
+    this.ticks++
+    this.guarded = Math.max(0, this.guarded - step)
+    this.rush = Math.max(0, this.rush - step)
+    const last = this.at
+    if (this.y) this.flight(last, this.x, false)
+    const dx = this.finale!.step(this)
+    this.distance += dx
+    this.vx += -this.vx * .2
+    this.x += this.vx * step
+    this.crouch += -this.crouch * .3
+    const stride = this.stride
+    this.stride += dx / this.pace
+    if (!this.y && Math.floor(this.stride * 2) !== Math.floor(stride * 2)) this.events.push({ cue: 'step' })
+  }
+
   step(steer: number, down: boolean, sprint = false) {
     this.events.length = 0
     if (this.hit || this.finished) return
+    if (this.arrived) {
+      this.bringDown()
+      return
+    }
     // One pace for everyone: dares and the daily route have no sprint.
     if (this.kuan?.invite || this.raasta) sprint = false
     this.ticks++
@@ -1496,7 +1550,8 @@ export class Run {
     this.rush = Math.max(0, this.rush - step)
     this.guarded = Math.max(0, this.guarded - step)
     this.moonlight = Math.max(0, this.moonlight - step)
-    if (!sprint) this.exhausted = false
+    // In Safar a held Rush picks itself up again instead of asking for a new press.
+    if (!sprint || (this.growth && this.energy > .3)) this.exhausted = false
     const active = this.lantern || (sprint && !this.exhausted && this.energy > 0)
     if (active && !this.sprinting) this.events.push({ cue: 'sprint' })
     this.sprinting = active
@@ -1542,7 +1597,7 @@ export class Run {
       }
     }
     const stride = this.stride
-    this.stride += dx / (5.46 * this.size)
+    this.stride += dx / this.pace
     this.roll()
     const duck = !this.swing && this.flight(last, oldX, down || this.autoDuck)
     const challenge = this.kuan
@@ -1630,7 +1685,6 @@ export class Run {
       }
     }
     if (this.at < last) {
-      this.udaan?.splits.push(this.time)
       this.lit = 0
       this.reverseFalls = false
       this.lastLanding = this.landing ?? this.lastLanding
@@ -1676,10 +1730,10 @@ export class Run {
         this.events.push({ cue: 'torch' })
       }
     }
-    if (this.ticks === this.titanAt / step) {
+    if (!this.growth && this.ticks === this.titanAt / step) {
       this.events.push({ cue: 'minute' })
     }
-    const scale = this.safar ? this.build : this.titan ? titanSize : this.apex ? apexSize
+    const scale = this.growth ? this.growth.size : this.titan ? titanSize : this.apex ? apexSize
       : this.hunter ? 1.46 + (this.fruit - threshold) * 0.009 : 1 + this.fruit * 0.026
     if (!challenge?.invite) this.size += (scale - this.size) * 0.065
     // The Titan's snout reaches past the old seven-metre collision window.
@@ -1704,6 +1758,22 @@ export class Run {
         }
       }
       if (o.used) continue
+      if (o.gold) {
+        if (gap < -1.6) continue
+        if (o.kind === 'low' && this.y > .89) {
+          if (gap >= -.6) continue
+          o.used = true
+          if (this.lines) this.lines.marked = 'jump'
+        } else if (gap <= .6 + .93 * this.size && Math.abs(this.x - o.x) <= o.half + .38 * this.size) {
+          o.used = o.deflected = true
+          this.crushed++
+          this.link(100)
+          this.lead = Math.min(maxLead, this.lead + 2)
+          this.rush = 1.1
+          this.events.push({ cue: 'break', item: o, side: Math.sign(o.x - this.x) || 1, direct: true })
+        }
+        continue
+      }
       if (o.kind === 'grape') {
         // Each chime tests steering, independent of jump height, size and fruit magnets.
         if (gap <= 1.7 * this.size && Math.abs(this.x - o.x) <= o.half) this.ring(o, true)
@@ -1720,6 +1790,11 @@ export class Run {
       if (breakable(o.kind)) {
         if (this.y > (o.kind === 'pots' ? 0.65 : 1.4) || (this.diving && (o.kind === 'cart' || o.kind === 'stack'))) continue
         if (gap <= 0.6 + 0.93 * this.size && Math.abs(this.x - o.x) <= o.half + 0.38 * this.size) this.crush(o, 'contact')
+        continue
+      }
+      // Knee-high, he goes clean under what a grown Rex has to duck.
+      if (o.kind === 'arch' && this.growth?.slips) {
+        if (gap < -.6) o.used = true
         continue
       }
       const move = action(o)
@@ -1744,6 +1819,7 @@ export class Run {
         o.used = true
         const power = this.choice(o.s, this.x < 0)
         this.ranks[power] = Math.min(power === 'guard' ? 1 : 3, this.ranks[power] + 1)
+        if (power === 'guard') this.growth?.gain(this)
         if (power === 'guard') this.refill = false
         this.energy = Math.min(1, this.energy + 0.22)
         this.events.push({ cue: 'blessing', power })
@@ -1813,6 +1889,13 @@ export class Run {
     if (!this.hit) this.smash?.update(this, step)
     this.lines?.resolve(this)
     if (!this.hit) this.cargo?.update(this, step)
+    this.bill?.read(this)
+    this.growth?.feed(this)
+    if (this.arrived && !this.hit) {
+      this.clearedAt = this.time
+      this.lead = maxLead
+      this.finale?.begin(this)
+    }
     if (this.starter && this.endless && this.distance >= firstGate + 2) {
       this.starter = false
       this.ranks.guard = 1

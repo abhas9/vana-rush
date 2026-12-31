@@ -6,8 +6,6 @@ import { length, lip, terraces, type Run, type Thing } from './run.ts'
 // A landing or smash can raise the pace floor, never cap an existing boost.
 // Distances on the approach are section-local; exits can cross the seam.
 export class Udaan {
-  readonly splits: number[] = []
-  clean = true
   private decisions: number[] = []
   private floor = 0
   private until = 0
@@ -58,7 +56,6 @@ export class Udaan {
   private next(s: number) { return this.decisions.find(d => d > s) ?? Infinity }
 
   reset() {
-    this.clean = false
     this.until = this.floor = this.streak = 0
     this.lastContact = -Infinity
     this.charged = this.loaded = this.soaring = this.diving = false

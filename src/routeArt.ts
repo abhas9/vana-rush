@@ -15,28 +15,33 @@ const prints = ['silver', 'lane', 'chai', 'dhaba', 'clay', 'jalebi', 'toll', 'ya
 
 // Match the masonry courses on narrow posts and broad walls. The second,
 // coarser layer crosses instance boundaries so runoff doesn't repeat per block.
-function surface(map: T.Texture, stain: T.Texture, scale: number, metres: number, roughness = .84, metalness = 0) {
+// `loose` pins the wear to where a chunk was built, so it doesn't swim as it falls.
+export const fissures = { value: 0 }
+function surface(map: T.Texture, stain: T.Texture, scale: number, metres: number, roughness = .84, metalness = 0, loose = false) {
   const m = new T.MeshStandardMaterial({ map, bumpMap: map, bumpScale: .034, roughness, metalness })
   m.color.setScalar(scale)
-  m.userData.overhead = true
+  m.userData.overhead = !loose
+  if (loose) m.customProgramCacheKey = () => 'loose'
   m.onBeforeCompile = shader => {
+    if (loose) shader.uniforms.fissures = fissures
     shader.uniforms.metreScale = { value: 1 / metres }
     shader.uniforms.stainMap = { value: stain }
-    shader.vertexShader = 'uniform float metreScale; varying vec3 stainPos; varying vec4 rimUV;\n' +
+    shader.vertexShader = `${loose ? 'attribute vec3 home; varying vec2 crackPos; ' : ''}uniform float metreScale; varying vec3 stainPos; varying vec4 rimUV;\n` +
       shader.vertexShader.replace('#include <uv_vertex>', `
         #include <uv_vertex>
         vec3 size = vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
         vec3 n = abs(normal);
         vec2 face = n.y > .9 ? size.xz : vec2(n.x > n.z ? size.z : size.x, size.y);
-        vec3 p = (instanceMatrix * vec4(position,1.)).xyz;
-        vec2 origin = vec2(instanceMatrix[3].x,instanceMatrix[3].y)*.17;
+        vec3 p = ${loose ? 'home + position*size' : '(instanceMatrix * vec4(position,1.)).xyz'};
+        vec2 origin = ${loose ? 'home.xy' : 'vec2(instanceMatrix[3].x,instanceMatrix[3].y)'}*.17;
         vMapUv = (uv-.5)*face*metreScale+origin;
         vBumpMapUv = vMapUv;
         // Whole repeats over the 360 m origin shift.
         stainPos = vec3(p.x*.148+p.z/9., p.y/15.+p.z/120., (position.y+.5)*size.y);
         rimUV = vec4(uv*face,(1.-uv)*face);
+        ${loose ? 'crackPos = vec2(p.x+p.z*.76,p.y-p.z*.62+p.x*.18)*.31;' : ''}
       `)
-    shader.fragmentShader = 'uniform sampler2D stainMap; varying vec3 stainPos; varying vec4 rimUV;\n' +
+    shader.fragmentShader = `${loose ? 'uniform float fissures; varying vec2 crackPos; ' : ''}uniform sampler2D stainMap; varying vec3 stainPos; varying vec4 rimUV;\n` +
       shader.fragmentShader.replace('#include <map_fragment>', `
         #include <map_fragment>
         vec3 stain = texture2D(stainMap,stainPos.xy).rgb;
@@ -49,6 +54,10 @@ function surface(map: T.Texture, stain: T.Texture, scale: number, metres: number
         diffuseColor.rgb *= (1.1-.47*runoff-.28*foot)*(1.-.22*rain);
         diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.041,.059,.029),damp*(.27+.27*rain));
         diffuseColor.rgb += rim*smoothstep(.1,.26,stain.r)*vec3(.049,.038,.023);
+        ${loose ? `
+        float web = texture2D(stainMap,crackPos+.37).g;
+        float vein = 1.-smoothstep(0.,.006+.022*fissures,abs(web-.17));
+        diffuseColor.rgb *= 1.-.86*vein*fissures;` : ''}
       `).replace('#include <roughnessmap_fragment>', `
         #include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor - rain*(.21+.25*runoff)+.1*foot,.28,.98);
@@ -59,6 +68,20 @@ function surface(map: T.Texture, stain: T.Texture, scale: number, metres: number
 
 // The art is authored in level metres. Only the moving window around the
 // camera is built; the renderer's Z origin moves forward every 360 m.
+// The same weathered finishes, for pieces that come apart.
+export function looseFinishes(maps: Record<string, T.Texture>) {
+  const wear = maps['kit-plaster'], { slab, alloy, canvas, marble } = maps
+  const make = (map: T.Texture, stain: T.Texture, scale: number, metres: number, rough?: number, metal?: number) =>
+    surface(map, stain, scale, metres, rough, metal, true)
+  return {
+    concrete: make(slab, wear, 1.04, 5.2), brick: make(maps['kit-brick'], wear, 1.86, 4.3), plaster: make(wear, slab, 1.54, 4.8),
+    rust: make(maps['kit-rust'], wear, 2.38, 2.7, .67, .18), wood: make(maps.plank, slab, 2.25, 2.7),
+    cloth: make(canvas, wear, 1.13, 2.8), iron: make(alloy, wear, 1.12, 2.6, .58, .25), earth: make(maps.rock, wear, 1.65, 5.3),
+    marble: make(marble, wear, 1.16, 9.3, .68), light: new T.MeshBasicMaterial(),
+  }
+}
+export type LooseFinish = keyof ReturnType<typeof looseFinishes>
+
 export class Art {
   reduced = false
   private run!: Run

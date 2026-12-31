@@ -142,12 +142,15 @@ export function createRifts(scene: T.Scene, street: Street, glow: T.Texture, air
   }
 
   function cue(run: Run, { cue, item }: Event) {
-    if (!run.safar || !air.motion) return
+    if (!run.safar || !air.motion || (run.era === 'past' && cue !== 'slip')) return
     const x = bend(run.at) + run.x, y = run.ground(run.at, run.x), z = -run.at
     if (cue === 'slip') {
       flash = 1
       burst(x, y + 2.5, z - 5, 70, 9, rand())
       for (let i = 0; i < 3; i++) ring(x, y + .25, z - 5 - i * 5, 6 + i * 3, .5 + i * .16, .55 + i * .15)
+    } else if (run.growth && (cue === 'smash' || cue === 'minute')) {
+      // Breaking and growing are of this world. Only the tears get neon.
+      return
     } else if (cue === 'smash' && item) {
       burst(bend(item.s) + item.x, run.ground(item.s, item.x) + 1.6, -item.s, 26, 7, .1, .5)
       ring(bend(item.s) + item.x, run.ground(item.s, item.x) + .2, -item.s, 5, .12, .5)
@@ -159,7 +162,7 @@ export function createRifts(scene: T.Scene, street: Street, glow: T.Texture, air
       ring(x, y + .25, z - 5, cue === 'pass' ? 7 : 11, rand(), .75)
     } else if (cue === 'stomp' || cue === 'shatter' || cue === 'glide' || cue === 'land') {
       const big = cue !== 'land'
-      ring(x, y + .2, z, big ? 7 : 3.6, .55 + rand() * .3, big ? .6 : .38)
+      ring(x, y + .2, z, (big ? 7 : 3.6) * (run.growth ? Math.min(1, .3 + .4 * run.size) : 1), .55 + rand() * .3, big ? .6 : .38)
       if (big) burst(x, y + .4, z, 28, 7, .55, .5)
     } else if (cue === 'step' && run.sprinting) ring(x, y + .16, z, 2.4 * run.size, (run.stride * .13) % 1, .42)
   }
