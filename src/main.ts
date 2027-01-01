@@ -13,9 +13,9 @@ import { fortune, shareWish } from './wish'
 import { indiaDay, parseInvite, parseRaasta, question, raasta, raastaEnd, safeWidth, wagon, wellAt, type Invite, type Raasta } from './kuan'
 import { saveWellCard, shareMove, shareWell } from './invite'
 import { collections, Passport } from './passport'
-import { chapterAt, chapters, completeLevel, finishDistance, levelLength, levels, levelsPerChapter, loadJourney, storeJourney, totalStars } from './safar'
+import { chapterAt, chapters, completeLevel, finishDistance, levelLength, levels, levelsPerChapter, loadJourney, storeJourney, story as plot, totalStars } from './safar'
 import { makers } from './makers'
-import { chapterFilms, playFilm } from './film'
+import { arrival, chapterFilms, playFilm, type Film } from './film'
 import { advice } from './murge'
 import { rupees, parseDare, type Dare } from './bill'
 import { combos, type Blow } from './fight'
@@ -67,10 +67,12 @@ let hitsShown = 0, moveShown = -1, coachAt = 0
 // The move this level is teaching, if there is one he hasn't landed yet.
 let coached: typeof combos[number] | undefined
 let coachedFor: Run | undefined
+let pleaded: Run | undefined
 let dare: Dare | undefined
 let prologueSeen = false
-// Which chapter films he has already been shown.
+// Which films he has already been shown: one bit a chapter, then the opening.
 let films = 0
+const openingFilm = 1 << 6
 let holdNoticeUntil = 0
 let ending = 0
 let lastBell = -1
@@ -160,7 +162,7 @@ el('resetHints').onclick = () => {
   text('resetHints', 'Hints are back')
 }
 el('replay').onclick = () => {
-  if (!mobile || preparing) return
+  if (preparing) return
   journal.close()
   pick = 0
   prologueSeen = false
@@ -286,26 +288,38 @@ function paint(dt = 0) {
   scene.draw(run, mode === 'ready', dt, false, ending)
 }
 
+// Each plays once by itself, and whenever it is asked for. Data saver can put one off, but not use it up.
+async function showFilm(name: Film, bit: number, asked = false, from = 0) {
+  if ((!asked && films & bit) || !await playFilm(name, muted, asked, from)) return
+  films |= bit
+  try { localStorage.setItem('vana.films', String(films)) } catch { /* This tab only. */ }
+}
+
+function watchButton(name: Film, bit: number) {
+  const watch = document.createElement('button')
+  watch.textContent = 'Watch the film'
+  watch.onclick = async () => {
+    journal.close()
+    await showFilm(name, bit, true)
+    showJournal('tapes')
+  }
+  return watch
+}
+
 function showTapes() {
   const found = chapters.filter((_, i) => journey.tapes & (1 << i)).length
   text('tapeCount', `${found} of ${chapters.length} tapes found`)
-  el('tapeList').replaceChildren(...chapters.map(({ tape, name }, i) => {
+  const first = document.createElement('p'), heading = document.createElement('b')
+  heading.textContent = 'How he got here'
+  first.append(heading, 'The sky fell, something opened, and he came out in Delhi.', watchButton('start', openingFilm))
+  el('tapeList').replaceChildren(first, ...chapters.map(({ tape, name }, i) => {
     const row = document.createElement('p')
     const title = document.createElement('b')
     const have = !!(journey.tapes & (1 << i))
     title.textContent = have ? tape.title : `Chapter ${i + 1}: ${i <= journey.reached ? name : '...'}`
     row.classList.toggle('missing', !have)
     row.append(title, have ? tape.text : 'Only static so far.')
-    if (journey.home || i < journey.reached) {
-      const watch = document.createElement('button')
-      watch.textContent = 'Watch the film'
-      watch.onclick = async () => {
-        journal.close()
-        await playFilm(chapterFilms[i], muted, true)
-        showJournal('tapes')
-      }
-      row.append(watch)
-    }
+    if (journey.home || i < journey.reached) row.append(watchButton(chapterFilms[i], 1 << i))
     return row
   }))
 }
@@ -481,7 +495,7 @@ function say(words: string, meaning: string) {
   radio.querySelector('b')!.textContent = words
   radio.querySelector('span')!.textContent = meaning
   radio.hidden = false
-  radioUntil = run.time + 4.6
+  radioUntil = run.time + 5.4
   sound?.tune()
 }
 
@@ -492,7 +506,7 @@ function chapterCard() {
   name.textContent = levels[run.level].name
   where.textContent = chapters[run.chapter].where
   card.hidden = false
-  cardUntil = run.time + 2.6
+  cardUntil = run.time + 1.9
 }
 
 function hush() {
@@ -544,28 +558,27 @@ async function finishLevel() {
     const finished = run
     change('ending')
     text('answer', '')
-    if (await playFilm(chapterFilms[finished.chapter], muted)) {
-      films |= 1 << finished.chapter
-      try { localStorage.setItem('vana.films', String(films)) } catch { /* This tab only. */ }
-    }
+    await showFilm(chapterFilms[finished.chapter], 1 << finished.chapter)
     if (run !== finished || mode !== 'ending') return
     sound?.checkpoint()
   } else sound?.checkpoint()
   change('lost', { mask, record, rewards })
   text('action', safarAction())
   if (final) {
-    text('eyebrow', 'Safar complete')
+    text('eyebrow', `Safar complete  /  ${chapters.filter((_, i) => journey.tapes & (1 << i)).length} of ${chapters.length} tapes`)
     text('title', 'Akela nahi.')
-    const found = chapters.filter((_, i) => journey.tapes & (1 << i)).length
-    text('tagline', 'Not the last one after all.')
-    text('result', found === chapters.length ? 'All six tapes found. The whole story is in Tapes.'
-      : `${found} of ${chapters.length} tapes found. The rest are still out there.`)
+    text('tagline', plot[i][0])
+    text('result', plot[i][1])
+    document.body.classList.add('told')
   } else {
     const chapterClear = (i + 1) % levelsPerChapter === 0
     text('eyebrow', `Safar  /  ${i + 1} of ${levels.length}`)
     text('title', chapterClear ? 'Chapter clear' : 'Level clear')
     text('tagline', `Next: ${levelNumber(i + 1)}  /  ${levels[i + 1].name}`)
     text('result', '')
+    // What just happened, or what was on the tape he found. Nothing that gives away a level he was only dared to play.
+    const { tape } = chapters[run.chapter], told = plot[i] ?? (i % levelsPerChapter === 2 && run.tapes & (1 << run.chapter) ? [tape.title, tape.text] : undefined)
+    if (told && counts) { text('tagline', told[0]); text('result', told[1]); document.body.classList.toggle('told', i in plot) }
     if (!counts) text('tagline', `Back to ${levelNumber(journey.unlocked)}  /  ${levels[journey.unlocked].name}`)
   }
 }
@@ -633,12 +646,13 @@ function choosePath(path: Path, invite?: Invite, route?: Raasta) {
     run.things = run.next = []
     run.size = 1.12
     run.ranks.guard = 0
-    text('eyebrow', chapter ? `Demolisaur  /  Safar  /  ${levels.length} levels` : `Samay ke us paar  /  ${levels.length} levels`)
+    // Where the story had got to, for somebody coming back to it.
+    const past = pick <= journey.unlocked ? Object.keys(plot).map(Number).filter(i => i < pick).at(-1) : undefined, last = plot[past ?? -1]
+    text('eyebrow', last && chapter ? `Safar  /  ${where}` : chapter ? `Demolisaur  /  Safar  /  ${levels.length} levels` : `Samay ke us paar  /  ${levels.length} levels`)
     text('topLine', chapter ? name.split(' ').slice(0, -1).join(' ') || 'Safar' : 'Demoli')
     text('bottomLine', chapter ? name.split(' ').at(-1)! : 'saur')
-    text('tagline', chapter ? where : 'He fell into the future. Everyone is a chicken.')
-    text('result', journey.home ? 'Safar complete. Any level, any time.'
-      : pick ? levels[pick].tip : 'They would like him to stop breaking things.')
+    text('tagline', last?.[0] ?? (chapter ? where : 'He fell into the future. His time turned everyone into chickens.'))
+    text('result', last?.[1] ?? (pick ? levels[pick].tip : 'They would like him to stop breaking things.'))
     const current = run
     scene.prepare(pick).then(() => { if (run === current && mode === 'ready') paint() })
   } else {
@@ -655,6 +669,7 @@ function choosePath(path: Path, invite?: Invite, route?: Raasta) {
   document.body.classList.toggle('named', !!safar && !run.chapter)
   scene.reset(reduced.matches, safar ? run.size : 1)
   change('ready')
+  document.body.classList.toggle('told', safar)
   if (safar) text('action', safarAction())
   paint()
   cancelAnimationFrame(animation)
@@ -800,7 +815,7 @@ function change(next: Mode, clear?: LevelClear) {
     if (mode !== 'pause') phoneMenu()
   }
   document.body.classList.toggle('lantern', mode === 'play' && run.lantern)
-  document.body.classList.remove('closing', 'pursued', 'felling')
+  document.body.classList.remove('closing', 'pursued', 'felling', 'told')
   el('blow').hidden = el('bout').hidden = true
   const clue = !secrets.has('moon') ? 'Find the blue lotus at the falls' : 'Leap for the hanging bell'
   text('secrets', run.safar ? '' : `Forest secrets ${secrets.size}/2` + (secrets.size === 2 ? '  /  Lotus & crown' : next === 'ready' ? '' : '  /  ' + clue))
@@ -881,7 +896,9 @@ async function play(resumeCheckpoint = false, chosen?: number, replay = false) {
       preparing = true
       const past = (opening || replay) && !prologueSeen
       if (past) audio()
-      await scene.prepare(past ? new Prologue().level : safarLevel)
+      // Anyone who finished the opening before there were chickens gets the part they missed, once.
+      const missed = !past && !dare && !(films & openingFilm)
+      await Promise.all([scene.prepare(past ? new Prologue().level : safarLevel), missed && showFilm('start', openingFilm, false, arrival)])
       preparing = false
       if (run !== before || document.hidden) return
       pick = safarLevel
@@ -943,7 +960,7 @@ async function finishPrologue() {
   const past = run
   change('ending')
   preparing = true
-  if (!replaying) await playFilm('start', muted)
+  await showFilm('start', openingFilm, replaying)
   preparing = false
   if (run !== past) return
   choosePath('safar')
@@ -1317,7 +1334,14 @@ function boutHud() {
     text('blowText', words)
     text('blowHow', how)
   }
-  if (state === 'hush') { if (waited > .9) say('hush', 'Ruko.', 'Stop. Take your hands off.') }
+  if (state === 'hush') {
+    if (waited < .8) return
+    // The radio says it, and so does the screen. Then only if he needs telling.
+    if (pleaded !== run) { pleaded = run; sound?.speak(levels.length - 1) }
+    if (waited < 3) say('hush', 'Use daraiye mat.', 'Please don\u2019t frighten her. She isn\u2019t fighting.')
+    else if (flock.still < .7) say('hush', 'Haath hata lijiye.', mobile ? 'Lift your finger.' : 'Stop attacking.')
+    else say('hush', 'Bas.', 'That\u2019s enough.')
+  }
   else if (state === 'last') say('last', 'Finish it!', mobile ? gestures ? 'Tap or swipe' : 'Smash' : 'Click')
   else if (state !== 'mob') return
   else if (flock.jumpNow) say('jump', gestures ? 'Swipe up!' : 'Jump!', mobile ? '' : 'Space')
@@ -1634,7 +1658,7 @@ function storyCue({ cue, item, boss }: Event) {
     case 'pass': if (!run.kuan?.flewWide) flash('Bach gaya!'); break
     case 'swing': mobile?.releaseDrag(); flash('Bach gaya!', true); break
     case 'pail': mobile?.releaseDrag(); break
-    case 'bump': if (!(taught & 1 << 17)) { teach(1 << 17); announce('That is a chicken. Eat something and come back') } break
+    case 'bump': if (!(taught & 1 << 17)) { teach(1 << 17); announce('Bigger than you, for now. Smash something first') } break
     case 'ram': if (advice[run.flock!.mob.manner] && !journey.best[run.level]) announce(advice[run.flock!.mob.manner]!); break
     case 'six': announce('Chhakka!'); break
     case 'boss':

@@ -14,16 +14,16 @@ Sixty-six million years ago the sky fell. He ran, something opened, and he lande
 
 He didn't come through alone. His time leaked in behind him and tried to turn every living thing into a dinosaur. With people it got as far as the chicken and gave up. Nobody mentions it. They still queue, take the metro, hold weddings and complain about the bill. One radio station, **Radio Raasta**, reads the notices and says that everything is fine.
 
-They are also hiding something from him.
+At the end of his first street he roars, and far to the south something small roars back. The chickens say it is nothing.
 
-Follow the signal south through six chapters. You meet the chickens on the road first, and a great many more of them at the end of each level. Every level has its own idea, and it gets worse:
+Follow it south through six chapters. You meet the chickens on the road first, and a great many more of them at the end of each level. Every level has its own idea, and it gets worse:
 
 1. **Dilli:** follow the fruit on Ring Road, duck under the Metro, clear the auto depot and take the rooftops to an unfinished flyover. They drive the autos, fall off the roofs, and answer to a Hawaldar with a whistle.
 2. **Purani Highway:** glide over mustard fields, weave through painted trucks, send a wheel through a roadside dhaba, then race the storm to the toll plaza. They are getting organised: shields made of charpais, eggs the size of a car, and **Mahamurga**, who is all of them at once.
 3. **Baoli:** skirt the wells at the rim, drop through three pools, smash the spillway gates and keep a combo alive as the stepwell floods. They come down on umbrellas, up out of the water and in on their own front doors.
 4. **Aakhri Train:** leave the station clock behind. Duck through a brick tunnel, clear a log jam in the goods yard and switch tracks above the Chambal ravines. They queue. They play kabaddi. They have built a dinosaur of their own, and the last train leaves on foot.
 5. **Raat ka Bazaar:** wake the shuttered shops in Indore, build log bridges over a canal and topple fans of pottery. Power up the square before the last lights go out. There is a wedding band, a cricket match, no gravity, and **Disco Didi**.
-6. **Narmada:** run between marble cliffs, through whitewater and past a fossil dig. Two sets of prints lead toward the signal. This close to the tear, they have teeth. Bagh in Madhya Pradesh is home to a [real titanosaur nursery](https://pmc.ncbi.nlm.nih.gov/articles/PMC9848018/) of 92 nests.
+6. **Narmada:** run between marble cliffs, through whitewater and past a fossil dig. Two sets of prints lead toward the voice. This close to the tear, they have teeth. Bagh in Madhya Pradesh is home to a [real titanosaur nursery](https://pmc.ncbi.nlm.nih.gov/articles/PMC9848018/) of 92 nests.
 
 **The portals have broken space and time.** The sky is cracked glass, and some of the panes look onto the Cretaceous. Autos, boats and slabs of road fall out of it or hang in the air. Run through a ring of split light and the horizon slips 66 million years for a moment. It is all scenery: everything lands beside the road, and nothing that falls can hit you.
 
@@ -33,7 +33,7 @@ Each chapter has **five handcrafted levels** of about a minute each, and up to a
 
 In **Shutters Up**, hit a loaded stand to light the next row of shops. In **Five Pots**, aim for the cart at the head of the fan. Breaking the loose pots alone doesn't start a chain. **Closing Time** and **Akela Nahi** ask for damage: ₹1.3 crore and ₹1.25 crore.
 
-The third level of each chapter hides a **radio tape**, and a short film plays at the end of each chapter. Read and watch them again under **Tapes & more**. Earn **Palash Rex** at 12 stars, **Neel Rex** at 45 and **Surya Rex** at all 90. Finishing the story still unlocks **Samay Rex**, even without every star.
+The third level of each chapter hides a **radio tape**, and what was on it is read out when you finish the level. A short film plays at the end of each chapter, and the story so far stays on the menu, so skipping the films loses nothing. Everything can be read and watched again under **Tapes & more**. Earn **Palash Rex** at 12 stars, **Neel Rex** at 45 and **Surya Rex** at all 90. Finishing the story still unlocks **Samay Rex**, even without every star.
 
 Safar never touches your Endless records, checkpoints, Trials or stamps.
 

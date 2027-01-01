@@ -484,9 +484,24 @@ export class Sound {
       }
       case 'carried': this.softenMusic(); this.play('shrink', .8); this.play('roarMid', .7, 0, 1.5); this.hen('crow', .8, .4, 1, .5); this.hen('panic', .6, -.3, 1, .3); return true
       case 'hush': this.softenMusic(); this.hen('chirp', .9, .1, 1, 1.5); return true
-      case 'billed': this.hen('cluck1', .8, .3, 1, .5); this.hen('paper', 1, .2, 1, 1.05); return true
+      case 'billed': this.answer(run.chapter / 5); this.hen('cluck1', .8, .3, 1, .5); this.hen('paper', 1, .2, 1, 1.05); return true
     }
     return false
+  }
+
+  // The voice he is following: small, a long way off, and once more off the hills.
+  private answer(near: number) {
+    if (!this.hens) return
+    this.softenMusic()
+    for (const [late, loud] of [[.1, 1], [.62, .38]]) {
+      const source = this.ctx.createBufferSource(), far = this.ctx.createBiquadFilter(), amp = this.ctx.createGain()
+      source.buffer = this.hens
+      far.type = 'lowpass'
+      far.frequency.value = 900 + 3600 * near
+      amp.gain.value = (.34 + .5 * near) * loud
+      source.connect(far).connect(amp).connect(this.mix)
+      source.start(this.ctx.currentTime + late, ...coop.chirp)
+    }
   }
 
   // One long collapse: a crack, the drop, then rubble settling.
@@ -505,7 +520,9 @@ export class Sound {
       const late = i / 15
       this.sample(i % 3 ? 'stone' : material, .8 * (1 - .6 * late), Math.sin(i * 2.4) * .8, .62 + .5 * Math.random(), .06 + i * .085 + .3 * late * late)
     }
-    if (whole) this.hit(64, 28, .75, 1.3, false, .55)
+    if (!whole) return
+    this.hit(64, 28, .75, 1.3, false, .55)
+    this.play(run.size > 1.6 ? 'roarBig' : 'roarMid', 1.5, 0, 1.3 - .1 * run.size, .5)
   }
 
   // A named move gets a signature: a rising run of hits, and his voice at the end of it.

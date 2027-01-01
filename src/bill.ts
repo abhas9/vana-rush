@@ -10,7 +10,7 @@ const goods = {
   tower: ['matka tower', 15000], wagon: ['lakdi ki gaadi', 45000], stack: ['lakdi ka dher', 30000],
   tuk: ['auto', 240000], ambassador: ['purani gaadi', 180000], truck: ['truck', 450000], boat: ['naav', 120000],
   paan: ['paan ki dukaan', 60000], divider: ['divider', 25000], stone: ['patthar', 15000],
-  low: ['kaante', 22000], arch: ['gantry', 350000], murga: ['murge', 500],
+  low: ['kaante', 22000], arch: ['gantry', 350000], murga: ['murgon ki dry-cleaning', 500],
   flyover: ['flyover', 25_00_000], toll: ['toll plaza', 27_00_000], sluice: ['flood gate', 29_00_000],
   gantry: ['signal gantry', 31_00_000], hall: ['market hall', 33_00_000], rockfall: ['chattaan', 35_00_000],
 } as const

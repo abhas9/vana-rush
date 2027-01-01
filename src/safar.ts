@@ -25,7 +25,7 @@ export interface Chapter {
 }
 
 function radio(chapter: number): Line[] {
-  return Array.from({ length: levelsPerChapter }, (_, i) => [chapter * chapterLength + i * levelLength + 16, ...bulletin[chapter * levelsPerChapter + i]])
+  return Array.from({ length: levelsPerChapter }, (_, i) => [chapter * chapterLength + i * levelLength + 38, ...bulletin[chapter * levelsPerChapter + i]])
 }
 
 export const chapters: readonly Chapter[] = [
@@ -60,6 +60,19 @@ export const chapters: readonly Chapter[] = [
     tape: { title: 'Side B: Narmada', text: 'His time was trying to make everyone like him. Teeth, tails, all of it. With us it got as far as chicken and gave up. With the egg, it went all the way.' },
   },
 ]
+
+// The plot, by the level that ends with it. It sits on the result, which waits for
+// the player, because films get skipped, tapes get missed and the radio talks over
+// a moving road. The menu repeats the last one when somebody comes back.
+export const story: Readonly<Record<number, readonly [words: string, meaning: string]>> = {
+  0: ['Usne dahaada. Door dakshin se ek nanhi si awaaz ne jawab diya.', 'He roared. Far to the south, one small voice roared back.'],
+  4: ['Awaaz ab bhi dakshin se aa rahi hai. Murge kehte hain, kuch nahi hai.', 'It is still coming from the south. The chickens say it is nothing.'],
+  9: ['Awaaz paas aa rahi hai. Murge raasta rok rahe hain.', 'The voice is getting closer. The chickens are blocking the road.'],
+  14: ['Anda murgon ka nahi hai. Andar se awaaz aati hai. Woh use akela nahi chhodte.', 'The egg isn\u2019t theirs. There is a voice inside it. They never leave it alone.'],
+  19: ['Murge ande ko dakshin le ja rahe hain. Dinosaur se door.', 'The chickens are carrying the egg south. Away from him.'],
+  24: ['Anda phoota. Ek nanhi si dinosaur nikli. Woh awaaz usi ki thi.', 'The egg hatched. Out came one very small dinosaur. It was her voice all along.'],
+  29: ['Woh aakhri nahi tha. Bill abhi baaki hai.', 'He was not the last one after all. The bill is still due.'],
+}
 
 export const journeyLaps = chapters.length * lapsPerChapter
 export const journeyEnd = (levels.length - 1) * levelLength + finishDistance

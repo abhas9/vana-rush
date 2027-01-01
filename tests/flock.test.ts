@@ -82,7 +82,7 @@ test('doing nothing gets him carried off, which costs him the fight and not the 
   assert.deepEqual([run.levelTime, run.bill!.total], [levelTime, total])
   wait(run, over(run), 96, () => spar(run))
   assert.ok(run.finished && run.finale!.down)
-  const murge = run.bill!.lines(6, 20).find(l => l.label === 'murge')!
+  const murge = run.bill!.lines(6, 20).find(l => l.label.startsWith('murgon'))!
   assert.equal(murge.count, run.flock!.total, 'charged once, for the crowd he beat')
 })
 
@@ -133,7 +133,7 @@ test('on the road they are bigger than he is, and then they are not. They never 
       events.push(...run.events)
     }
     assert.ok(!run.hit)
-    return { events, grew: run.growth!.bulk - bulk, billed: run.bill!.lines(0, 20).some(l => l.label === 'murge') }
+    return { events, grew: run.growth!.bulk - bulk, billed: run.bill!.lines(0, 20).some(l => l.label.startsWith('murgon')) }
   }
   const small = meet(.1), big = meet(5)
   assert.ok(small.events.some(e => e.cue === 'bump') && !small.events.some(e => e.cue === 'fowl') && !small.billed)

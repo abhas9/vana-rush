@@ -176,7 +176,7 @@ export class Flock {
       if (this.mob.habit === 'ride') {
         for (const o of things) if (o.vehicle) this.aboard(run, o, start)
       }
-      let after = lap % lapsPerLevel ? 24 : 34
+      let after = lap % lapsPerLevel ? 24 : 60
       const habit: Habit = this.mob.habit === 'ride' ? 'stand' : this.mob.habit
       for (let s = after; s < 318; s += 4) {
         const span = habit === 'line' ? 9 : 7

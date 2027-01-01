@@ -1,35 +1,47 @@
 import './film.css'
 
-type Caption = readonly [from: number, words: string]
+// Both languages together, so nobody waits for theirs. `look` is where the eye should
+// be, from 0 on the left to 100: a phone held upright only sees part of the frame.
+interface Reel {
+  lines: readonly (readonly [from: number, words: string, meaning: string])[]
+  look?: readonly (readonly [from: number, across: number])[]
+}
+// The opening's arrival, for anyone who already knows how he left.
+export const arrival = 8.4
 const films = {
-  start: [
-    [.4, '66 million years ago, the sky fell.'],
-    [4.4, 'He ran. Something opened.'],
-    [8.5, 'Dilli. Sau saal baad.'],
-    [10.7, 'Delhi, a hundred years from now.'],
-    [13, 'He came out a little smaller.'],
-    [15.4, 'And everyone had turned into chickens.'],
-  ],
+  start: {
+    lines: [
+      [.4, 'Karodon saal pehle, aasmaan toot pada.', '66 million years ago, the sky fell.'],
+      [4.4, 'Woh bhaaga. Kuch khul gaya.', 'He ran. Something opened.'],
+      [8.4, 'Dilli. Aaj se sau saal baad.', 'Delhi, a hundred years from now.'],
+      [10.6, 'Uska zamaana bhi saath aa gaya.', 'His own time came through with him.'],
+      [13, 'Woh zara chhota hokar nikla.', 'He came out a little smaller.'],
+      [15.3, 'Aur uske zamaane ne sabko murga bana diya.', 'And his time turned everyone into chickens.'],
+    ],
+    look: [[0, 40], [4.4, 62], [8.4, 52], [12.9, 0], [15, 100]],
+  },
   // One at the end of each chapter, in chapter order.
-  dilli: [[.4, 'Nuksaan ka hisaab ho raha hai.'], [3.2, 'They are adding up what you owe.']],
-  highway: [[.4, 'Yeh sirf practice hai. Ghabraiye mat.'], [3.2, 'This is only practice. Please do not be alarmed.']],
-  baoli: [[.4, 'Ek anda hai. Humara nahi hai.'], [3.2, 'There is an egg. It is not one of ours.']],
-  chambal: [[.7, 'Yeh Radio Raasta hai. Sab theek hai.'], [3.5, 'This is Radio Raasta. Everything is fine.']],
-  indore: [[.4, 'Woh nikal aayi. Aapki awaaz sunke.'], [3.2, 'She has hatched. She heard you coming.']],
-  end: [
-    [.5, 'Woh use aapse bacha rahe the.'],
-    [3.3, 'They were only keeping her safe. From you.'],
-    [7.4, 'Hisaab phir bhi dena padega.'],
-    [10.2, 'You still have to pay the bill.'],
-  ],
-} satisfies Record<string, readonly Caption[]>
+  dilli: { lines: [[.4, 'Nuksaan ka hisaab ho raha hai.', 'They are adding up what you owe.']], look: [[0, 18]] },
+  highway: { lines: [[.4, 'Yeh sirf practice hai. Ghabraiye mat.', 'This is only practice. Please do not be alarmed.']], look: [[0, 84]] },
+  baoli: {
+    lines: [[.4, 'Ek anda hai. Humara nahi hai.', 'There is an egg. It is not one of ours.'], [3.4, 'Phir bhi use akela nahi chhod sakte.', 'We cannot leave it alone, though.']],
+  },
+  chambal: { lines: [[.7, 'Yeh Radio Raasta hai. Anda theek hai.', 'This is Radio Raasta. The egg is fine.']], look: [[0, 66]] },
+  indore: {
+    lines: [[.4, 'Anda phoot gaya. Yeh rahi woh.', 'The egg has hatched. Here she is.'], [3.4, 'Aapki awaaz paas se suni, toh nikal aayi.', 'She heard you close by, and came out.']],
+  },
+  end: {
+    lines: [[.5, 'Woh use bacha rahe the. Aapse.', 'They were keeping her safe. From you.'], [7.4, 'Bill toh phir bhi bharna padega.', 'You still have to pay the bill.']],
+    look: [[0, 46], [6.8, 50]],
+  },
+} satisfies Record<string, Reel>
 
 export type Film = keyof typeof films
 export const chapterFilms = ['dilli', 'highway', 'baoli', 'chambal', 'indore', 'end'] as const satisfies readonly Film[]
 
 // Plays one short film over the game. Resolves when it ends, is skipped or cannot be played, so the
 // story never waits on the network. False if a saved-data connection meant it was never tried.
-export function playFilm(name: Film, muted: boolean, asked = false) {
+export function playFilm(name: Film, muted: boolean, asked = false, from = 0) {
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
   if (!asked && (connection?.saveData || connection?.effectiveType?.includes('2g'))) return Promise.resolve(false)
   return new Promise<boolean>(resolve => {
@@ -40,7 +52,10 @@ export function playFilm(name: Film, muted: boolean, asked = false) {
     video.playsInline = true
     video.muted = muted
     video.preload = 'auto'
-    const caption = document.createElement('p')
+    if (from) video.addEventListener('loadedmetadata', () => { video.currentTime = from }, { once: true })
+    const { lines, look = [[0, 50]] }: Reel = films[name]
+    const caption = document.createElement('p'), words = document.createElement('b'), meaning = document.createElement('span')
+    caption.append(words, meaning)
     caption.setAttribute('aria-live', 'polite')
     const skip = document.createElement('button')
     skip.textContent = 'Skip'
@@ -68,8 +83,12 @@ export function playFilm(name: Film, muted: boolean, asked = false) {
     const patience = window.setTimeout(finish, 4500)
     video.onplaying = () => window.clearTimeout(patience)
     video.ontimeupdate = () => {
-      const line = films[name].filter(([from]) => from <= video.currentTime).at(-1)?.[1] ?? ''
-      if (caption.textContent !== line) caption.textContent = line
+      const now = video.currentTime, line = lines.filter(([at]) => at <= now).at(-1)
+      if (words.textContent !== (line?.[1] ?? '')) {
+        words.textContent = line?.[1] ?? ''
+        meaning.textContent = line?.[2] ?? ''
+      }
+      video.style.objectPosition = `${look.filter(([at]) => at <= now).at(-1)?.[1] ?? 50}% 50%`
     }
     video.onended = video.onerror = skip.onclick = finish
     window.addEventListener('keydown', key, true)

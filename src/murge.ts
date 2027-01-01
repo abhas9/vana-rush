@@ -79,7 +79,8 @@ export const advice: Partial<Record<Manner, string>> = {
   float: 'No gravity tonight', bite: 'These ones bite', pack: 'They hunt in threes', again: 'Knock them down twice', big: 'Keep hitting. They are big',
 }
 
-// Radio Raasta, one line a level. She never says that anything is strange.
+// Radio Raasta, one line a level. Each sets up that level's joke, and from the
+// fourth chapter they look after the egg as well. She never says that anything is strange.
 export const bulletin: readonly (readonly [words: string, meaning: string])[] = [
   ['Yeh Radio Raasta hai. Sab theek hai.', 'This is Radio Raasta. Everything is fine.'],
   ['Metro samay par hai. Kripya dhakka na dein.', 'The metro is on time. Please do not push.'],
@@ -96,19 +97,19 @@ export const bulletin: readonly (readonly [words: string, meaning: string])[] = 
   ['Jinke darwaze beh gaye the, woh wapas aa rahe hain.', 'If your door was washed away, it is on its way back.'],
   ['Bheege hon toh taar na chhuein. Hum chhoo chuke hain.', 'If you are wet, do not touch the wire. We have tried.'],
   ['Bhaari baarish hogi. Kahin kahin pankh bhi girenge.', 'Heavy rain. Feathers are likely in some areas.'],
-  ['Line mein rahein. Sabki baari aayegi.', 'Please stay in line. Everyone will get a turn.'],
+  ['Line mein rahein. Ande ko aage jaane dein.', 'Please stay in line. Let the egg go first.'],
   ['Signal laal hai. Tab tak kabaddi chalegi.', 'The signal is red. There will be kabaddi until it changes.'],
   ['Jinka parcel hil raha hai, woh use na kholein.', 'If your parcel is moving, please do not open it.'],
   ['Ek dinosaur dekha gaya hai. Humne bhi ek bana liya hai.', 'A dinosaur has been seen. We have made one too.'],
   ['Aakhri train chal padi hai. Apne pairon par.', 'The last train has left. On its own feet.'],
-  ['Aaj shaadi hai. Aap bhi aaiye.', 'There is a wedding tonight. Do come.'],
+  ['Aaj shaadi hai. Shor mat kijiye, koi so raha hai.', 'There is a wedding tonight. No noise, please. Someone is asleep.'],
   ['Pul par jo aap karenge, hum bhi karenge.', 'Whatever you do on the bridge, we will do too.'],
-  ['Gendein khatam ho gayi hain. Ande bache hain.', 'We have run out of cricket balls. There are eggs.'],
+  ['Gendein khatam ho gayi hain. Ande hain. Woh wala nahi.', 'We have run out of cricket balls. There are eggs. Not that one.'],
   ['Aaj raat zameen ka khinchav band rahega.', 'There will be no gravity tonight.'],
   ['Yeh aakhri gaana hai. Iske baad ek aur hai.', 'This is the last song. There is one more after it.'],
-  ['Mere daant nikal rahe hain. Aapke bhi?', 'I seem to be growing teeth. Are you?'],
+  ['Uske daant nikal rahe hain. Mere bhi.', 'Her teeth are coming in. So are mine.'],
   ['Nadi kinare akele na jaayein. Hum jhund mein hain.', 'Do not walk by the river alone. We are in packs.'],
   ['Jo patthar mein soye the, woh uth gaye hain.', 'Those who were asleep in the rock are awake.'],
-  ['Humne dahaadne ki koshish ki. Phir karenge.', 'We tried to roar. We will try again.'],
+  ['Woh dahaadna seekh rahi hai. Hum bhi.', 'She is learning to roar. So are we.'],
   ['Woh bahut chhoti hai. Use daraiye mat.', 'She is very small. Please do not frighten her.'],
 ]

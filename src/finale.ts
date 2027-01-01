@@ -101,7 +101,7 @@ export class Finale {
         if (run.time - this.since > 3.4) this.damage = 1
         if (this.damage < 1) break
         next('fall')
-        run.roarAge = 0
+        run.roarAge = -.5
         run.bill?.landmark(run.level, 1)
         run.events.push({ cue: 'topple', at: 1 })
         break

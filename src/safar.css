@@ -316,6 +316,26 @@
   .safar #panel #tagline { margin-top: 6px; }
   .safar #panel #actions { margin-top: 8px; }
 }
+/* A line of the story: both languages, on every screen, and big enough to be read first. */
+.told #panel :is(#tagline,#result) { display: block !important; text-wrap: balance; }
+.told #panel #result { margin-top: .3em; }
+@media (min-height: 701px) {
+  .told.cleared #panel #tagline { font-size: clamp(18px,2.9vh,28px); line-height: 1.22; }
+  .told.cleared #panel #result { font-size: clamp(16px,2.45vh,24px); line-height: 1.24; }
+}
+@media (orientation: portrait) and (max-height: 700px), (orientation: landscape) and (max-height: 410px) {
+  .told[data-mode="ready"] #panel #tagline { font-size: 13.5px; line-height: 1.18; margin-top: 5px; }
+  .told[data-mode="ready"] #panel #result { font-size: 12.5px; line-height: 1.18; margin-top: 2px; }
+}
+@media (orientation: landscape) and (max-height: 410px) {
+  .told[data-mode="ready"] #panel h1 { font-size: 7.6vh; white-space: nowrap; }
+  .told[data-mode="ready"] #panel h1 br { display: none; }
+  .told:not(.named)[data-mode="ready"] #panel h1 em { margin-left: .17em; }
+}
+@media (orientation: portrait) and (max-height: 610px) {
+  .told[data-mode="ready"] #panel #tagline { font-size: 12.5px; line-height: 1.12; margin-top: 3px; }
+  .told[data-mode="ready"] #panel #result { font-size: 12px; line-height: 1.12; margin-top: 0; }
+}
 @media (max-width: 370px) {
   .safar #panel #actions { gap: 5px; }
   .safar #panel #actions :is(#trials,#retryLevel,#chooseLevel,#share) { padding-inline: .55em; }
