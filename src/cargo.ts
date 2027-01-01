@@ -1,7 +1,11 @@
 import type { Blow } from './fight.ts'
+import { recurringWell, wells } from './kuan.ts'
 import { lapsPerLevel } from './levels.ts'
-import type { Run } from './run.ts'
+import { landscape, length, pool, terraces, type Run, type Terrain, type Thing } from './run.ts'
 import type { Piece } from './smash.ts'
+
+// How far into a lap he can see from the one before.
+const opening = 50
 
 type Reaction = 'tyre' | 'spill' | 'water' | 'market'
 type Load = {
@@ -27,7 +31,7 @@ type Wave = {
   delayUntil?: number
 }
 type Hit = { count: number; target?: Piece }
-type Reach = { reach: number; amount: number; speed: number; side?: number; every?: boolean; high?: 'too' | 'only'; wait?: number }
+export type Reach = { reach: number; amount: number; speed: number; side?: number; every?: boolean; high?: 'too' | 'only'; wait?: number }
 export type Sweep = { side: number; count: number; heavy: boolean; landing: boolean; target?: Piece; blow?: Blow; strong?: boolean }
 
 // These are props, never Run.things. Nothing that breaks one can touch a
@@ -79,6 +83,18 @@ function sling(s: number, side: number): Load {
   return { s, side, reaction: 'spill', pieces, decks: [], taken: 0, bonus: 'sling' }
 }
 
+// What the roadside is like on a lap of Endless, in the same terms as a level of Safar.
+function wayside(lap: number, terrain: Terrain) {
+  return { side: lap % 2 ? 1 : -1, blessing: undefined, ramp: true,
+    feature: terrain === 'market' ? 'market' : terrain === 'steps' ? 'water' : terrain === 'chute' ? 'slope' : 'street' } as const
+}
+
+function shift(pile: Load, by: number) {
+  pile.s += by
+  for (const p of pile.pieces) p.s += by
+  for (const deck of pile.decks) deck.s += by
+}
+
 export class Cargo {
   readonly loads: Load[] = []
   readonly extras: Load[] = []
@@ -91,81 +107,120 @@ export class Cargo {
   private promised = false
   private ploughAt = 0
   private volleyed = false
+  private early: Load[] = []
 
   interrupt() {
     this.landing = undefined
     this.promised = this.volleyed = false
   }
 
+  stock(run: Run) {
+    const { early } = this, { loads, extras } = this.lay(run, run.lap, run.things, run.terrain)
+    this.interrupt()
+    // What he could already see coming over the seam is still the same cart, hit or not.
+    for (const pile of early) shift(pile, -length)
+    const waves = this.waves.filter(w => early.includes(w.load))
+    for (const wave of waves) {
+      wave.origin -= length
+      wave.front -= length
+    }
+    const after = (pile: Load) => !early.length || pile.s >= opening
+    this.waves.splice(0, Infinity, ...waves)
+    this.loads.splice(0, Infinity, ...early.filter(p => !p.bonus), ...loads.filter(after))
+    this.extras.splice(0, Infinity, ...early.filter(p => p.bonus), ...extras.filter(after))
+    this.early = []
+  }
+
+  // The endless road has carts right across the seam, so they have to be out before he gets there.
+  private lookAhead(run: Run) {
+    if (run.safar || this.early.length || run.at < length - 80 || !run.next.length) return
+    const { loads } = this.lay(run, run.lap + 1, run.next, landscape(run.lap + 1)), near = loads.filter(p => p.s < opening)
+    this.early = near.flatMap(p => [p, ...[p.sling, p.bank].filter(b => b?.bonus) as Load[]])
+    for (const pile of this.early) shift(pile, length)
+    this.loads.push(...near)
+    this.extras.push(...this.early.filter(p => p.bonus))
+  }
+
   // Place the shelves in the negative space between decisions. A paired
   // landing gets first pick; the regular rows and the quiet ending keep theirs.
-  stock(run: Run) {
-    this.loads.length = this.waves.length = this.extras.length = 0
-    this.interrupt()
-    const segment = run.segment!, row = run.smash!.pieces
-    const part = run.lap % lapsPerLevel
-    const end = part !== lapsPerLevel - 1 ? 338 : run.level === 29 ? 210 : 320
-    const reserved: number[][] = [[segment.blessing - 10, segment.blessing + 7]]
+  private lay(run: Run, lap: number, things: Thing[], terrain: Terrain) {
+    const loads: Load[] = [], extras: Load[] = []
+    const segment = run.segment ?? wayside(lap, terrain), row = run.smash?.pieces ?? []
+    const part = run.safar ? lap % lapsPerLevel : Math.min(3, lap)
+    const end = !run.safar || part !== lapsPerLevel - 1 ? 338 : run.level === 29 ? 210 : 320
+    const reserved: number[][] = []
+    for (const s of segment.blessing === undefined ? things.filter(o => o.kind === 'blessing').map(o => o.s) : [segment.blessing]) reserved.push([s - 10, s + 7])
     if (row.length) reserved.push([row[0].s - 4, row.at(-1)!.s + 4])
-    if (run.kuan) reserved.push([run.kuan.well.s - 32, run.kuan.well.s + 30])
-    if (run.fork) reserved.push([120, 192])
+    // The verge falls away on both sides of a well. Endless opens with all three of them.
+    for (const well of run.safar ? run.kuan ? [run.kuan.well] : [] : lap ? [wells[recurringWell(lap)]] : wells) reserved.push([well.s - (run.safar ? 32 : 27), well.s + 30])
+    if (things.some(o => o.kind === 'fork')) reserved.push([120, 192])
     if (segment.ramp) reserved.push([49, 128])
-    if (run.terrain === 'steps' || run.terrain === 'chute') reserved.push([184, 270])
-    for (const o of run.things) {
+    // He is in the air just past every lip, so a cart down there stands at the far end.
+    if (!run.safar && terrain === 'steps') reserved.push(...terraces.map(s => [s + 2, s + 7]), [pool - 2, pool + 14])
+    else if (terrain === 'steps' || terrain === 'chute') reserved.push([184, 270])
+    for (const o of things) {
       if (o.kind === 'low' || o.kind === 'arch' || o.kind === 'rock') reserved.push([o.s - (o.train ? 37 : 16), o.s + 7])
       if (o.kind === 'tape') reserved.push([o.s - 5, o.s + 5])
     }
     const room = (s: number, span = 18) => s + span < end && !reserved.some(([a, b]) => s <= b && s + span >= a)
+    // Endless scatters its own pots and stalls up to the edge of the road.
+    const taken = run.safar ? [] : things.filter(o => Math.abs(o.x) + o.half > 3.5 && !['mango', 'guava', 'brush', 'moon', 'crown', 'blessing', 'low', 'arch', 'gap', 'fork'].includes(o.kind))
+    const verge = (s: number, side: number, span: number) => !taken.some(o => o.x * side > 0 && o.s > s - 2 && o.s < s + span + 2)
     const place = (s: number, paired = false, compact = false) => {
-      const side = segment.side * (this.loads.length % 2 ? -1 : 1)
+      const turn = segment.side * (loads.length % 2 ? -1 : 1), span = compact ? 12 : 18
+      const side = verge(s, turn, span) ? turn : -turn
+      if (!verge(s, side, span)) return
+      if (paired && !verge(s, -side, span)) paired = false
       const feature = segment.feature
       const reaction = feature === 'market' ? 'market' : feature === 'water' || feature === 'river' || feature === 'roof'
-        ? 'water' : feature === 'slope' || feature === 'canyon' || (feature === 'street' && this.loads.length % 3 === 1)
+        ? 'water' : feature === 'slope' || feature === 'canyon' || (feature === 'street' && loads.length % 3 === 1)
           ? 'spill' : 'tyre'
       // Keep the opening 1 + 5 + 25 demonstration intact.
-      this.loads.push(load(s, side, reaction, part >= 2, compact, run.lap !== 0 || s !== 58))
-      if (paired) this.loads.push(load(s, -side, reaction, part >= 2, compact))
-      reserved.push([s - 15, s + 34])
+      loads.push(load(s, side, reaction, part >= 2, compact, lap !== 0 || s !== 58))
+      if (paired) loads.push(load(s, -side, reaction, part >= 2, compact))
+      reserved.push(compact && !run.safar ? [s - 9, s + 20] : [s - 15, s + 34])
     }
-    for (const o of run.things) {
+    for (const o of things) {
       if (o.kind !== 'low') continue
       const options = [24, 19, 14, 10].map(offset => o.s + offset)
       const s = options.find(at => room(at)) ?? options.find(at => room(at, 12))
       if (s !== undefined) place(s, true, !room(s))
     }
-    if (!run.lap && room(58)) place(58)
-    for (let s = !run.lap ? 94 : 22 + (run.lap * 5) % 7; s < end; s += 3) {
+    if (!lap && room(58)) place(58)
+    for (let s = !lap ? 94 : 22 + (lap * 5) % 7; s < end; s += 3) {
       if (room(s)) place(s)
     }
-    if (this.loads.length < 2) {
-      for (let s = 22; s < end && this.loads.length < 2; s += 3) {
+    if (loads.length < 2 || !run.safar) {
+      for (let s = run.safar ? 22 : 7; s < end && (loads.length < 2 || !run.safar); s += run.safar ? 3 : 1) {
         if (room(s, 12)) place(s, false, true)
       }
     }
-    this.loads.sort((a, b) => a.s - b.s)
-    for (const pile of this.loads) {
+    loads.sort((a, b) => a.s - b.s)
+    for (const pile of loads) {
       // Paired loads follow jumps. Resolve the landing there instead of
       // requiring three more inputs in a fraction of a second.
-      if (this.loads.some(o => o !== pile && o.s === pile.s)) continue
-      const next = this.loads.find(o => o.s > pile.s)
+      if (loads.some(o => o !== pile && o.s === pile.s)) continue
+      const next = loads.find(o => o.s > pile.s)
       const across = next && next.s - pile.s <= 48 && next.side !== pile.side &&
-        !run.things.some(o => o.s > pile.s && o.s < next.s &&
+        !things.some(o => o.s > pile.s && o.s < next.s &&
           ['low', 'arch', 'rock', 'fork', 'gap', 'blessing', 'tape'].includes(o.kind)) &&
         !(run.kuan && pile.s < run.kuan.well.s && next.s > run.kuan.well.s) &&
         !(segment.ramp && pile.s < 66 && next.s > 66)
-      if (!across && this.loads.some(o => o.bank === pile)) continue
+      if (!across && loads.some(o => o.bank === pile)) continue
       const span = pile.decks.at(-1)!.s - pile.s
       pile.sling = sling(pile.s + span - 1.54, pile.side)
-      this.extras.push(pile.sling)
+      extras.push(pile.sling)
       if (across) pile.bank = next
       else {
         // A facing tray gives isolated carts a real cross-lane target.
         const tray = load(pile.s + span - 9.5, -pile.side, 'tyre', false, true, false)
+        if (!verge(tray.s, tray.side, 12)) continue
         tray.bonus = 'bank'
         pile.bank = tray
-        this.extras.push(tray)
+        extras.push(tray)
       }
     }
+    return { loads, extras }
   }
 
   land(wide: boolean) { this.landing = wide ? 'both' : 'single' }
@@ -183,7 +238,8 @@ export class Cargo {
   clear(run: Run) {
     return !run.nearCollapse && !(run.kuan && Math.abs(run.at - run.kuan.well.s) < 27) &&
       !run.things.some(o => !o.used && !o.gold && o.s > run.at && o.s - run.at < Math.max(25, run.speed * .86) &&
-        (o.kind === 'low' || o.kind === 'arch' || o.kind === 'rock' || o.kind === 'fork'))
+        (o.kind === 'low' || o.kind === 'arch' || o.kind === 'rock' || o.kind === 'fork')) &&
+      (run.safar || !run.next.some(o => !o.gold && o.s + length - run.at < run.speed * .86 && (o.kind === 'low' || o.kind === 'arch' || o.kind === 'rock')))
   }
 
   private target(run: Run, range: number) {
@@ -272,6 +328,7 @@ export class Cargo {
   }
 
   update(run: Run, dt: number) {
+    this.lookAhead(run)
     const safe = !run.swing && !run.launched && !run.events.some(e => e.cue === 'blocked' || e.cue === 'graze' || e.cue === 'shatter')
     if (!safe) this.interrupt()
     if (this.promised && !run.y) {

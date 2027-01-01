@@ -465,7 +465,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     effects.emit(run, event)
     if (['step', 'land', 'stomp', 'glide', 'shatter'].includes(event.cue)) {
       river.splash(run, event.cue !== 'step')
-      if (run.smash) trail.press(run, event.cue === 'stomp' || event.cue === 'shatter')
+      if (run.smash || run.growth) trail.press(run, event.cue === 'stomp' || event.cue === 'shatter')
     }
     switch (event.cue) {
       case 'wish':
@@ -529,7 +529,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
       case 'crash': tremor = 0.22; break
       case 'smash': tremor = 0.18; break
       case 'step':
-        if (!run.smash) tremor = Math.max(tremor, .018 * run.size)
+        if (!run.smash && !run.growth) tremor = Math.max(tremor, .018 * run.size)
         break
     }
   }
@@ -707,7 +707,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     rex.root.position.set(x + Math.sin(yaw) * back, y + run.y - drop, -s + Math.cos(yaw) * back)
     rex.root.rotation.set(0, Math.PI / 2 + yaw - run.vx * 0.024 + swing.turn,
       (run.launched ? (run.diving ? -0.16 : 0.04) : tilt) + .3 * swing.up - .15 * swing.slam - .1 * swing.ram, 'YXZ')
-    const echo = !run.safar || reduced.matches || idle || run.hit ? 0 : run.era === 'past' ? warp : Math.max(warp, surge * .51, intensity * .75, smoothstep(run.rush, 0, 1) * .55)
+    const echo = !(run.safar || run.growth) || reduced.matches || idle || run.hit ? 0 : run.era === 'past' ? warp : Math.max(warp, surge * .51, intensity * .75, smoothstep(run.rush, 0, 1) * .55)
     // Up close and enormous, the same ghosting would wash out his skin.
     rex.echo(echo * (run.growth ? 1 - .16 * clamp(framing - 1, 0, 2.3) : 1), clock, yaw)
     rex.weather(run.safar ? air.rain : 0, run.safar ? looks[air.here].dust : 0)

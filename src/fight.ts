@@ -1,3 +1,4 @@
+import type { Reach } from './cargo.ts'
 import { clamp, type Run, type Thing } from './run.ts'
 import type { Piece } from './smash.ts'
 
@@ -182,10 +183,16 @@ export class Fight {
     return hit.count > 0
   }
 
+  // The carts beside the road, and on the endless road whatever stands on it as well.
+  private blow(run: Run, swing: Reach) {
+    const hit = run.cargo!.blow(run, swing), { count, side } = run.batter(swing)
+    return { count: hit.count + count, target: hit.target, side: hit.target?.side ?? side }
+  }
+
   private finish(run: Run) {
     this.rest = 0
     if (run.y || run.launched || this.prop) return
-    this.swing(run, 'bite', this.act?.side ?? 1, run.cargo!.blow(run, { reach: 38, amount: 99, speed: 44, every: run.titan, high: 'too', wait: .05 }))
+    this.swing(run, 'bite', this.act?.side ?? 1, this.blow(run, { reach: 38, amount: 99, speed: 44, every: run.titan, high: 'too', wait: .05 }))
   }
 
   private basic(run: Run, blow: Blow, side: number, again: boolean): boolean {
@@ -209,19 +216,19 @@ export class Fight {
     if (run.launched) return false
     if (blow === 'up') {
       if (this.toss(run, side, false)) return true
-      return this.swing(run, blow, side, run.y ? { count: 0 } : cargo.blow(run, { reach: 26, amount: 30, speed: 40, high: 'only' })) || struck
+      return this.swing(run, blow, side, run.y ? { count: 0 } : this.blow(run, { reach: 26, amount: 30, speed: 40, high: 'only' })) || struck
     }
     if (run.y) return false
     if (blow === 'down') {
       if (prop) this.hurl(run, prop)
-      return this.swing(run, blow, side, cargo.blow(run, { reach: 26, amount: 9, speed: 62, every: true })) || !!prop || struck
+      return this.swing(run, blow, side, this.blow(run, { reach: 26, amount: 9, speed: 62, every: true })) || !!prop || struck
     }
     // One, two, and the third takes everything that is left. Tapping alone gets you that far.
     // The press that starts a swipe or a hold bites too, so it mustn't eat what they were meant for.
     if (blow === 'bite' && this.bites === 3) this.rest = run.time + .26
-    const hit = blow === 'bite' ? cargo.blow(run, { reach: 38, amount: run.titan ? 8 : 5, speed: 30 })
-      : cargo.blow(run, { reach: 36, amount: 14, speed: 42, side })
-    return this.swing(run, blow, hit.target?.side ?? side, hit) || struck
+    const hit = blow === 'bite' ? this.blow(run, { reach: 38, amount: run.titan ? 8 : 5, speed: 30 })
+      : this.blow(run, { reach: 36, amount: 14, speed: 42, side })
+    return this.swing(run, blow, hit.side ?? side, hit) || struck
   }
 
   private perform(run: Run, move: Combo, side: number, again: boolean): boolean {
@@ -233,7 +240,7 @@ export class Fight {
     if (move === 'Jaw Breaker') {
       if (prop) this.juggle(run, prop, 'up', side, again)
       const up = prop ? true : this.toss(run, side, true)
-      const hit = run.launched ? { count: 0 } : cargo.blow(run, { reach: 30, amount: 40, speed: 46, high: up ? undefined : 'only' })
+      const hit = run.launched ? { count: 0 } : this.blow(run, { reach: 30, amount: 40, speed: 46, high: up ? undefined : 'only' })
       return this.swing(run, blow, side, hit, true) || up
     }
     if (move === 'Battering Ram') {
@@ -246,9 +253,9 @@ export class Fight {
     if (prop && !prop.thrown) this.juggle(run, prop, blow, side, again)
     if (run.y || run.launched) return this.swing(run, blow, side, { count: 0 }, true) || !!prop
     const hit = move === 'Double Whip'
-      ? [-1, 1].map(way => cargo.blow(run, { reach: 42, amount: 99, speed: 58, side: way, wait: way === side ? .12 : 0 }))
-        .reduce((a, b) => ({ count: a.count + b.count, target: a.target ?? b.target }))
-      : cargo.blow(run, { reach: move === 'Chakri' ? 34 : 48, amount: 99, speed: 66, every: true, high: 'too', wait: .05 })
+      ? [-1, 1].map(way => this.blow(run, { reach: 42, amount: 99, speed: 58, side: way, wait: way === side ? .12 : 0 }))
+        .reduce((a, b) => ({ ...a, count: a.count + b.count, target: a.target ?? b.target }))
+      : this.blow(run, { reach: move === 'Chakri' ? 34 : 48, amount: 99, speed: 66, every: true, high: 'too', wait: .05 })
     return this.swing(run, blow, side, hit, true) || !!prop
   }
 
@@ -353,7 +360,7 @@ export class Fight {
     const x = run.x + at.x
     this.shed(run, prop, prop.pieces.length)
     run.events.push({ cue: 'slam', side: x, at: s, item: prop.item, lift: at.y + run.y, heavy: hard })
-    if (hard && !run.y) this.swing(run, 'down', Math.sign(x) || 1, run.cargo!.blow(run, { reach: Math.max(20, at.ds + 9), amount: 60, speed: 74, every: true, high: 'too' }), true)
+    if (hard && !run.y) this.swing(run, 'down', Math.sign(x) || 1, this.blow(run, { reach: Math.max(20, at.ds + 9), amount: 60, speed: 74, every: true, high: 'too' }), true)
   }
 
   private fly(run: Run) {
@@ -383,7 +390,7 @@ export class Fight {
       this.slam = undefined
       const { prop } = this
       if (prop && !prop.thrown) this.hurl(run, prop)
-      const hit = run.cargo!.blow(run, { reach: named ? 48 : 30, amount: named ? 99 : 14, speed: 80, every: true, high: named ? 'too' : undefined })
+      const hit = this.blow(run, { reach: named ? 48 : 30, amount: named ? 99 : 14, speed: 80, every: true, high: named ? 'too' : undefined })
       this.act = { blow: 'down', at: run.time, side, move: named ? slam : undefined }
       // A log jam or a pool is as good as a cart.
       const landed = this.swing(run, 'down', side, hit, named) || !!prop || run.events.some(e => e.cue === 'shatter' || e.cue === 'axle')

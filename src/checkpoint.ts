@@ -1,4 +1,6 @@
-import { checkpointAt, edge, length, step, titanSize, type Checkpoint } from './run.ts'
+import { Bill } from './bill.ts'
+import { largest } from './growth.ts'
+import { checkpointAt, edge, length, step, type Checkpoint } from './run.ts'
 
 // Older saves predate lapStart and smash refills. Run.resume maps their pickup indices.
 const key = 'vana.checkpoint.1'
@@ -24,7 +26,10 @@ export function loadCheckpoint(): Checkpoint | undefined {
     const lap = Math.floor(s.distance / length)
     const marker = checkpointAt(lap)
     if (!marker || s.distance !== lap * length + marker || !count(s.ticks, s.distance * 6) ||
-      s.ticks < s.distance || !between(s.size, 1, titanSize)) return
+      s.ticks < s.distance || !between(s.size, .2, largest)) return
+    // Newer saves know how much he has broken, and what it came to.
+    if ((s.bulk !== undefined && !between(s.bulk, 0, Number.MAX_SAFE_INTEGER)) || (s.hits !== undefined && !count(s.hits, s.ticks)) ||
+      (s.bill !== undefined && !Bill.valid(s.bill))) return
     if ((s.lapStart !== undefined && !between(s.lapStart, 0, s.ticks / 60)) ||
       (s.refill !== undefined && typeof s.refill !== 'boolean')) return
     if (!count(s.ranks?.lotus, 3) || !count(s.ranks?.wind, 3) || !count(s.ranks?.guard, 1) ||

@@ -47,7 +47,7 @@ The first run opens 66 million years ago, with Rex at full size and the sky comi
 - **Red still hurts.** A hit costs him one size, and the speed that came with it. At his smallest, it ends the run.
 - **Size doesn't help** with wells, gaps, the collapsing road or a train head-on. Clip a train with your side and it only costs a size.
 
-At the forks, **Grow a size** takes the place of Guard.
+At the forks, **Grow a size** takes him straight to the next one.
 
 ### The last smash
 
@@ -55,7 +55,7 @@ Every level ends at something big: a flyover, a toll plaza, a flood gate, a sign
 
 ### Nuksaan ka bill
 
-Safar has no points. It has an itemised bill, in invented rupees, for everything you broke. **Share bill** sends it as a picture with a link that dares someone to beat it on the same level, even if they haven't unlocked it.
+There are no points. There is an itemised bill, in invented rupees, for everything you broke. **Share bill** sends it as a picture. From Safar the link dares someone to beat it on the same level, even if they haven't unlocked it. An Endless crash gets a bill too, with your distance on it.
 
 ### Combos
 
@@ -83,13 +83,13 @@ Yellow petals and a kite mark the ramps that carry him high. Land cleanly to kee
 
 Choose **Endless**, or open `#kuan` or the old `#endless` link. Follow the mangoes or jump over the openings. Cracks are a warning; missing ground is a fall. The stone rim is safe. Hit the timber wagon before the third well squarely and steer back to the middle to cross on its logs.
 
-The **348 m bell** refills your sprint energy and gives you a temporary crown. Keep running: more wells replace walls on the ridges, the bridge before Timber Chute and the end of the market. Your distance, growth, Guard and Forest Trials carry on through the bell.
+The **348 m bell** refills your Rush and gives you a temporary crown. Keep running: more wells replace walls on the ridges, the bridge before Timber Chute and the end of the market. Your distance, size, bill and Forest Trials carry on through the bell.
 
 Fall into a well and tap **Dost ko bulao** to send a friend straight to that well. They can pull you out, fall in with you or lose the trail. **Bhej wapas** sends their ending back as a playable reply. A fall into the khai or a successful rescue sends a same-well dare instead. Friend links are short, single-well attempts. Select **Kuan · Endless** to return to the main run.
 
 Sharing opens the device share sheet or copies the invitation and link. On a well result, open **More** (or **Practice +**) for **Save card**. These are asynchronous challenges, not live multiplayer. The URL fragment carries the course version, well number, outcome and hide number, plus the same result fields for a reply. No account, contacts or server required.
 
-After an ordinary crash, **Beat my move** challenges a friend to repeat the last well you cleared by steering, jumping or crossing the logs. A Jugaad save doesn't count as a clean crossing. After two misses at the same well in a session, choose **Practice + → Practise well** to replay its approach more slowly. Repeat endings offer an early **Retry** without waiting for the whole scene.
+After an ordinary crash, open **More** for **Dare: beat my move**. It challenges a friend to repeat the last well you cleared by steering, jumping or crossing the logs. A Jugaad save doesn't count as a clean crossing. After two misses at the same well in a session, choose **Practice + → Practise well** to replay its approach more slowly. Repeat endings offer an early **Retry** without waiting for the whole scene.
 
 ## Aaj Ka Raasta
 
@@ -111,7 +111,7 @@ Steer through the **purple grapes in gold rings** on a fixed 700 m trail. Each o
 
 Catch all twelve in one run to see the ending and unlock **Celestial Rex** in Forest Trials. Even a partial run earns a playful 2027 fortune based on your catches. Share the illustrated card on a supported phone or save it as a PNG. Add `#grapes` to the game's URL to invite someone straight to the challenge.
 
-**Endless** keeps its own records, checkpoints, secrets and trials. A 12 Grapes attempt never consumes your first Endless shield or overwrites a checkpoint. Use `#endless` to link directly to the runner.
+**Endless** keeps its own records, checkpoints, secrets and trials. A 12 Grapes attempt never overwrites a checkpoint. Use `#endless` to link directly to the runner.
 
 ## Play
 
@@ -122,8 +122,8 @@ Catch all twelve in one run to see the ending and unlock **Celestial Rex** in Fo
 | Steer | A/D or Left/Right | Tilt left/right or drag horizontally in Touch mode |
 | Rush | Hold Shift or the mouse | Rest a thumb anywhere |
 | Jump | Space or Up | Flick up |
-| Bite (Safar) | X or click | Tap anywhere |
-| Tail whip (Safar) | Q / E | Swipe left / right |
+| Bite (Safar and Endless) | X or click | Tap anywhere |
+| Tail whip (Safar and Endless) | Q / E | Swipe left / right |
 | Stomp while airborne | Tap S or Down | Flick down in the air |
 | Duck | Hold S or Down | Flick down; he stands up by himself |
 | Switch camera | C | Camera button |
@@ -148,18 +148,18 @@ Open **Guide** to replay the opening and practice, bring back hints or adjust ti
 
 ## Valley Stomp
 
-Land on your feet on a marked downslope for a speed boost. Or Stomp a cart axle before a split to repair its gold shortcut. Without the repair, jump the gap or take the safe jade side. Hit a loaded stall or barrow to topple the goods behind it. In Endless, string together clean dodges, landings, smashes and crossings within four seconds to multiply your score up to **5×**. A save or a rim graze breaks the combo.
+Land on your feet on a marked downslope for a speed boost. Or Stomp a cart axle before a split to repair its gold shortcut. Without the repair, jump the gap or take the safe jade side. Hit a loaded stall or barrow to topple the goods behind it.
 
 Follow the gold chevrons down the first ridge. The ramp launches you automatically; the outside lanes stay on the ground. Steer in the air to line up with the cart. The action briefly slows on your first descent when the landing marker turns gold. **Swipe down, press Down or tap Stomp** to dive. Holding Duck before takeoff will not trigger a stomp.
 
 - Land early to shatter clay pots. The river parts for every runner, but hit the axle to reverse the waterfall and send the wheel through two bamboo screens for a **wheel combo**, a bonus mango and sprint energy.
 - Skip the stomp to follow the high fruit arc and carry speed out of the landing. A chalk footprint marks your previous landing on the next attempt.
-- Grow from Young to Hunter at 3 fruit and **Apex (2.5x)** at 9. In Endless the meter then counts down to **Titan (3.2x)** at 60 seconds. Pausing stops the clock. Titan lasts until the run ends.
+- In 12 Grapes, dares and the daily route he still grows on fruit: Hunter at 3 and **Apex (2.5x)** at 9.
 - Larger stomps reach more breakables.
 
 ## Endless terrain
 
-**The valley wakes up as you run.** Palash blossoms and kites give way to clouds of gulal at the first bell, rain around 720 m and a firelit sunset around 1,080 m. Titan's first footfall lights the valley. Watch the market skyline for fireworks, the ford for fireflies and the terraces for sunrise. Keep going for the full moon over the market ridge around 4,557 m. Later runs through the same terrain pair it with different skies.
+**The valley wakes up as you run.** Palash blossoms and kites give way to clouds of gulal at the first bell, rain around 720 m and a firelit sunset around 1,080 m. His first footfall as a giant lights the valley. Watch the market skyline for fireworks, the ford for fireflies and the terraces for sunrise. Keep going for the full moon over the market ridge around 4,557 m. Later runs through the same terrain pair it with different skies.
 
 The weather follows distance, not your device clock. It never changes grip, jumps, speed or obstacles. Continue restores the scenery for that stretch. The phone's reduced-motion preference keeps the colour and lighting changes but cuts airborne effects. Friend links, practice, Aaj Ka Raasta and 12 Grapes keep their own settings.
 
@@ -167,46 +167,50 @@ After the opening ford, successive laps take you over rolling hills and through 
 
 - **Monsoon Steps:** Bound down three terraces. On the last leap, stomp into the gold ring in the stream to send a wave through the pottery.
 - **Timber Chute:** Hit the log wagon, follow the rolling timber through two bamboo fences and stomp the pile at the bottom. Hit one side of the wagon to send the log that way.
-- **Market:** Titan gets four seconds of protection from ordinary obstacles when he grows. His footsteps keep breaking nearby clay and can flatten the market's stalls and towers without sprinting. Take the timber bridge to smash a row of pots in a chain reaction.
+- **Market:** A giant's footsteps break nearby clay and can flatten the market's stalls and towers without Rush. Take the timber bridge to smash a row of pots in a chain reaction.
 
 ## Staying ahead in Endless
 
-**You never need to sprint to survive.** Dodge red crosses, jump over full-width spikes and duck under downward chevrons. Release Duck once you're through. The edges crumble near wells from the start. At 15 seconds the collapse begins chasing you too. Running normally builds your lead automatically. Clearing obstacles, smashing gates and taking shortcuts push the collapse back faster.
+Endless plays like Safar: he starts knee-high, grows by smashing, and fights with the same bites, whips, slams and named combos. His blows also reach the pots, stalls and screens standing on the road. The stakes are higher:
 
-Spending a shield or staying crouched too long lets the collapse catch up. Glowing cracks spread inward from the edges and turn red as the gap shrinks. Run over them and keep dodging. If they burn white-hot, release Duck within two seconds. The countdown pauses during an automatic ramp jump and resets once you rebuild a 5 m lead. Guard cannot stop a collapse.
+- **Any hit knocks him right back to small.** The shield in the strip shows whether he could take one. It is lit for your first mistake, goes dark, and lights again once he is about twice the size of a normal Rex. Get hit while it is dark and the run is over.
+- **Most red things never crack**, however big he is, and sliding walls never do.
+- **Size does less for his speed**, because the clock is already speeding him up.
 
-Sprint in bursts for extra speed: holding sprint continuously tapers the boost. Release to recover and re-arm after running out. Sprint past three pairs of tall **mashaals** (torches) to trigger **Lantern Rush** immediately. It refills energy and accelerates on clear stretches, but you still need to steer, jump and duck.
+**You never need to Rush to survive.** Dodge red crosses, jump over full-width spikes and duck under downward chevrons. Release Duck once you're through. The edges crumble near wells from the start. At 15 seconds the collapse begins chasing you too. Running normally builds your lead automatically. Clearing obstacles, smashing gates and taking shortcuts push the collapse back faster.
 
-Smash the first gold gate just past the first well for **Guard**. On your first run only, you get Guard there even if you miss the gate. Guard absorbs one obstacle hit and covers the next second so a linked obstacle can't immediately end your run. Shields never stack and cannot save you from a well or the crumbling edge.
+Taking a hit or staying crouched too long lets the collapse catch up. Glowing cracks spread inward from the edges and turn red as the gap shrinks. Run over them and keep dodging. If they burn white-hot, release Duck within two seconds. The countdown pauses during an automatic ramp jump and resets once you rebuild a 5 m lead. No size stops a collapse.
 
-**Jugaad** is the brass bucket. After your first solo well loss, your next fresh run starts with one free save. On later runs, earn it by stomping the cart axle or crossing on the timber bridge. If you fall into a well, the Rex catches the rope and swings back onto the trail automatically. You keep Guard. You can earn and spend Jugaad only once per run; it cannot stop the khai or a chasing collapse. Checkpoints remember whether it is still available.
+Rush in bursts for extra speed: holding it continuously tapers the boost. Release to recover and re-arm after running out. Sprint past three pairs of tall **mashaals** (torches) to trigger **Lantern Rush** immediately. It refills energy and accelerates on clear stretches, but you still need to steer, jump and duck.
 
-In the first minute, break something 20 seconds after a save to rebuild Guard. In the second minute the cooldown increases toward 24 seconds. Watch for the jade shield over a breakable. Missing it leaves the next smash eligible. After two minutes, keep any shield you have and collect replacements at blessing choices. Continuing a checkpoint doesn't restart the clock.
+After a hit he gets a second of grace, so a linked obstacle can't immediately end your run.
 
-Gold gates also refill sprint energy. Consecutive gates build a chain; missing one or spending a shield resets it. Steer left or right at altars for Lotus (pull fruit), Wind (longer sprints) or Guard. They combine automatically (in Safar, **Grow a size** counts as Guard):
+**Jugaad** is the brass bucket. After your first solo well loss, your next fresh run starts with one free save. On later runs, earn it by stomping the cart axle or crossing on the timber bridge. If you fall into a well, the Rex catches the rope and swings back onto the trail automatically. You keep your size. You can earn and spend Jugaad only once per run; it cannot stop the khai or a chasing collapse. Checkpoints remember whether it is still available.
+
+Gold gates refill Rush. Steer left or right at altars for Lotus (pull fruit), Wind (longer Rush) or **Grow a size**. They combine automatically. A hit uses up Grow:
 
 | Combination | Effect |
 | --- | --- |
 | Lotus + Wind · **Monsoon** | Faster Rush with a stronger fruit pull. |
-| Wind + Guard · **Thunder** | While sprinting, an ordinary collision costs 30% energy instead of Guard. |
-| Lotus + Guard · **Earthquake** | A wider Stomp breaks more objects. |
+| Wind + Grow · **Thunder** | During Rush, an ordinary collision costs 30% energy instead of his size. |
+| Lotus + Grow · **Earthquake** | A wider Stomp breaks more objects. |
 | All three · **Pralay** | Six seconds of rampage. After a 30-second cooldown, another blessing can trigger it again. |
 
 None of these powers rescues you from a well or stops the collapse.
 
-The first bridge has a wide jade entrance that catches you in the middle. At later splits, commit to a side. The gold shortcut has more fruit and a break in the planks: jump the red marker to get a speed burst, energy and four meters of extra lead. The shortcut side and hazard patterns vary between runs. Sliding walls arrive after Titan, followed by spaced duck/jump pairs around the 90-second mark. Speed and combinations tighten further between two and two and a half minutes.
+The first bridge has a wide jade entrance that catches you in the middle. At later splits, commit to a side. The gold shortcut has more fruit and a break in the planks: jump the red marker to get a speed burst, energy and four meters of extra lead. The shortcut side and hazard patterns vary between runs. Sliding walls arrive after the first minute, followed by spaced duck/jump pairs around the 90-second mark. Speed and combinations tighten further between two and two and a half minutes.
 
 ## Checkpoints
 
 Pass a **jade-banner gateway** to save automatically. The first three are at **484 m**, **1,038 m** and **1,496 m**. Gates follow clear stretches of trail roughly every 500 m, rather than dropping you into a bridge split, a jump or a combination of hazards.
 
-After a crash or on the title screen, choose **Continue** to return to your furthest gate. You keep the same route, growth clock, fruit, blessings and torch charge. You restart grounded in the center with full sprint energy, a 14 m lead and a brief slow approach. You can keep reaching new checkpoints and finding forest secrets.
+After a crash or on the title screen, choose **Continue** to return to your furthest gate. You keep the same route, size, bill, blessings and torch charge. You restart grounded in the center with full sprint energy, a 14 m lead and a brief slow approach. You can keep reaching new checkpoints and finding forest secrets.
 
 **Fresh run** starts from zero. Only fresh runs count toward personal bests and Forest Trials. A shorter run won't erase a farther checkpoint. The save stays in this browser on this site; if storage is blocked, it lasts only in the current tab.
 
 ## Forest Trials
 
-Open **Forest Trials** before a run, **Guide** from pause, or **More** after a crash. The journal shows up to three unfinished goals. All five count from the start: smash 15 objects in a run, go 30 seconds without a Guard or Jugaad save, land three perfect cart stomps across runs, reach 1,000 m and survive to Titan.
+Open **Forest Trials** before a run, **Guide** from pause, or **More** after a crash. The journal shows up to three unfinished goals. All five count from the start: smash 15 objects in a run, go 30 seconds without a hit or a Jugaad save, land three perfect cart stomps across runs, reach 1,000 m and survive 60 seconds.
 
 Finishing 1, 2, 3 and 5 trials unlocks Obsidian Rex, Monsoon Rex, Golden Maharaja and Firestorm Rex respectively. Equip any unlocked hide without changing the stats. Trial progress, your selection, best distance, two forest secrets and sound preference stay in your browser.
 

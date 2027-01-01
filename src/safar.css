@@ -1,5 +1,7 @@
-.safar :is(#record,#secrets,#rules,#starter,#wellHud,#challenge,#distance,#level,#powers,#speed,#velocity small) { display: none; }
-.safar { --aqua: #7aefe2; --gold: #ffcf70; }
+.safar :is(#record,#secrets,#rules) { display: none; }
+/* Wherever he grows by smashing, the strip is the whole HUD. */
+.riding :is(#starter,#wellHud,#challenge,#distance,#level,#powers,#speed,#velocity small) { display: none !important; }
+:is(.safar,.riding) { --aqua: #7aefe2; --gold: #ffcf70; }
 .safar:not([data-mode="play"],[data-mode="ending"]) #shade {
   background: linear-gradient(90deg,#061717ed, #071f20a8 28%,transparent 69%),linear-gradient(0deg,#031519dd,transparent 21%,transparent 88%,#030e154d);
 }
@@ -117,17 +119,7 @@
 #runScore { color: #adffe0; font-size: clamp(14px,2.1vh,21px); text-shadow: 0 1px 5px #0b211e; }
 .kuan #runScore { width: fit-content; margin: .5em auto; background: #0b211edd; border-radius: 4px; padding: .28em .55em; }
 
-/* Endless keeps its score beside the distance. */
-body:not(.kuan):has(#scoreHud:not([hidden])) #distance { display: inline-block; vertical-align: middle; font-size: clamp(32px,5.3vh,65px); }
-#scoreHud:not([hidden]) {
-  display: inline-flex; align-items: center; vertical-align: middle; gap: .48em; margin-left: .5em;
-  color: #f8fcf3; background: #061c1dee; border-radius: 4px; padding-right: .6em; white-space: nowrap;
-  font: 700 clamp(14px,2.1vh,22px)/1 var(--face); text-transform: uppercase;
-}
-#multiplier { font: var(--heavy); font-size: 1.18em; padding: .3em .43em; color: #c3ebe5; background: #1d5655; border-radius: 4px; }
-.chained #multiplier { color: #392003; background: #ffcf70; }
-
-/* Safar shows one number. */
+/* One number, and whatever could end the run. */
 #ride:not([hidden]) {
   position: relative; display: flex; align-items: center; gap: .7em; width: max-content; min-width: clamp(300px,27vw,430px);
   padding: .32em .75em .46em; border-radius: 9px; background: #061b1ce0; box-shadow: 0 2px 8px #06171833;
@@ -140,13 +132,16 @@ body:not(.kuan):has(#scoreHud:not([hidden])) #distance { display: inline-block; 
 #aim.gold { color: var(--gold); }
 #aim.gold svg { fill: currentColor; }
 #aim.gold b { display: none; }
+#sturdy { color: #7f9693; opacity: .62; }
+#sturdy.on { color: #aef5a0; opacity: 1; }
+:is(#aim,#sturdy)[hidden] { display: none; }
 #rideTape { color: #a9c6c3; }
 #ridePail { color: var(--gold); }
 #rideClock { margin-left: auto; font-variant-numeric: tabular-nums; }
 #rideClock.late { color: #ffac92; }
 #courseProgress { position: absolute; inset: auto 7px 0; height: 3px; }
 #courseProgress i { display: block; height: 100%; background: var(--aqua); border-radius: 2px; }
-.safar #velocity { padding-block: .4em; }
+.riding #velocity { padding-block: .4em; }
 
 /* The last smash: a slab that fills as the thing gives way. */
 #blow:not([hidden]) {
@@ -205,7 +200,7 @@ body:not(.kuan):has(#scoreHud:not([hidden])) #distance { display: inline-block; 
 #guide :is(#safarFeel,#phoneSettings)[hidden] { display: none; }
 #guide #sensitivity { flex-basis: 100%; }
 #guide #phoneSettings h3 { flex-basis: 100%; margin: 14px 0 0; }
-.safar #notice,.endless:not(.raasta) #notice { font-size: clamp(25px,4.65vh,56px); }
+:is(.safar,.endless:not(.raasta)) #notice { font-size: clamp(25px,4.65vh,56px); }
 @media (orientation: landscape) and (min-height: 736px) {
   #campaign { font-size: clamp(17px,2.12vh,21px); }
   .safar #panel h1 { font-size: min(10vw,10.6vh,115px); }
@@ -279,9 +274,7 @@ body:not(.kuan):has(#scoreHud:not([hidden])) #distance { display: inline-block; 
   #campaign { margin-top: auto; font-size: clamp(14px,4vw,19px); }
   #chapters,#levels { gap: 5px; }
   #objectives { gap: .36em .7em; }
-  #scoreHud:not([hidden]) { font-size: 13px; margin-left: 0; }
-  body:not(.kuan):has(#scoreHud:not([hidden])) #distance { font-size: clamp(24px,7.2vw,38px); }
-  .safar #notice,.endless:not(.raasta) #notice { top: max(27%,210px); font-size: clamp(20px,5.5vw,32px); }
+  :is(.safar,.endless:not(.raasta)) #notice { top: max(27%,210px); font-size: clamp(20px,5.5vw,32px); }
   .safar #hud #powers { flex-direction: row; gap: 3px; }
 }
 @media (orientation: portrait) and (max-height: 700px) {
@@ -310,14 +303,11 @@ body:not(.kuan):has(#scoreHud:not([hidden])) #distance { display: inline-block; 
   #chapters button { gap: .1em; }
   .safar #charge div,.endless #charge div { width: 37px; }
   .safar #charge,.endless #charge { padding-inline: .5em; }
-  #scoreHud:not([hidden]) { font-size: 12px; }
 }
 @media (orientation: landscape) and (max-height: 525px) {
-  #scoreHud:not([hidden]) { font-size: 12px; }
-  body:not(.kuan):has(#scoreHud:not([hidden])) #distance { font-size: 25px; }
   #ride:not([hidden]) { min-width: 250px; font-size: 14px; }
   #damage { font-size: 28px; }
-  .safar #notice,.endless:not(.raasta) #notice { font-size: min(3.5vw,23px); white-space: normal; max-width: 40vw; }
+  :is(.safar,.endless:not(.raasta)) #notice { font-size: min(3.5vw,23px); white-space: normal; max-width: 40vw; }
 }
 
 #radio:not([hidden]) {
@@ -344,8 +334,8 @@ body:not(.kuan):has(#scoreHud:not([hidden])) #distance { display: inline-block; 
 @keyframes cardIn { 0% { opacity: 0; } 14%,78% { opacity: 1; } 100% { opacity: 0; } }
 .safar[data-mode="play"]:has(#card:not([hidden])) :is(#notice,#trialUpdate) { visibility: hidden; }
 .safar:has(#hint[data-action="danger"]:not(:empty),#combo.live) #card { visibility: hidden; }
-.safar #hint[data-action="tail"] { border-color: var(--aqua); color: #caffee; }
-.safar canvas { -webkit-touch-callout: none; }
+.riding #hint[data-action="tail"] { border-color: var(--aqua); color: #caffee; }
+.riding canvas { -webkit-touch-callout: none; }
 #touch #heavy[hidden] { display: none; }
 #touch #heavy:not([hidden]) {
   bottom: calc(var(--base) + clamp(140px,26vh,188px)); right: var(--side);
@@ -396,30 +386,30 @@ body:not([data-mode="play"]) :is(#radio,#card) { display: none; }
   .safar[data-mode="pause"] #pauseStats {
     display: block; margin-top: .45em; color: #b9d8d4; line-height: 1.3;
   }
-  .safar[data-mode="play"] #tools :is(#angle,#mute) { display: none; }
-  .safar #tools #pause { width: 44px; }
-  .safar[data-mode="play"] #hud { right: calc(var(--side) + 54px); max-width: none; }
+  .riding[data-mode="play"] #tools :is(#angle,#mute) { display: none; }
+  .riding #tools #pause { width: 44px; }
+  .riding[data-mode="play"] #hud { right: calc(var(--side) + 54px); max-width: none; }
   #ride:not([hidden]) { width: auto; min-width: 0; height: 44px; gap: clamp(7px,2.4vw,13px); padding: 0 12px 3px; font-size: 16px; }
   #damage { font-size: clamp(25px,7.1vw,33px); }
-  .safar #hud #velocity { display: none; }
-  .safar #touch #sprint::before {
+  .riding #hud #velocity { display: none; }
+  .riding #touch #sprint::before {
     content: ''; position: absolute; inset: -1px; border-radius: 50%;
     background: conic-gradient(currentColor var(--fuel,100%),#fff2 0);
     mask: radial-gradient(farthest-side,transparent calc(100% - 4px),black calc(100% - 3px));
   }
-  .safar:has(#charge[data-mode="active"]) #touch #sprint { color: var(--gold); }
-  .safar:has(#charge[data-mode="spent"]) #touch #sprint { color: #ff9378; }
-  .safar #hud :is(#trialUpdate,#notice), .safar #card:not([hidden]), .safar #hud #chase:not([hidden]) {
+  .riding:has(#charge[data-mode="active"]) #touch #sprint { color: var(--gold); }
+  .riding:has(#charge[data-mode="spent"]) #touch #sprint { color: #ff9378; }
+  .riding #hud :is(#trialUpdate,#notice), .safar #card:not([hidden]), .riding #hud #chase:not([hidden]) {
     position: fixed; top: calc(var(--top) + 54px); left: 50%; right: auto;
     margin: 0; transform: translateX(-50%); max-width: 88vw; text-align: center;
   }
-  .safar #hud #trialUpdate { width: max-content; font-size: 14px; }
-  .safar:not(.closing) #chase:not(.urgent), .safar:has(#chase.urgent:not([hidden])) #hud :is(#notice,#trialUpdate),
-  .safar.closing #hud :is(#notice,#trialUpdate),
+  .riding #hud #trialUpdate { width: max-content; font-size: 14px; }
+  .riding:not(.closing) #chase:not(.urgent), .riding:has(#chase.urgent:not([hidden])) #hud :is(#notice,#trialUpdate),
+  .riding.closing #hud :is(#notice,#trialUpdate),
   .safar.closing #card, .safar #card em { display: none; }
 }
 @media (pointer: coarse) and (orientation: portrait) and (max-width: 360px) {
-  .safar[data-mode="play"] :is(#hud,#tools) {
+  .riding[data-mode="play"] :is(#hud,#tools) {
     --side: max(10px,env(safe-area-inset-left),env(safe-area-inset-right));
   }
   #ride:not([hidden]) { gap: 6px; padding-inline: 8px; font-size: 14px; }
@@ -492,3 +482,38 @@ body:not([data-controls="buttons"]) #touch #sprint { pointer-events: none; }
 @media (orientation: landscape) and (min-height: 620px) { .safar.named #panel h1 { font-size: min(8.6vw,12.4vh,116px); } }
 @media (orientation: portrait) { .safar.named #panel h1 { font-size: min(18.4vw,11vh); } }
 @media (orientation: landscape) and (max-height: 619px) { .safar.named #panel h1 { font-size: clamp(43px,5.5vw,68px); } }
+
+/* A crash on the endless road: what happened, what it won, then what it cost. */
+.tally #panel { display: flex; flex-direction: column; align-items: flex-start; }
+.tally #panel #title { line-height: 1; margin: 0; }
+.tally #panel :is(#tagline,#result) { margin: .45em 0 0; }
+.tally #earned { order: 1; }
+.tally #earned:not(:empty) { margin: .5em 0 0; }
+.tally #campaign { order: 2; width: min(430px,100%); margin: 1.1vh 0 0; padding: 0; background: none; border: 0; box-shadow: none; }
+.tally #campaign > :not(#bill) { display: none; }
+.tally #bill:not([hidden]) { margin: 0 0 10px; }
+.tally #actions { order: 3; }
+@media (orientation: portrait) {
+  .tally #panel #eyebrow { display: none; }
+  .tally #panel { left: var(--side); right: var(--side); width: auto; top: calc(var(--top) + 62px); }
+}
+@media (orientation: portrait) and (max-height: 720px) {
+  .tally #panel :is(#result,#checkpointNote) { display: none; }
+  .tally #panel #title { font-size: 13vw; }
+}
+@media (orientation: landscape) {
+  .tally #panel { top: calc(var(--top) + 62px); transform: none; }
+  /* Clear of the combo count on the left and the chase bar above. */
+  .riding:not(.safar) #hud #trialUpdate { position: fixed; top: calc(var(--top) + 50px); left: 50%; transform: translateX(-50%); margin: 0; }
+}
+/* On its side a phone has no height for the bill, so it goes opposite. */
+@media (orientation: landscape) and (max-height: 525px) {
+  .tally #panel { top: calc(var(--top) + 54px); max-width: 52vw; }
+  .endless.tally #panel #actions:has(#continue:not([hidden])) { grid-template-columns: repeat(2,max-content); }
+  .tally #campaign { position: fixed; top: calc(var(--top) + 50px); right: max(var(--side),env(safe-area-inset-right)); width: min(330px,38vw); margin: 0; }
+}
+/* Too narrow for the chase bar beside the strip: show it below, and only when it matters. */
+@media (orientation: landscape) and (max-width: 780px) {
+  .riding #hud #chase:not([hidden]) { top: calc(var(--top) + 50px); }
+  .riding:not(.closing) #hud #chase:not(.urgent), .riding:is(.closing,:has(#chase.urgent:not([hidden]))) #hud #trialUpdate { display: none; }
+}

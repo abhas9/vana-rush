@@ -18,7 +18,7 @@ import { makers } from './makers'
 import { playFilm } from './film'
 import { rupees, parseDare, type Dare } from './bill'
 import { combos, type Blow } from './fight'
-import { shareBill } from './billCard'
+import { billLink, shareBill, type BillInfo } from './billCard'
 
 const el = (id: string) => document.getElementById(id)!
 const canvas = document.querySelector('canvas')!
@@ -62,7 +62,7 @@ let vibration = true
 let firstRun = true
 let taught = 0
 let shown = 0, bumped = 0
-let hitsShown = 0, moveShown = -1
+let hitsShown = 0, moveShown = -1, coachAt = 0
 // The move this level is teaching, if there is one he hasn't landed yet.
 let coached: typeof combos[number] | undefined
 let coachedFor: Run | undefined
@@ -167,15 +167,18 @@ el('replay').onclick = () => {
 
 function showJournal(page = mode === 'pause' ? 'guide' : run.safar ? 'tapes' : 'trialsPage') {
   if (preparing) return
-  el('safarFeel').hidden = !run.safar
-  el('endlessNote').hidden = run.safar
-  el('cards').hidden = !run.safar
+  // Grapes, dares and the daily route keep their own simple rules.
+  const smashing = run.safar || !!run.bill
+  el('safarFeel').hidden = !smashing
+  el('endlessNote').hidden = !smashing || run.safar
+  el('cards').hidden = !smashing
+  el('landmarkCard').hidden = !run.safar
   const keys = !mobile, thumbs = mobile?.gestures
   text('tapHow', keys ? 'Click, or press X. Everything he breaks or eats makes him bigger and faster.' : 'Anywhere. Everything he breaks or eats makes him bigger and faster.')
   text('rushHow', `${keys ? 'Hold Shift or the mouse. ' : thumbs ? 'Rest a thumb anywhere. ' : 'Hold the Rush button. '}He ploughs through carts. Smashing refills it.`)
   text('moves', keys ? 'A D to steer · Space to jump · S to duck, or stomp in the air' : thumbs
     ? `${mobile!.steering} to steer · Flick up to jump · Flick down to duck, or stomp in the air` : 'Stick to steer · Jump, Duck and Rush on the right')
-  el('strings').hidden = el('stringsTitle').hidden = !run.safar
+  el('strings').hidden = el('stringsTitle').hidden = !smashing
   el('strings').replaceChildren(...combos.map(({ name, string, does }) => {
     const item = document.createElement('li'), title = document.createElement('b'), keys = document.createElement('i'), line = document.createElement('span')
     title.textContent = name
@@ -193,6 +196,8 @@ function showJournal(page = mode === 'pause' ? 'guide' : run.safar ? 'tapes' : '
   const practise = mode === 'lost' && run.ranked && k?.fate && passport.canPractise(k.number)
   el('practice').hidden = !practise
   if (practise) text('practice', `Practise well ${k!.number}`)
+  text('moveDare', 'Dare: beat my move')
+  el('moveDare').hidden = mode !== 'lost' || !run.ranked || !!k?.fate || !run.lastMove
   text('dailyCount', `Aaj Ka Raasta / ${passport.dailyCount} day${passport.dailyCount === 1 ? '' : 's'} stamped${passport.today ? ' / Today complete' : ''}`)
   el('sets').replaceChildren(...collections.map((set, i) => {
     const block = document.createElement('div')
@@ -372,15 +377,16 @@ function showLevels() {
   }))
 }
 
-function billInfo() {
-  const { level, chapter } = run
-  return { level, number: levelNumber(level), name: levels[level].name, place: chapters[chapter].name,
-    lines: run.bill!.lines(level), total: run.bill!.total }
+function billInfo(most = 7): BillInfo {
+  const { level, chapter } = run, { total } = run.bill!, lines = run.bill!.lines(level, most), distance = `${points.format(Math.floor(run.distance))} m`
+  if (!run.safar) return { lines, total, title: `Endless  ·  ${distance}`, boast: `in ${distance}`, link: '#kuan', file: 'Endless' }
+  const number = levelNumber(level), { name } = levels[level]
+  return { lines, total, title: `${chapters[chapter].name}  ·  ${number} ${name}`, boast: `on ${name}`, link: billLink(level, total), file: number.replace('–', '-') }
 }
 
 function showBill() {
-  const { number, name, place, lines, total } = billInfo()
-  text('billPlace', `${place}  ·  ${number} ${name}`)
+  const { title, lines, total } = billInfo(!run.safar && innerHeight < 900 ? 5 : 7)
+  text('billPlace', title)
   el('billLines').replaceChildren(...lines.flatMap(({ label, count, cost, part }, i) => {
     const cells = [String(count), label + (part && part < 1 ? ` (${Math.round(part * 100)}%)` : ''), rupees(cost)]
     return cells.map((value, column) => {
@@ -400,12 +406,19 @@ interface LevelClear { mask: number; record: string; rewards: number[] }
 
 function showCampaign(clear?: LevelClear) {
   const ready = mode === 'ready'
-  el('campaign').hidden = !run.safar || !run.bill || !(ready || mode === 'lost' || mode === 'pause')
+  // A crash on the endless road still gets its bill.
+  const tally = run.ranked && mode === 'lost' && !!run.hit
+  document.body.classList.toggle('tally', tally)
+  el('campaign').hidden = !tally && (!run.safar || !run.bill || !(ready || mode === 'lost' || mode === 'pause'))
   el('retryLevel').hidden = !nextLevel()
   el('chooseLevel').hidden = !run.safar || ready || run instanceof Prologue
   el('trials').hidden = nextLevel()
   document.body.classList.remove('cleared')
   if (el('campaign').hidden) return
+  if (tally) {
+    el('bill').hidden = false
+    return showBill()
+  }
   const i = run.level
   const level = levels[i]
   const mask = ready ? journey.stars[i] : clear?.mask ?? 0
@@ -546,6 +559,8 @@ function choosePath(path: Path, invite?: Invite, route?: Raasta) {
   text('title', '')
   if (k) {
     run.distance = k.well.s - 7
+    // Full size for the portrait. Every run still starts small.
+    run.size = 1
     const reply = invite?.reply
     if (reply) {
       k.fate = reply.fate
@@ -556,7 +571,7 @@ function choosePath(path: Path, invite?: Invite, route?: Raasta) {
     text('topLine', reply ? 'Bhej' : invite ? k.rescue ? 'Dost ko' : 'Dare' : 'Aage Kuan,')
     text('bottomLine', reply ? 'Wapas' : invite ? k.rescue ? 'Bachao!' : 'accepted?' : 'Peeche Khai')
     text('tagline', reply ? k.caption : invite ? k.rescue ? 'Your friend is in this well.' : 'One well. One chance to show them.'
-      : 'Dodge the wells. Outrun the collapsing trail.')
+      : 'Smash everything. Dodge the wells. Outrun the falling road.')
     text('result', reply ? `${k.outcome}  /  Your turn at well ${k.number}` : k.rescue ? 'Clear the rim to pull them out.'
       : 'Follow the mangoes or jump. Stay off the broken edges.')
     text('action', invite ? 'Play this well' : 'Start run')
@@ -666,11 +681,12 @@ el('share').onclick = async () => {
   const current = run
   paint()
   try {
-    const message = current.bill ? await shareBill(billInfo(), canvas) : current.kuan && (current.kuan.fate || current.raasta) ? await shareWell(current.kuan, trials.selected)
+    const message = current.bill && !current.kuan?.fate ? await shareBill(billInfo(), canvas) : current.kuan && (current.kuan.fate || current.raasta) ? await shareWell(current.kuan, trials.selected)
       : current.lastMove ? await shareMove(current.lastMove) : await shareWish(current, canvas)
     if (run === current && message) text('share', message)
   } catch { text('share', 'Try sharing again') }
 }
+el('moveDare').onclick = async () => { text('moveDare', await shareMove(run.lastMove!) ?? 'Dare: beat my move') }
 el('saveCard').onclick = () => {
   if (!run.kuan?.fate) return
   paint()
@@ -722,13 +738,13 @@ function change(next: Mode, clear?: LevelClear) {
   document.body.dataset.mode = mode
   document.body.classList.toggle('training', run instanceof Tutorial || run instanceof Prologue)
   document.body.classList.toggle('prologue', run instanceof Prologue)
+  document.body.classList.toggle('riding', run.safar || !!run.bill)
   document.body.classList.toggle('kuan', !!run.kuan?.invite || (!!run.kuan?.fate && (!run.safar || mode === 'ending')))
   el('fastRetry').hidden = true
   el('today').hidden = mode !== 'ready' || !run.ranked
   showCampaign(clear)
   el('ride').hidden = !run.bill
-  el('scoreHud').hidden = !run.ranked
-  el('runScore').hidden = !run.ranked || (mode !== 'lost' && mode !== 'pause')
+  el('runScore').hidden = !run.ranked || (mode === 'lost' ? !!run.hit : mode !== 'pause')
   if (!el('runScore').hidden) text('runScore', scoreLine())
   resetControls()
   last = performance.now()
@@ -744,7 +760,7 @@ function change(next: Mode, clear?: LevelClear) {
     const k = run.kuan
     el('saveCard').hidden = run.safar || !k?.fate || mode !== 'lost' || !!k.invite?.practice
     if (run.bill) text('share', 'Share bill')
-    el('share').hidden = run.safar ? !clear : mode !== 'lost' || !!k?.invite?.practice || (!k?.fate && !run.raasta && !run.lastMove && (!run.newYear || !run.picked))
+    el('share').hidden = run.safar ? !clear : mode !== 'lost' || !!k?.invite?.practice || (!k?.fate && !run.raasta && !run.bill && (!run.newYear || !run.picked))
     if (checkpoint && mode !== 'pause' && run.ranked) {
       text('continueLabel', `Continue ${checkpoint.distance} m`)
       text('action', mode === 'lost' ? 'Retry' : 'Fresh run')
@@ -773,15 +789,16 @@ function prepareAudio() {
 
 function audio() {
   prepareAudio()
-  sound?.enable(!muted, run.safar)
-  if (run.safar && !muted) sound?.prepareSafar(!effectsOnly)
+  const loud = run.safar || !!run.bill
+  sound?.enable(!muted, loud)
+  if (loud && !muted) sound?.prepareSafar(!effectsOnly)
   el('mute').querySelector('use')!.setAttribute('href', muted ? '#quiet' : '#audio')
   el('mute').title = muted ? 'Enable sound (M)' : 'Mute (M)'
   el('mute').setAttribute('aria-label', el('mute').title)
 }
 
 function flash(message: string, milestone: boolean | 'titan' = false) {
-  if (run.bill && message !== 'Bach gaya!') return
+  if (run.bill && (message !== 'Bach gaya!' || (!run.safar && el('trialUpdate').getAnimations().length))) return
   if (!run.newYear && milestone !== 'titan' && !run.growth && run.titan && run.time < run.titanAt + 1.25) return
   if (!milestone && run.time < holdNoticeUntil) return
   if (milestone) holdNoticeUntil = run.time + 1.25
@@ -842,7 +859,7 @@ async function play(resumeCheckpoint = false, safarLevel = nextLevel() ? run.lev
     const story = run.safar
     const guided = mobile && (replay || (opening && mobile.needsTutorial))
     run = guided ? new Tutorial() : story ? storyRun() : route ? Run.today(route) : invite ? Run.wells(invite.reply ? { index: invite.index, lap: invite.lap, ...invite.reply } : invite)
-      : run.newYear ? Run.midnight() : resumeCheckpoint && checkpoint ? Run.resume(checkpoint) : new Run(undefined, firstRun)
+      : run.newYear ? Run.midnight() : resumeCheckpoint && checkpoint ? Run.resume(checkpoint) : Run.endless()
     if (!guided) passport.start(run)
     if (story) run.tapes = journey.tapes
     spoken = run.distance - 1
@@ -909,7 +926,7 @@ function pause() {
   text('title', 'Paused')
   text('action', 'Resume')
   text('result', run.safar ? levels[run.level].tip : run.newYear ? 'Catch all twelve purple grapes in one run.' : run.chasing
-    ? 'Dodge red and release Duck after each arch.' : run.y ? 'Tap down to stomp' : 'Sprint for bonus speed and torches.')
+    ? 'Dodge red and release Duck after each arch.' : run.y ? 'Tap down to stomp' : run.growth ? run.growth.sturdy ? 'Big enough to take one hit.' : 'One hit ends it. Smash to grow.' : 'Sprint for bonus speed and torches.')
   phoneMenu()
   if (run instanceof Prologue) {
     text('eyebrow', 'Demolisaur')
@@ -940,10 +957,12 @@ function pause() {
 }
 
 function scoreLine() {
-  return `${points.format(run.score)} pts  ·  ${run.bestCombo}× max`
+  const { total, combos } = run.bill!
+  return `${rupees(total)} of damage${combos ? `  ·  ${combos} combo${combos > 1 ? 's' : ''}` : ''}`
 }
 
 function stats() {
+  if (run.bill) return text('tagline', `${Math.floor(run.distance)} m  ·  ${run.size.toFixed(1)}× size${run.jugaad === 'ready' ? '  ·  Jugaad' : ''}`)
   const chain = run.bestChain > 1 ? `  \u00b7  ${run.bestChain} gate chain` : ''
   const wheels = run.cascades ? `  \u00b7  ${run.cascades} wheel combo${run.cascades === 1 ? '' : 's'}` : ''
   text('tagline', `${Math.floor(run.distance)} m  \u00b7  ${run.fruit} fruit  \u00b7  ${run.wrecked + run.crushed} smashed${chain}${wheels}`)
@@ -952,7 +971,7 @@ function stats() {
 function chaseHint() {
   if (!run.lead) return `Release Duck! \u00b7 ${run.recoveryLeft.toFixed(1)}s`
   if (run.dragging) return 'Release Duck!'
-  return run.guarded ? 'Guard saved you' : 'Pulling ahead'
+  return run.guarded && !run.growth ? 'Guard saved you' : 'Pulling ahead'
 }
 
 function message(item: Thing) {
@@ -1033,13 +1052,12 @@ function lose() {
   if (run.safar) return loseChapter(`${message(run.hit!)} ${run.hit!.kind === 'rock' ? 'at the red X' : ''}`.trim())
   const distance = saveDistance()
   change('lost')
-  text('share', 'Beat my move')
   text('title', record ? 'New best!' : 'Run over')
   text('eyebrow', run.continuedFrom ? `Continued from ${run.continuedFrom} m`
     : record ? 'Personal record' : distance === best ? 'Personal best matched' : `${best - distance} m from your best`)
-  text('result', `${message(run.hit!)} ${run.hit!.kind === 'rock' ? 'at the red X' : ''}`.trim())
+  text('tagline', `${points.format(distance)} m`)
+  text('result', `${message(run.hit!)} ${run.hit!.kind === 'rock' ? 'at the red X' : ''}`.trim() + (run.hit!.kind === 'gap' || run.hit!.kind === 'collapse' ? '' : '. Grow bigger to survive a hit.'))
   text('action', 'Retry')
-  stats()
   if (!el('earned').textContent && passport.next) text('earned', `Next stamp: ${passport.next}`)
 }
 
@@ -1129,9 +1147,9 @@ function wellEnding(before: number) {
   text('title', k.caption)
   let tip = k.invite || k.fate === 'well' ? question : 'Stay inside the cracks or jump across.'
   if (run.ranked) {
-    if (passport.pending) tip = 'Guard blocks hits. Jugaad saves one well on your next fresh run.'
+    if (passport.pending) tip = 'Jugaad saves one well on your next fresh run.'
     else if (run.jugaad === 'spent' && k.fate === 'well') tip = 'Jugaad already saved you once. Follow the mangoes.'
-    else if (k.fate === 'well' && run.ranks.guard) tip = 'Guard blocks hits, not wells. Stomp the cart axle to earn Jugaad.'
+    else if (k.fate === 'well' && run.growth?.sturdy && run.size > 1.5) tip = 'No size survives a well. Stomp the cart axle to earn Jugaad.'
     else if (passport.next && k.fate === 'well') tip = `Next stamp: ${passport.next}`
     if (!passport.pending) tip = el('earned').textContent || tip
   } else if (k.drill) {
@@ -1194,7 +1212,7 @@ el('skipTutorial').onclick = () => run instanceof Prologue ? void finishPrologue
 
 const damage = el('damage')
 function rideHud() {
-  const level = levels[run.level], total = run.bill!.total
+  const level = levels[run.level], total = run.bill!.total, { safar } = run
   // Count up rather than jump, and kick harder for bigger hits.
   shown = Math.abs(total - shown) < 60 ? total : shown + (total - shown) * .17
   text('damage', rupees(shown === total ? total : Math.round(shown / 10) * 10))
@@ -1204,13 +1222,29 @@ function rideHud() {
     if (!reduced.matches) damage.animate([{ transform: `scale(${1 + .34 * force})`, color: '#ffd35c' }, { transform: 'none', color: '#fff' }],
       { duration: 210 + 190 * force, easing: 'cubic-bezier(.2,.8,.3,1)' })
   }
+  el('ridePail').toggleAttribute('hidden', run.jugaad !== 'ready')
+  el('aim').toggleAttribute('hidden', !safar)
+  el('sturdy').toggleAttribute('hidden', safar)
+  if (!safar) {
+    // How far he has come, whether he could take a hit, and how close the next checkpoint is.
+    const { sturdy } = run.growth!, lap = run.lap * length, marker = lap + run.marker
+    text('rideClock', `${points.format(Math.floor(run.distance))} m`)
+    el('rideClock').classList.remove('late')
+    courseProgress.style.width = `${run.marker && run.distance < marker ? 100 * run.at / run.marker : 100 * (run.at - run.marker) / (length - run.marker)}%`
+    if (el('sturdy').classList.contains('on') !== sturdy) {
+      el('sturdy').classList.toggle('on', sturdy)
+      el('sturdy').setAttribute('aria-label', sturdy ? 'Big enough to take a hit' : 'One hit ends the run')
+      if (!reduced.matches) el('sturdy').animate([{ transform: 'scale(1.9)' }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.9,.3,1.2)' })
+    }
+    el('rideTape').setAttribute('hidden', '')
+    return
+  }
   text('rideClock', clock(run.levelTime))
   el('rideClock').classList.toggle('late', run.levelTime > level.par)
   courseProgress.style.width = `${Math.min(100, 100 * run.levelDistance / finishDistance)}%`
   text('aimValue', run.skillMet ? '' : level.skill === 'damage' ? '' : `${run.skillCount}/${level.target}`)
   el('aim').classList.toggle('gold', run.skillMet)
   el('rideTape').toggleAttribute('hidden', run.level % levelsPerChapter !== 2 || !!(run.tapes & (1 << run.chapter)))
-  el('ridePail').toggleAttribute('hidden', run.jugaad !== 'ready')
   if (run.skillMet && !goalShown) {
     goalShown = true
     if (!reduced.matches) el('aim').animate([{ transform: 'scale(1.9) rotate(-18deg)' }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,.9,.3,1.2)' })
@@ -1236,6 +1270,7 @@ function glyph(blow: Blow) {
 // second thumb, so the road never asks for one; the landmark can.
 function coach() {
   coachedFor = run
+  coachAt = run.time + 20
   const turn = combos.map((_, k) => (run.level + k) % combos.length)
   const i = turn.find(k => !(taught & 256 << k) && (mobile?.scheme !== 'touch' || !combos[k].string.some(b => b === 'left' || b === 'right')))
   coached = i === undefined ? undefined : combos[i]
@@ -1258,7 +1293,8 @@ function stringHud(lesson?: typeof combos[number]) {
 // A count that climbs while the string is alive, and the name of anything worth naming.
 function comboHud() {
   const fight = run.fight!, { move, hits } = fight, box = el('combo')
-  if (coachedFor !== run) coach()
+  // Endless has no next level, so the next move to learn comes a while after the last.
+  if (coachedFor !== run || (!run.safar && !coached && run.time > coachAt)) coach()
   box.classList.toggle('live', hits > 1 && fight.counting(run.time - .25))
   if (hits !== hitsShown) {
     hitsShown = hits
@@ -1318,8 +1354,8 @@ function hud() {
       sound?.checkpoint()
     }
   }
-  if (run.safar) {
-    narrate()
+  if (run.safar) narrate()
+  if (run.bill) {
     rideHud()
     comboHud()
     if (run.arrived) {
@@ -1328,11 +1364,6 @@ function hud() {
       el('streaks').style.opacity = '0'
       return
     }
-  }
-  if (run.ranked) {
-    text('multiplier', `${run.combo}×`)
-    text('points', `${points.format(run.score)} pts`)
-    el('scoreHud').classList.toggle('chained', run.combo > 1)
   }
   if (run.newYear) {
     if (lastBell !== run.bells) {
@@ -1376,7 +1407,7 @@ function hud() {
   text('chargeLabel', run.exhausted && !run.powerTime ? run.energy < 0.15 ? 'Refill' : 'Release' : active || sprintLabel)
   const fuel = `${Math.round(run.energy * 100)}%`
   energy.style.width = fuel
-  if (mobile && run.safar && portraitTouch.matches) {
+  if (mobile && run.bill && portraitTouch.matches) {
     el('sprint').style.setProperty('--fuel', fuel)
     text('rushLabel', run.powerTime ? `${Math.ceil(run.powerTime)}s` :
       run.exhausted ? 'Release' : run.sprinting && active ? active : 'Rush')
@@ -1441,7 +1472,7 @@ function hud() {
     label = ''
   }
   // Torches explain themselves after the first few levels.
-  if (!next && !(run.safar && run.level > 2) && !run.lines?.live && !run.cargo?.waves.length && !run.smash?.contains(run.at) && !run.newYear && !run.raasta && !run.chasing && !run.y && !run.lantern && !run.sprinting &&
+  if (!next && fork.hidden && !(run.safar ? run.level > 2 : run.bill && run.lap > 1) && !run.lines?.live && !run.cargo?.waves.length && !run.smash?.contains(run.at) && !run.newYear && !run.raasta && !run.chasing && !run.y && !run.lantern && !run.sprinting &&
     torches.some(s => s > run.at && s - run.at < run.speed * 1.28)) {
     label = !touch.matches ? 'Hold Shift to light' : mobile?.gestures ? 'Hold to light' : 'Hold Rush to light'
   }
@@ -1472,7 +1503,9 @@ function hud() {
     type = run.onTarget ? 'smash' : ''
   }
   const cue = mobile?.gestures ? mobile.lesson(run, move, proximity, duckNow) : undefined
-  if (run.kuan && run.nearWell && run.at <= run.kuan.well.s + 5 && (!move || move === 'smash')) {
+  // Endless opens with a cart and then a well. Smashing comes first, while the well is still a way off.
+  const opener = !!cargo && !(taught & 1) && !run.y && run.nearWell && run.kuan!.well.s - run.at > 29 && !!cargo.ready(run)
+  if (run.kuan && run.nearWell && !opener && run.at <= run.kuan.well.s + 5 && (!move || move === 'smash')) {
     el('streaks').style.opacity = '0'
     stringHud()
     return wellHud()
@@ -1490,12 +1523,12 @@ function hud() {
   }
   // Whatever else is going on, a cracked thing in reach wants a thumb.
   const crack = run.crack
-  if (crack && !cue && (!next || next.s > crack.s)) {
+  if (crack && !cue && gap > crack.s - run.at + (crack.s < run.at ? length : 0)) {
     label = !mobile ? 'Smash!  Click / X' : mobile.gestures ? 'Tap! Smash it' : 'Tap Smash!'
     type = 'smash'
     arrow = undefined
   }
-  if (cargo && !crack && !cue && choice.hidden && fork.hidden && !run.nearCollapse && !run.nearWell && (!next || move === 'smash') && !run.launched && !run.diving) {
+  if (cargo && !crack && !cue && choice.hidden && fork.hidden && !run.nearCollapse && (!run.nearWell || opener) && (!next || move === 'smash') && !run.launched && !run.diving) {
     const ready = !run.y && cargo.ready(run), tap = mobile ? 'Tap' : 'Click'
     const idea = ready && !(taught & 1) ? `${tap} to smash & grow`
       : run.y && run.tailTap && !(taught & 2) ? `${tap} in the air`
@@ -1517,8 +1550,19 @@ function hud() {
   el('streaks').style.opacity = String(Math.min(1, (run.udaan?.streak ?? 0) * .85 + run.rush * .76 + (run.sprinting ? .85 : 0) + (run.gear - 1) * .6))
 }
 
-// Safar stays quiet: a near miss, a tape, and each new idea once.
+// What only the endless road has to say, and only when it changes what to do next.
+function roadCue(cue: Event['cue']) {
+  switch (cue) {
+    case 'rumble': if (!(taught & 1 << 15)) { teach(1 << 15); announce('The road is falling. Keep moving!') } break
+    case 'power': announce('Pralay! 6 second rampage'); break
+    case 'jugaad': announce('Jugaad ready · One well save'); break
+    case 'milestone': announce('Bell! Rush refilled'); break
+  }
+}
+
+// Smashing stays quiet: a near miss, a tape, and each new idea once.
 function storyCue({ cue, item }: Event) {
+  if (!run.safar) roadCue(cue)
   switch (cue) {
     case 'pass': if (!run.kuan?.flewWide) flash('Bach gaya!'); break
     case 'swing': mobile?.releaseDrag(); flash('Bach gaya!', true); break
@@ -1532,6 +1576,7 @@ function storyCue({ cue, item }: Event) {
       break
     case 'blocked':
       if (item?.gold && !(taught & 32)) { teach(32); announce('Cracked things only break if you hit them') }
+      else if (!run.safar && !(taught & 1 << 14)) { teach(1 << 14); announce('Knocked back! Small Rex, one hit. Grow!') }
       else if (!(taught & 16)) { teach(16); announce('Smaller and slower! Smash to grow back') }
       break
     case 'tape': {
@@ -1639,9 +1684,9 @@ function frame(now: number) {
         if (event.sweep?.count) teach(event.sweep.landing ? 2 : run.sprinting ? 4 : 1)
         if (event.cue === 'combo') {
           teach(256 << combos.findIndex(c => c.name === event.combo))
-          if (coached?.name === event.combo) coached = undefined
+          if (coached?.name === event.combo) { coached = undefined; coachAt = run.time + 15 }
         }
-        if (run.smash && !reduced.matches) {
+        if ((run.smash || run.cargo) && !reduced.matches) {
           const slam = event.cue === 'stomp' || event.cue === 'shatter' || event.cue === 'ram' || event.cue === 'topple' || event.cue === 'through' || event.cue === 'blocked'
           const impact = event.sweep?.count || (event.piece && !event.piece.cargo) || event.cue === 'smash' ||
             event.cue === 'cascade' || event.cue === 'pound' || ((event.item?.vehicle || event.item?.gold) && event.cue === 'break')

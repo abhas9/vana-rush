@@ -16,10 +16,10 @@ export const celestial = hides.findIndex(hide => hide.need === 'grapes')
 
 const goals = [
   { name: 'Smash 15 objects in one run', target: 15 },
-  { name: 'Run 30s without a save', target: 30 },
+  { name: 'Run 30s without a hit', target: 30 },
   { name: 'Stomp 3 cart axles across runs', target: 3 },
   { name: 'Reach 1,000 m in one run', target: 1000 },
-  { name: 'Survive to Titan', target: titanTime },
+  { name: 'Survive 60 seconds', target: titanTime },
 ]
 
 const storageKey = 'vana.trials.1'

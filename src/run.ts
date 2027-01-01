@@ -2,7 +2,7 @@ import { firstGate, Kuan, milestoneBell, raastaEnd, recurringWell, wagon, type I
 import { chapterAt, profileFor, timeGate } from './safar.ts'
 import { finishDistance, lapsPerLevel, levelLength, levels, levelsPerChapter, segmentAt } from './levels.ts'
 import { SmashLane, type Piece } from './smash.ts'
-import { Cargo, type Sweep } from './cargo.ts'
+import { Cargo, type Reach, type Sweep } from './cargo.ts'
 import { Fight, type Blow, type Combo } from './fight.ts'
 import { TailLines, type TailCue, type TailTap } from './tailLines.ts'
 import { Udaan } from './udaan.ts'
@@ -71,7 +71,7 @@ export const pool = 256
 export const chute = { wagon: 201, fences: [218, 233], lip: 239, stack: 258 }
 export type Terrain = 'ridge' | 'hills' | 'steps' | 'chute' | 'market'
 const landscapes: Terrain[] = ['market', 'hills', 'steps', 'chute']
-function landscape(lap: number): Terrain {
+export function landscape(lap: number): Terrain {
   return lap ? landscapes[lap % landscapes.length] : 'ridge'
 }
 const openingPots = 23
@@ -606,6 +606,7 @@ export class Run {
   private powerReady = 0
   private streakAt = -10
   private skillProgress = 0
+  private battered: { item: Thing; at: number }[] = []
   private reactions: { front: number; end: number; rack?: number; hit?: boolean; direct?: boolean }[] = []
   litTo = 0
   smash?: SmashLane
@@ -719,8 +720,26 @@ export class Run {
     return run
   }
 
+  // Endless is Safar's Rex on a road with no end: he starts small, grows by what he
+  // breaks, and fights his way along. The course, the wells and the khai are its own.
+  private arm() {
+    this.growth = new Growth(!this.safar)
+    this.size = this.growth.size
+    this.bill = new Bill()
+    this.lines = new TailLines()
+    this.cargo = new Cargo()
+    this.fight = new Fight()
+  }
+
+  static endless(seed?: number) {
+    const run = new Run(seed)
+    run.arm()
+    run.enterLap(run.things)
+    return run
+  }
+
   static wells(invite?: Invite) {
-    if (!invite) return new Run()
+    if (!invite) return Run.endless()
     const run = new Run(0)
     run.kuan = new Kuan(invite)
     run.distance = run.kuan.start
@@ -749,21 +768,21 @@ export class Run {
     run.safar = true
     run.level = chapter * levelsPerChapter + withinChapter
     run.distance = run.level * levelLength
-    run.growth = new Growth()
-    run.size = run.growth.size
-    run.bill = new Bill()
+    run.arm()
     run.finale = new Finale(run.level)
-    run.lines = new TailLines()
-    run.cargo = new Cargo()
-    run.fight = new Fight()
     run.udaan = new Udaan()
     run.enterLap(journeyCourse(run.lap))
     return run
   }
 
   private enterLap(things: Thing[]) {
+    // Endless lays each lap afresh as he reaches it. What has already cracked stays cracked.
+    if (this.growth && !this.safar) for (const o of things) {
+      const seen = this.next.find(item => item.gold && item.kind === o.kind && item.s === o.s)
+      if (seen) { o.gold = true; o.struck = seen.struck }
+    }
     this.routeOpen = false
-    this.reactions.length = 0
+    this.reactions.length = this.battered.length = 0
     if (this.safar) {
       const slot = this.segment!.well
       this.kuan = slot === null ? undefined : new Kuan(undefined, this.lap + 1, undefined, slot)
@@ -784,6 +803,7 @@ export class Run {
     return {
       distance: this.lap * length + this.marker, seed: this.routeSeed, ticks: this.ticks,
       lapStart: this.lapStart, refill: this.refill, jugaad: this.jugaad,
+      bulk: this.growth?.bulk, hits: this.growth?.hits, bill: this.bill?.save(),
       fruit: this.fruit, size: this.size, ranks: { ...this.ranks }, guardReady: this.guardReady,
       crowned: this.crowned, moonlight: this.moonlight, roared: this.roarAge !== Infinity,
       lights: this.lights, lit: this.lit, rushStart: this.rushStart, rushEnd: this.rushEnd, boostEnd: this.boostEnd,
@@ -801,6 +821,10 @@ export class Run {
     run.distance = run.continuedFrom = save.distance
     run.ticks = save.ticks
     run.lapStart = save.lapStart ?? Math.max(0, run.time - run.at / 25)
+    run.arm()
+    // Saves from before he grew by smashing only know how big he looked.
+    run.growth!.restore(save.bulk ?? (save.size > 3 ? 1000 : save.size > 2.4 ? 620 : save.size > 1.4 ? 370 : 200), save.hits)
+    run.bill!.load(save.bill)
     run.enterLap(course(run.lap, save.seed, run.lapStart))
     // Old saves share the same object indices through the ford. At the 318 m
     // gate only the first fruit of the 324 m line can already be in reach.
@@ -808,13 +832,11 @@ export class Run {
       const taken = save.lapStart == null && run.at === 318 ? o.s === 324 && save.taken.length > 0 : save.taken.includes(i)
       o.used = o.s <= run.at || taken
     })
-    run.size = save.size
+    run.size = run.growth!.size
     run.fruit = save.fruit
     run.ranks.lotus = save.ranks.lotus
     run.ranks.wind = save.ranks.wind
     run.ranks.guard = save.ranks.guard
-    run.guardReady = save.guardReady
-    run.refill = save.refill ?? !!save.guardReady
     run.jugaad = save.jugaad ?? 'empty'
     run.crowned = save.crowned
     run.moonlight = save.moonlight
@@ -891,6 +913,8 @@ export class Run {
   // How much faster than a small Rex he runs. The last hundred metres are flat out.
   get gear() {
     if (!this.growth || this.era === 'past') return 1
+    // Endless already has a clock that speeds him up, so size does less of it there.
+    if (!this.safar) return 1 + .4 * (this.growth.gear - 1)
     const home = this.lap % lapsPerLevel === lapsPerLevel - 1 ? .05 * ease((this.at - 236) / 60) : 0
     return this.growth.gear + home
   }
@@ -1051,8 +1075,9 @@ export class Run {
   // The next cracked thing close enough that a swing would break it.
   get crack() {
     if (!this.growth || this.sprinting) return
-    return this.things.find(o => o.gold && !o.used && !o.struck && o.s > this.at && o.s - this.at < this.speed * .74 + 1.8 * this.size &&
-      this.squares(o))
+    const near = (o: Thing, ahead: number) => o.gold && !o.used && !o.struck && ahead > 0 && ahead < this.speed * .74 + 1.8 * this.size && this.squares(o)
+    // The endless road can open a lap with one, so the swing comes before the seam.
+    return this.things.find(o => near(o, o.s - this.at)) ?? (this.safar ? undefined : this.next.find(o => near(o, o.s + length - this.at)))
   }
 
   // Anything he would clip, he can swing at. On a bend his nose is a long way wide of his feet.
@@ -1207,6 +1232,25 @@ export class Run {
     if (!this.endless || this.jugaad !== 'empty') return
     this.jugaad = 'ready'
     this.events.push({ cue: 'jugaad' })
+  }
+
+  // Pots, stalls and screens on the endless road, hit from a few strides away. The ramp,
+  // the log run and the pool have things standing about for their own tricks; those stay put.
+  batter({ reach, amount, side: toward }: Reach) {
+    let count = 0, side: number | undefined
+    if (this.safar || !this.growth) return { count, side }
+    const far = Math.min(reach, 5 + 2.6 * this.size + .4 * this.speed), most = amount > 20 ? 8 : amount > 8 ? 3 : 1
+    for (const o of this.things) {
+      const ahead = o.s - this.at
+      if (ahead > far || count === most) break
+      if (o.used || ahead < 0 || !breakable(o.kind) || o.kind === 'cart' || o.kind === 'wagon' || o.kind === 'stack' || o.kind === 'jars' && o.s >= pool ||
+        (o.s > lip - 10 && o.s < bridge.entry - 20) || (o.kind === 'cane' && this.terrain === 'chute' && o.s > chute.wagon) ||
+        (toward && o.x * toward < -.6) || this.battered.some(b => b.item === o)) continue
+      this.battered.push({ item: o, at: this.time + ahead / (60 * this.gear) })
+      side ??= Math.sign(o.x) || undefined
+      count++
+    }
+    return { count, side }
   }
 
   // Off the road and into the air. It still counts as broken.
@@ -1447,7 +1491,7 @@ export class Run {
       // Off a crest at a giant's pace the road drops away and a hop turns into a
       // flight. Bring him back down once he is well clear of anything he jumped.
       if (this.growth && !this.launched && !this.bound && this.airSpeed < 3 && !this.udaan?.soaring) {
-        gravity *= 1 + 1.7 * (this.gear - 1) * clamp((this.y - this.udaan!.lift - 2.4) / 1.6, 0, 1)
+        gravity *= 1 + 1.7 * (this.gear - 1) * clamp((this.y - (this.udaan?.lift ?? 0) - 2.4) / 1.6, 0, 1)
       }
       // Compress the kite arc at sprint speed instead of overshooting the
       // landing strip. No change to the central axle line or a player dive.
@@ -1545,13 +1589,14 @@ export class Run {
       this.guarded = 1
       this.lastSave = this.time
       this.chain = 0
+      if (!this.safar) this.ranks.guard = 0
       if (this.chasing) this.lead = Math.min(this.lead, warningLead - 1)
       o.used = o.kind !== 'fork'
       o.deflected = true
       this.events.push({ cue: 'blocked', item: o })
       return
     }
-    // In Safar this rank only means he picked a mango. It feeds the combined powers and saves nobody.
+    // Once he can grow, this rank only means he picked a mango. It feeds the combined powers and saves nobody.
     if (!this.growth && o.kind !== 'collapse' && (this.starter || this.ranks.guard)) {
       const starter = this.starter
       this.starter = false
@@ -1655,7 +1700,7 @@ export class Run {
     const sprintBoost = this.lantern && this.distance < this.boostEnd ? 9
       : (sprint || charging) && active ? 8 - 5 * ease((this.sprintTime - 0.7) / 1.8) : 0
     const pressure = this.safar ? .45 * clamp((this.time - chaseStart) / 105, 0, 1) : this.newYear ? clamp((this.time - chaseStart) / 55, 0, 1)
-      : 0.45 * clamp((this.time - chaseStart) / 105, 0, 1) + 0.55 * ease((this.time - guardWindow) / 30)
+      : (0.45 * clamp((this.time - chaseStart) / 105, 0, 1) + 0.55 * ease((this.time - guardWindow) / 30)) * (this.growth ? .5 : 1)
     const current = this.safar ? this.levelDistance : this.distance
     const target = 17.5 + Math.min(4.5, current / 16) + 2.6 * Math.min(1, this.rush * 2) + sprintBoost + this.momentum
     const boost = 3 * Math.min(1, this.perfect * 2) + (this.skills && this.monsoon ? 1.8 : 0)
@@ -1987,6 +2032,11 @@ export class Run {
     if (!this.hit) {
       this.fight?.update(this)
       this.cargo?.update(this, step)
+      if (this.battered.length) this.battered = this.battered.filter(({ item, at }) => {
+        if (this.time < at) return !item.used
+        if (!item.used) this.crush(item)
+        return false
+      })
     }
     this.bill?.read(this)
     this.growth?.feed(this)
@@ -1995,7 +2045,7 @@ export class Run {
       this.lead = maxLead
       this.finale?.begin(this)
     }
-    if (this.starter && this.endless && this.distance >= firstGate + 2) {
+    if (this.starter && this.endless && !this.growth && this.distance >= firstGate + 2) {
       this.starter = false
       this.ranks.guard = 1
       this.events.push({ cue: 'shield', power: 'guard' })

@@ -472,7 +472,7 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
   }
   return (run: Run, t: number, idle: boolean, reduced: boolean) => {
     for (const mesh of batches) mesh.count = 0
-    if (!idle && run.smash) {
+    if (!idle && (run.smash || run.cargo)) {
       const look = looks[placeAt(run)]
       const rain = look.layers.rain ?? 0
       material.roughness = .84 - .27 * rain
@@ -481,8 +481,8 @@ export function smashProps(group: T.Group, glow: T.Texture, maps: Record<string,
       material.color.setRGB(1 - .09 * rain, 1 - .13 * look.dust, 1 - .24 * look.dust)
       metal.color.copy(material.color)
       fresh.color.copy(material.color)
-      for (const p of run.smash.pins) draw(run, p, t, reduced, true)
-      for (const p of run.smash.pieces) draw(run, p, t, reduced, false)
+      for (const p of run.smash?.pins ?? []) draw(run, p, t, reduced, true)
+      for (const p of run.smash?.pieces ?? []) draw(run, p, t, reduced, false)
       if (run.cargo) cargo(run, t, reduced)
     }
     for (const mesh of batches) {

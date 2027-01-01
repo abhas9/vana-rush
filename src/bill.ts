@@ -29,7 +29,7 @@ export function vehicleAt(run: Run, s: number) {
 
 function name(run: Run, o: Thing): Good | undefined {
   if (o.vehicle) return vehicleAt(run, o.s)
-  if (o.kind === 'rock') return (looks[chapters[run.chapter].id].skins.rock ?? 'stone') as Good
+  if (o.kind === 'rock') return (run.safar ? looks[chapters[run.chapter].id].skins.rock ?? 'stone' : 'stone') as Good
   if (o.kind === 'pots') return 'clay'
   if (o.kind === 'cane') return 'bamboo'
   return Object.hasOwn(goods, o.kind) ? o.kind as Good : undefined
@@ -49,6 +49,19 @@ export class Bill {
     if (!good) return
     this.counts.set(good, (this.counts.get(good) ?? 0) + count)
     this.total += goods[good][1] * count
+  }
+
+  static valid(saved: ReturnType<Bill['save']>) {
+    return Array.isArray(saved?.counts) && Number.isSafeInteger(saved.combos) && saved.combos >= 0 && Number.isSafeInteger(saved.flair) && saved.flair >= 0 &&
+      saved.counts.every(row => Array.isArray(row) && Object.hasOwn(goods, row[0]) && Number.isSafeInteger(row[1]) && row[1] > 0)
+  }
+  save() { return { counts: [...this.counts], combos: this.combos, flair: this.flair } }
+  load(saved?: ReturnType<Bill['save']>) {
+    if (!saved) return
+    for (const [good, count] of saved.counts) this.add(good, count)
+    this.combos = saved.combos
+    this.flair = saved.flair
+    this.total += saved.flair
   }
 
   read(run: Run) {

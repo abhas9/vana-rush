@@ -15,11 +15,20 @@ const last = { bulk: 1700, size: largest, gear: 1.53 }
 const opens = { low: 4, rock: 6, arch: 7 } as const
 // Below this he runs clean under anything a grown Rex has to duck.
 const slips = 3
+// The endless road is harder. From this size up he survives a hit, but it knocks him
+// back to where he started, and most of what is in his way never cracks. Which ones
+// do goes by place, so it is the same every time. There is more to break out there as
+// well, so each thing counts for a little less.
+const grown = 6
+const ration = .8
+function loose(o: Thing, lap: number) { return (Math.round(o.s) * 7 + lap) % 5 < 2 }
 // From here the wires and girders he used to run under are at head height.
 const looms = 6
 
-// Size is his health, his reach, his speed and the player's progress. Only Safar has it.
+// Size is his health, his reach, his speed and the player's progress.
 export class Growth {
+  private readonly wild: boolean
+  constructor(wild = false) { this.wild = wild }
   // He starts one size up, so the first mistake never ends a level.
   bulk: number = stages[1].bulk + 1
   hits = 0
@@ -35,11 +44,14 @@ export class Growth {
   get gear() { return this.between('gear', .5) }
   get slips() { return this.tier <= slips }
   get looms() { return this.tier >= looms }
+  // Whether he would survive a hit now. The first one on the endless road is free.
+  get sturdy() { return this.wild ? this.tier >= grown || !this.hits : this.tier > 0 }
 
-  breaks(run: Run, o: Thing) {
+  breaks(run: Run, o: Thing, lap = run.lap) {
+    if (this.wild && (o.sliding || !loose(o, lap))) return false
     if (o.train || o.high || !(o.kind === 'low' || o.kind === 'rock' || o.kind === 'arch')) return false
     // These places are about ducking, so their beams never give way.
-    if (o.kind === 'arch' && (levels[run.level].skill === 'duck' || run.segment?.feature === 'tunnel')) return false
+    if (o.kind === 'arch' && run.safar && (levels[run.level].skill === 'duck' || run.segment?.feature === 'tunnel')) return false
     return this.tier >= opens[o.kind]
   }
 
@@ -54,7 +66,7 @@ export class Growth {
         o.looms = true
         run.events.push({ cue: 'loom', item: o })
       }
-      if (o.gold || !this.breaks(run, o)) continue
+      if (o.gold || !this.breaks(run, o, run.lap + offset / length)) continue
       o.gold = true
       run.events.push({ cue: 'gild', item: o })
     }
@@ -62,6 +74,7 @@ export class Growth {
 
   feed(run: Run) {
     if (run.era === 'past') return
+    const before = this.bulk
     for (const { cue, item, piece, at = 0 } of run.events) {
       if (piece) {
         this.bulk += piece.cargo ? .8 : .6
@@ -75,6 +88,7 @@ export class Growth {
       // Hits times variety, so mixing it up is worth more than mashing.
       else if (cue === 'combo' && at) this.bulk += 4 + Math.min(14, .45 * at)
     }
+    if (this.wild) this.bulk = before + ration * (this.bulk - before)
     this.settle(run)
     this.gild(run)
   }
@@ -95,11 +109,18 @@ export class Growth {
     this.settle(run)
   }
 
+  restore(bulk: number, hits = 0) {
+    this.bulk = bulk
+    this.hits = hits
+    this.tier = stages.length - 1
+    while (this.bulk < stages[this.tier].bulk) this.tier--
+  }
+
   // Returns false when he has nothing left to lose.
   shrink() {
-    if (!this.tier) return false
+    if (!this.sturdy) return false
     this.hits++
-    this.tier--
+    this.tier = this.wild ? Math.min(this.tier, 1) : this.tier - 1
     this.bulk = stages[this.tier].bulk + 1
     return true
   }

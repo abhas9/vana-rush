@@ -565,7 +565,7 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
     model.position.set(bend(item.s) + item.x, run.ground(item.s, item.x), -item.s)
     if (breakable(item.kind)) {
       model.rotation.set(0, obstacleYaw(item.s), 0, 'YXZ')
-      if (run.smash) {
+      if (run.smash || run.growth) {
         bank.setFromUnitVectors(up, groundNormal(run, item.s, item.x, item.vehicle ? 1.2 : .55))
         model.quaternion.premultiply(bank)
         model.position.y -= item.vehicle ? .055 : .025
@@ -647,7 +647,7 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
       const model = active.get(item) ?? take(run, item, item.kind, placeAt(run))
       model.visible = true
       model.position.z = -item.s - (batch === run.next ? length : 0)
-      if (run.smash && breakable(item.kind) && distance < 38) {
+      if ((run.smash || run.growth) && breakable(item.kind) && distance < 38) {
         pad.position.copy(model.position)
         pad.position.y += item.vehicle ? .14 : .093
         pad.rotation.set(model.rotation.x, obstacleYaw(item.s), model.userData.bank, 'YXZ')
@@ -687,7 +687,7 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
         model.position.x = bend(item.s) + x
         model.position.y = run.ground(item.s, x)
       } else if (item.kind === 'pots' || item.kind === 'jars' || item.kind === 'tower' || item.kind === 'cane') {
-        model.rotation.z = model.userData.bank + (run.smash && run.titan && !reduced ? .055 * Math.sin(t * 38 + item.s) *
+        model.rotation.z = model.userData.bank + ((run.smash || run.growth) && run.titan && !reduced ? .055 * Math.sin(t * 38 + item.s) *
           (1 - T.MathUtils.smoothstep(distance, 2, 15)) : 0)
       } else if (item.kind === 'gate') {
         const line = Math.abs(run.x - item.x)

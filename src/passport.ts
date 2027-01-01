@@ -9,7 +9,7 @@ export const collections = [
     'Trigger a wheel combo', 'Land a tidal stomp', 'Clear the log jam',
   ] },
   { name: 'Ustaad', reward: 'Ceremonial bucket', stamps: [
-    'Cross on the timber bridge', 'Jump the gold shortcut cleanly', 'Clear a well as Titan',
+    'Cross on the timber bridge', 'Jump the gold shortcut cleanly', 'Clear a well as a giant',
   ] },
 ]
 const names = collections.flatMap(set => set.stamps)

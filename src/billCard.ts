@@ -1,9 +1,9 @@
 import { rupees, type BillLine } from './bill'
 import { send } from './invite'
 
-const link = (level: number, total: number) => `#bill/1/${level + 1}/${Math.round(total)}`
+export const billLink = (level: number, total: number) => `#bill/1/${level + 1}/${Math.round(total)}`
 
-export interface BillInfo { level: number; number: string; name: string; place: string; lines: BillLine[]; total: number }
+export interface BillInfo { title: string; boast: string; link: string; file: string; lines: BillLine[]; total: number }
 
 // The receipt is what gets shared, so it is drawn rather than screenshotted.
 function draw(info: BillInfo, game: HTMLCanvasElement) {
@@ -36,7 +36,7 @@ function draw(info: BillInfo, game: HTMLCanvasElement) {
   ctx.fillText('Nuksaan ka bill', left, top + 118)
   ctx.font = '600 36px Barlow, sans-serif'
   ctx.fillStyle = '#6d6354'
-  ctx.fillText(`${info.place}  ·  ${info.number} ${info.name}`, left, top + 172, right - left)
+  ctx.fillText(info.title, left, top + 172, right - left)
   const rule = (y: number) => {
     ctx.setLineDash([12, 9])
     ctx.strokeStyle = '#a4988a'
@@ -80,7 +80,7 @@ function draw(info: BillInfo, game: HTMLCanvasElement) {
 export async function shareBill(info: BillInfo, game: HTMLCanvasElement) {
   const card = draw(info, game)
   const blob = await new Promise<Blob | null>(resolve => card.toBlob(resolve, 'image/png'))
-  const file = blob && new File([blob], `Demolisaur-${info.number.replace('\u2013', '-')}.png`, { type: 'image/png' })
-  const text = `${rupees(info.total)} of damage on ${info.name}. Can you break more?`
-  return send(link(info.level, info.total), 'Nuksaan ka bill', text, file ?? undefined)
+  const file = blob && new File([blob], `Demolisaur-${info.file}.png`, { type: 'image/png' })
+  const text = `${rupees(info.total)} of damage ${info.boast}. Can you break more?`
+  return send(info.link, 'Nuksaan ka bill', text, file ?? undefined)
 }

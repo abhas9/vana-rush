@@ -296,7 +296,8 @@ export class Sound {
     if (!this.musicOn || (run.level === 29 && run.storyDistance > 1675)) return
     const play = (from: number, to: number, volume: number, duration: number, noise = false, delay = 0) =>
       this.hit(from, to, volume, duration, noise, delay, this.music)
-    const { root, scale, drone, pace } = scores[run.chapter]
+    // The endless road has no chapters, so the tune moves on every few laps instead.
+    const { root, scale, drone, pace } = scores[run.safar ? run.chapter : Math.floor(run.lap / 3) % scores.length]
     const bar = Math.floor(beat / 16), pulse = beat % 16
     if (!(beat % 8)) for (const [i, ratio] of drone.entries()) {
       play(root * ratio, root * ratio * 1.002, .13 / (i + 1), 2.3, false, i * .21)
@@ -597,8 +598,8 @@ export class Sound {
     if (cue === 'land' && run.lines?.live && run.terrain === 'steps') this.sample('water', .24, run.x * .17, 1.35)
     const water = run.inPool ? 1 : run.flooded ? wet(run.at) : 0
     const heavy = run.size
-    if (run.smash) {
-      this.accent(run, cue, item)
+    if (run.smash || run.cargo) {
+      if (run.smash) this.accent(run, cue, item)
       if (cue === 'blessing' && power && run.level === 23) {
         const hz = { lotus: 554, wind: 740, guard: 988 }[power]
         this.hit(hz, hz * 1.5, .13, .74, false, .18)
@@ -841,7 +842,7 @@ export class Sound {
     const beat = Math.floor(run.growth ? this.phase : run.time * 4.5)
     if (this.beat === beat || run.launched || run.roarAge < 1.24) return
     this.beat = beat
-    if (run.safar) {
+    if (run.safar || run.growth) {
       if (run.chasing && run.lead < 6 && !(beat % 2)) this.hit(160, 45, .5, .34, true)
       return this.score(run, beat)
     }

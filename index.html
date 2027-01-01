@@ -114,6 +114,7 @@
         <div id="extras">
           <button id="practice" hidden></button>
           <button id="saveCard" hidden>Save card</button>
+          <button id="moveDare" hidden>Dare: beat my move</button>
         </div>
         <p id="standing"></p>
         <div id="goals"></div>
@@ -151,13 +152,13 @@
           <li><img src="./guide/rush.webp" alt="" width="360" height="270" loading="lazy"><b>Hold to Rush</b><span id="rushHow">He runs faster and ploughs through carts. Smashing refills it.</span></li>
           <li><img src="./guide/gold.webp" alt="" width="360" height="270" loading="lazy"><b>Glowing cracks? Hit them</b><span>Tap or Rush to break them. Walk into one, or anything red, and he shrinks.</span></li>
           <li><img src="./guide/well.webp" alt="" width="360" height="270" loading="lazy"><b>Holes don’t care how big you are</b><span>Wells, gaps, the falling road or a train head-on end the run.</span></li>
-          <li><img src="./guide/last.webp" alt="" width="360" height="270" loading="lazy"><b>Hit it at full speed</b><span>Then throw everything at it. Swipes hit harder than taps, and combos hardest.</span></li>
+          <li id="landmarkCard"><img src="./guide/last.webp" alt="" width="360" height="270" loading="lazy"><b>Hit it at full speed</b><span>Then throw everything at it. Swipes hit harder than taps, and combos hardest.</span></li>
           <li><img src="./guide/bill.webp" alt="" width="360" height="270" loading="lazy"><b>Send the bill</b><span>Share the damage. Dare a friend to beat it.</span></li>
         </ol>
         <h3 id="stringsTitle">Combos</h3>
         <ul id="strings"></ul>
         <p id="moves"></p>
-        <p id="endlessNote">Endless has its own rules: Guard blocks one hit, Jugaad saves one well, and Titan arrives at 60 seconds.</p>
+        <p id="endlessNote">Endless is harder. Most red things never crack, and any hit knocks him right back to small. While the shield is lit he can take one. While it is dark, he can’t. Jugaad saves one well.</p>
         <div id="safarFeel">
           <button id="slowMotion" aria-pressed="true">Slow-mo finishes</button>
           <button id="effectsOnly" aria-pressed="false">Effects only</button>
@@ -193,11 +194,11 @@
         <div id="months" aria-hidden="true"></div>
       </div>
       <div id="distance"><span id="meters">0</span><small>m</small><span id="continued" hidden>Continued</span></div>
-      <div id="scoreHud" hidden><b id="multiplier"></b><span id="points"></span></div>
       <div id="wellHud" hidden></div>
       <div id="ride" hidden>
         <b id="damage">₹0</b>
         <span id="aim"><svg aria-hidden="true"><use href="#starIcon"/></svg><b id="aimValue"></b></span>
+        <svg id="sturdy" role="img" aria-label="One hit ends the run" hidden><use href="#shieldIcon"/></svg>
         <svg id="rideTape" aria-label="Hidden tape"><use href="#tapeIcon"/></svg>
         <svg id="ridePail" aria-label="Well save ready"><use href="#bucketIcon"/></svg>
         <span id="rideClock"></span>

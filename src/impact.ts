@@ -697,7 +697,7 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
         }
         if (clay) return
       }
-      if (run.smash && clay) {
+      if ((run.smash || run.cargo) && clay) {
         for (const sign of [-1, 1]) burst(run, { kind: 'clay', x: item.x + sign * .45, s: item.s, side: sign,
           fill: run.inPool ? 'water' : sign < 0 ? 'flowers' : 'mango', thickness: 1, broken: true, lift: 0, index: 0 })
         return
@@ -906,8 +906,8 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
         colours.reset()
         glitter.reset()
       }
-      // Safar's last few pots break right at the section seam.
-      const wrap = !!run.smash && run.lap === lap + 1 && run.at < 6
+      // Pots can break right at the seam.
+      const wrap = (!!run.smash || !!run.cargo) && run.lap === lap + 1 && run.at < 6
       lap = run.lap
       for (const p of pools) p.move(dt, run, wrap)
       ward.visible = !run.growth && (run.guarded > 0 || (!run.newYear && (!!run.ranks.guard || run.rampage)))

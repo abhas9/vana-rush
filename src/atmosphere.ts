@@ -100,7 +100,7 @@ export class Atmosphere {
       this.rippled = run.time
       this.hue = (this.hue + .37) % 1
     }
-    if (cue === 'minute') this.titanStep = Infinity
+    if (cue === 'minute' && (run.safar || (this.titanStep < 0 && (!run.growth || run.time < titanTime)))) this.titanStep = Infinity
     if (this.titanStep === Infinity && (cue === 'step' || cue === 'land' || cue === 'stomp')) {
       this.titanStep = run.time
     }
@@ -228,9 +228,10 @@ export class Atmosphere {
     this.wind = this.quiet ? 0 : .24 * this.rain + .48 * this.gust + (run.lantern ? .24 : 0)
     this.splash = this.motion ? Math.max(0, run.time - this.stompTime) : 10
     // Use the first planted foot, not a guessed metre mark. Resumes have no pending wave.
-    const age = this.titanStep < 0 ? 10 : run.time - this.titanStep
+    // His first giant footfall lights the valley. If he is still small after a minute, it lights itself.
+    const age = this.titanStep >= 0 ? run.time - this.titanStep : run.safar ? 10 : run.time - titanTime
     this.wave = !this.quiet && age >= 0 && age < 3 ? age / 3 : -1
-    const lit = !run.safar && this.motion && d < length * 5 ? (run.time >= titanTime ? smoothstep(age, .05, 2.7) : 0) : 1
+    const lit = !run.safar && this.motion && d < length * 5 ? smoothstep(age, .05, 2.7) : 1
     this.uniforms.ignition.value = lit
     if (!run.safar) lamps = this.festival * smoothstep(lit, 0, .31) + this.moon * .7 + this.fireflies * .16
     this.scenery.set(run.safar ? 0 : this.flowers, lamps,
