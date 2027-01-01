@@ -151,9 +151,11 @@
           <li><img src="./guide/rush.webp" alt="" width="360" height="270" loading="lazy"><b>Hold to Rush</b><span id="rushHow">He runs faster and ploughs through carts. Smashing refills it.</span></li>
           <li><img src="./guide/gold.webp" alt="" width="360" height="270" loading="lazy"><b>Glowing cracks? Hit them</b><span>Tap or Rush to break them. Walk into one, or anything red, and he shrinks.</span></li>
           <li><img src="./guide/well.webp" alt="" width="360" height="270" loading="lazy"><b>Holes don’t care how big you are</b><span>Wells, gaps, the falling road or a train head-on end the run.</span></li>
-          <li><img src="./guide/last.webp" alt="" width="360" height="270" loading="lazy"><b>Hit it at full speed</b><span>Then tap as fast as you can. Bigger Rex, fewer taps.</span></li>
+          <li><img src="./guide/last.webp" alt="" width="360" height="270" loading="lazy"><b>Hit it at full speed</b><span>Then throw everything at it. Swipes hit harder than taps, and combos hardest.</span></li>
           <li><img src="./guide/bill.webp" alt="" width="360" height="270" loading="lazy"><b>Send the bill</b><span>Share the damage. Dare a friend to beat it.</span></li>
         </ol>
+        <h3 id="stringsTitle">Combos</h3>
+        <ul id="strings"></ul>
         <p id="moves"></p>
         <p id="endlessNote">Endless has its own rules: Guard blocks one hit, Jugaad saves one well, and Titan arrives at 60 seconds.</p>
         <div id="safarFeel">
@@ -216,6 +218,8 @@
       <div id="notice" aria-live="polite"></div>
       <div id="hint"></div>
       <div id="blow" hidden><i></i><b id="blowText">Tap!</b></div>
+      <div id="string" hidden></div>
+      <div id="combo" aria-hidden="true"><b id="comboHits"></b><span id="comboName"></span></div>
       <div id="lesson" hidden>
         <svg viewBox="0 0 64 54" aria-hidden="true">
           <path class="toward" d="M14 20l-8 7 8 7"/>
@@ -232,7 +236,7 @@
       <div id="stick"><div id="nub"></div></div>
       <button id="sprint" aria-label="Hold to sprint"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M14 1 3 14h7l-1 9 12-14h-8z"/></svg><span id="rushLabel">Rush</span></button>
       <button id="duck"><svg><use href="#up"/></svg><span id="duckLabel">Duck</span></button>
-      <button id="heavy" hidden aria-label="Heavy wheel strike">Smash</button>
+      <button id="heavy" hidden aria-label="Bite. Hold the stick to one side for a tail whip">Smash</button>
       <button id="jump" aria-label="Jump"><svg><use href="#up"/></svg>Jump</button>
     </div>
   </main>

@@ -1,3 +1,4 @@
+import type { Combo } from './fight'
 import { wet, type Event, type Run, type Thing } from './run'
 import type { Piece } from './smash'
 
@@ -395,10 +396,25 @@ export class Sound {
     if (whole) this.hit(64, 28, .75, 1.3, false, .55)
   }
 
-  cue(run: Run, { cue, power, item, piece, side = 1, bell = 0, tail, sweep, at = 0 }: Event) {
+  // A named move gets a signature: a rising run of hits, and his voice at the end of it.
+  private flourish(name: Combo, side: number, size: number) {
+    this.softenMusic()
+    const notes = { 'Jaw Breaker': [294, 440, 587], 'Double Whip': [392, 392, 587], 'Battering Ram': [220, 294, 330, 440], Chakri: [440, 523, 659, 784], Meteor: [880, 587, 220] }[name]
+    for (const [i, note] of notes.entries()) this.hit(note, note, .13, .3, false, i * .055)
+    if (name === 'Chakri') for (let i = 0; i < 3; i++) this.play('swipe', .55, (i % 2 ? -side : side) * .8, .95 + .12 * i, i * .13)
+    if (name === 'Double Whip') for (const i of [0, 1]) this.play('swipe', .7, (i ? side : -side) * .9, .98, i * .12)
+    this.play(size > 2 ? 'roarMid' : 'chirp', size > 2 ? .9 : .45, 0, size > 2 ? 1.25 : 1.5 - .2 * size, .08)
+    this.hit(150, 40, .6, .3)
+  }
+
+  cue(run: Run, { cue, power, item, piece, side = 1, bell = 0, tail, sweep, at = 0, blow: struck, combo, heavy: hard }: Event) {
     if (cue === 'pound') {
       // Each blow lands lower and heavier as the thing starts to give.
-      this.play(this.fist++ % 2 ? 'punch1' : 'punch2', .62 + .2 * at, side * .4, 1.12 - .3 * at)
+      const whole = struck && struck !== 'bite' ? 1.25 : 1
+      if (whole > 1) this.play('swipe', .5, side * .6, 1.1 - .12 * run.size)
+      if (struck === 'down') this.play('thud', .8, 0, .76)
+      if (combo) this.play('crate1', .8, side * .3, .72, .04)
+      this.play(this.fist++ % 2 ? 'punch1' : 'punch2', (.62 + .2 * at) * whole, side * .4, 1.12 - .3 * at)
       this.play('thud', .4, 0, 1.1 - .35 * at)
       this.sample('stone', .5, side * .4, 1.25 - .5 * at)
       this.sample('strike', .34 + .4 * at, -side * .3, 1.2 - .45 * at)
@@ -492,45 +508,58 @@ export class Sound {
       this.hit(2150, 186, .26, .14, true)
       return
     }
+    if (cue === 'combo') return this.flourish(combo!, side, run.size)
+    if (cue === 'toss') {
+      // Torn off its wheels, and up.
+      this.play(item ? 'car2' : 'crate2', .85, side * .4, 1.16)
+      this.play('swipe', .5, side * .5, .8)
+      this.sample(item ? 'metal' : 'wood', .55, side * .5, .82)
+      this.hit(96, 620, .3, .3)
+      return
+    }
+    if (cue === 'juggle') {
+      // Each hit in the air rings a step higher than the last.
+      const step = 2 ** (ladder[Math.min(ladder.length - 1, run.fight?.hits ?? 0)] / 24)
+      this.play(this.fist++ % 2 ? 'punch1' : 'punch2', .7, side * .4, 1.1 * step)
+      this.sample(item ? 'metal' : 'wood', .5, side * .5, .9 * step)
+      if (item) this.play('glass', .16, side * .4, 1.3)
+      this.hit(240 * step, 120, .3, .11)
+      return
+    }
+    if (cue === 'slam') {
+      if (hard) this.softenMusic()
+      this.play(item ? 'car1' : 'crate1', hard ? 1.1 : .6, side * .12, hard ? .84 : 1.05)
+      if (hard) this.play('thud', .8, 0, .78)
+      if (item) this.play('glass', .3, -side * .12, .95, .04)
+      this.hit(hard ? 150 : 190, 32, hard ? .9 : .45, hard ? .42 : .2)
+      return
+    }
     if (sweep) {
-      const { heavy, count, side } = sweep
-      if (sweep.finisher) {
-        this.softenMusic()
-        const slow = run.cargo?.special?.slow
-        const pace = slow ? .21 : .11
-        if (sweep.finisher === 'Spin Shot' || sweep.finisher === 'Boomerang') {
-          const pan = sweep.finisher === 'Spin Shot' ? side : -side
-          for (let i = 0; i < 3; i++) {
-            this.sample('metal', .44, (i % 2 ? -pan : pan) * .7, .88 + .18 * i, i * pace)
-            this.hit(580, 2250, .26, pace, true, i * pace)
-          }
-        } else if (sweep.finisher === 'Fruit Storm') {
-          for (let i = 0; i < 5; i++) this.sample('melon', .33, (i % 2 ? -.6 : .6), .78 + .13 * i, i * pace * .61)
+      const { heavy, count, side, blow, strong } = sweep
+      if (blow && blow !== 'bite') {
+        // The move itself, whether or not it finds anything.
+        if (blow === 'left' || blow === 'right') {
+          this.play('swipe', .62, side * .7, 1.16 - .12 * run.size)
+          this.hit(2100, 190, .24, .17, true)
+        } else if (blow === 'up') {
+          this.play('swipe', .5, 0, .74)
+          this.hit(190, 980, .26, .2)
+        } else if (blow === 'down') {
+          this.play('thud', strong ? 1 : .62, 0, strong ? .72 : .95)
+          this.sample('stone', strong ? .7 : .45, 0, strong ? .6 : .86)
+          this.hit(strong ? 130 : 170, 30, strong ? .95 : .55, strong ? .6 : .28)
         } else {
-          this.hit(179, 38, .86, .52)
-          this.sample('stone', .56, 0, .74)
+          this.hit(70, 210, .42, .34)
+          this.hit(900, 2600, .2, .3, true)
         }
-        this.sample('strike', .55, 0, slow ? .71 : .94, pace * 2)
-        return
+      } else {
+        // Teeth.
+        this.hit(1400, 250, count ? .18 : .075, .13, true)
+        this.play('swipe', count ? .34 : .16, side * .4, 1.5 - .16 * run.size)
+        if (blow) this.hit(2600, 700, .17, .035, true, .055)
       }
-      this.hit(1400, 250, count ? .18 : .075, .13, true)
-      this.play('swipe', count ? .34 : .16, side * .4, 1.5 - .16 * run.size)
       if (!count) return
-      if (sweep.lift) {
-        this.sample('metal', .43, side * .48, 1.42)
-        this.hit(320, 1380, .14, .31)
-      }
-      if (sweep.shot === 'Carrom Cut') {
-        this.sample('metal', .66, -side * .74, .85)
-        this.sample('strike', .59, side * .78, 1.23, .21)
-      } else if (sweep.shot === 'Gully Six') {
-        this.softenMusic()
-        this.hit(450, 1800, .24, .25, true)
-        return
-      } else if (sweep.shot === 'Drop Shot') {
-        this.hit(362, 38, .57, .33)
-        this.sample('stone', .65, side * .35, .62, .105)
-      }
+      if (blow && blow !== 'bite') this.play(this.fist++ % 2 ? 'punch1' : 'punch2', strong ? .9 : .5, side * .4, strong ? .9 : 1.12, .03)
       this.hit(heavy ? 190 : 270, heavy ? 39 : 83, heavy ? .75 : .32, heavy ? .32 : .14)
       if (count > 1) this.sample('wood', .36, side * .4, 1.24)
       if (heavy) {

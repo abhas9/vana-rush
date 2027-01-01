@@ -5,12 +5,12 @@ import { length, type Run, type Thing } from './run.ts'
 // `bulk` is how much he has broken. Every size is also a gear: he starts at the
 // pace of a small animal in a hurry and never slows down from there.
 const stages = [
-  { bulk: 0, size: .24, gear: 1 }, { bulk: 18, size: .32, gear: 1 }, { bulk: 44, size: .5, gear: 1.08 }, { bulk: 100, size: .8, gear: 1.17 },
-  { bulk: 200, size: 1.2, gear: 1.26 }, { bulk: 370, size: 1.7, gear: 1.36 }, { bulk: 620, size: 2.25, gear: 1.45 }, { bulk: 1000, size: 2.8, gear: 1.58 },
+  { bulk: 0, size: .24, gear: 1 }, { bulk: 18, size: .32, gear: 1 }, { bulk: 44, size: .5, gear: 1.06 }, { bulk: 100, size: .8, gear: 1.13 },
+  { bulk: 200, size: 1.2, gear: 1.2 }, { bulk: 370, size: 1.7, gear: 1.27 }, { bulk: 620, size: 2.25, gear: 1.34 }, { bulk: 1000, size: 2.8, gear: 1.44 },
 ] as const
 export const sizes = stages.map(stage => stage.size)
 export const largest = 3.3
-const last = { bulk: 1700, size: largest, gear: 1.7 }
+const last = { bulk: 1700, size: largest, gear: 1.53 }
 // The last three open up one kind of red obstacle each: spikes, then wrecks, then loose gantries.
 const opens = { low: 4, rock: 6, arch: 7 } as const
 // Below this he runs clean under anything a grown Rex has to duck.
@@ -62,7 +62,7 @@ export class Growth {
 
   feed(run: Run) {
     if (run.era === 'past') return
-    for (const { cue, item, piece } of run.events) {
+    for (const { cue, item, piece, at = 0 } of run.events) {
       if (piece) {
         this.bulk += piece.cargo ? .8 : .6
         // Wreckage keeps Rush alive.
@@ -71,6 +71,9 @@ export class Growth {
       else if (cue === 'break') this.bulk += item?.gold ? 14 : item?.vehicle ? 9 : 2
       else if (cue === 'smash') this.bulk += 5
       else if (cue === 'bite') this.bulk += .6
+      else if (cue === 'juggle') this.bulk += 1
+      // Hits times variety, so mixing it up is worth more than mashing.
+      else if (cue === 'combo' && at) this.bulk += 4 + Math.min(14, .45 * at)
     }
     this.settle(run)
     this.gild(run)

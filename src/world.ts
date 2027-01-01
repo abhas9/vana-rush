@@ -398,7 +398,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   const landscape = scenery(scene, air, maps.powder, glow, maps.detail)
   const past = createPast(scene, maps, trail.stone, trail.rockMat, glow)
   const landmark = createLandmark(scene, maps, trail.stone, glow, low)
-  const effects = createEffects(scene, glow, kit.Wood, air, maps, rex.tailTip)
+  const effects = createEffects(scene, glow, kit.Wood, air, maps, rex.tailTip, rex.snout)
   const shadow = new T.Mesh(new T.PlaneGeometry(2.6, 4.5), new T.MeshBasicMaterial({
     map: glow, color: 0x351501, depthWrite: false, transparent: true,
   }))
@@ -429,7 +429,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   resize()
   window.addEventListener('resize', resize)
   const target = new T.Vector3()
-  let clock = 0, landing = 0, bite = 0, boost = 0, tremor = 0, crash = 0, flinch = 0, stage = 0
+  let clock = 0, landing = 0, bite = 0, boost = 0, tremor = 0, crash = 0, flinch = 0, stage = 0, aloft = 0
   let follow = 0, chase = 0, frameCount = 0, elapsed = 0, lift = 0, framing = 1
   let centered = false
   let intensity = 0, moon = 0, pulse = 0, warp = 0
@@ -499,7 +499,15 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
         break
       case 'shield': blessing.set(0x80ffbe); pulse = 1; break
       case 'blocked': tremor = .2; flinch = 1; break
-      case 'pound': tremor = .1 + .12 * (event.at ?? 0); landing = Math.max(landing, .5); break
+      case 'pound':
+        tremor = (event.combo ? .2 : .1) + .12 * (event.at ?? 0)
+        landing = Math.max(landing, .5)
+        if (event.combo) boost = Math.max(boost, .8)
+        break
+      case 'combo': tremor = Math.max(tremor, .17); boost = Math.max(boost, .7); break
+      case 'toss': tremor = Math.max(tremor, .11); break
+      case 'juggle': tremor = Math.max(tremor, .05); break
+      case 'slam': tremor = Math.max(tremor, event.heavy ? .24 : .1); landing = Math.max(landing, event.heavy ? 1.2 : 0); break
       case 'meteor': tremor = Math.max(tremor, .2); break
       case 'topple': tremor = .4; boost = 1; break
       case 'ram': tremor = .34; boost = 1; landing = 1.4; break
@@ -611,8 +619,12 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     const giant = run.growth ? Math.max(0, framing - 1.8) * .35 : 0
     const gear = run.growth && !idle ? clamp((run.speed / 24 - 1) / .8, 0, 1) * (reduced.matches ? 0 : 1) : 0
     stage = damp(stage, run.arrived && !idle ? 1 : 0, reduced.matches ? 30 : 3.4, dt)
-    const distance = 6.99 + growth * 1.94 - small * (1.7 + 2.6 * narrow) + giant * .5 + stage * (2.4 + .5 * growth) + narrow * 3.38 + valley * 1.85 + portrait * 0.8 + overlook * 1.45
-    const height = 3.15 + growth * 2.21 - small * (.35 + 2 * narrow) + giant * 1.75 - stage * (1.6 + 1.9 * growth) + narrow * 1.56 + valley * (3.15 + growth) + portrait * 1.8 + overlook * 3.35 + strike * 2 - surge * .52
+    // A wide screen has no headroom: step back while he has something in the air.
+    const juggling = !idle && !run.arrived && !!run.fight && (!!run.fight.prop || (run.fight.act?.blow === 'up' && run.time - run.fight.act.at < .8))
+    aloft = damp(aloft, juggling ? 1 : 0, juggling ? 7 : 2.6, sceneDt)
+    const room = aloft * smoothstep(camera.aspect, .8, 1.6) * framing
+    const distance = 6.99 + room * 1.25 + growth * 1.94 - small * (1.7 + 2.6 * narrow) + giant * .5 + stage * (2.4 + .5 * growth) + narrow * 3.38 + valley * 1.85 + portrait * 0.8 + overlook * 1.45
+    const height = 3.15 + room * .5 + growth * 2.21 - small * (.35 + 2 * narrow) + giant * 1.75 - stage * (1.6 + 1.9 * growth) + narrow * 1.56 + valley * (3.15 + growth) + portrait * 1.8 + overlook * 3.35 + strike * 2 - surge * .52
       + (run.kuan ? 2.05 * (1 - smoothstep(Math.abs(run.kuan.well.s - s), 24, 46)) : 0)
     const shoulder = centered && !stage ? 0 : 2.56 - narrow * 1.57 + growth * (1.1 - narrow * 0.61) + stage * (1.2 + growth * .9)
     const angle = lerp(1.29 - narrow * 0.79 + 0.034 * Math.sin(clock * 0.72), Math.atan2(shoulder, distance), mix)
@@ -627,14 +639,14 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     camera.position.set(lerp(camX, clamp(camX, center - 4.5, center + 4.42), mix),
       anchor + lerp(1.19 + narrow * 0.97, height + carry + lift * (0.28 + 0.55 * valley) - Math.sin(pitch) * distance * 0.52, mix) + shake, camZ)
     target.set(bend(s + 6) * mix + bend(s) * (1 - mix) + run.x * 0.68 + shoulder * mix * 0.2,
-      anchor + lerp(1.11 + narrow * 0.58, 0.75 + carry + 0.44 * lift + 1.02 * growth + pitch * 3.8, mix) + stage * (3.4 - .1 * growth),
+      anchor + lerp(1.11 + narrow * 0.58, 0.75 + carry + room * .62 + 0.44 * lift + 1.02 * growth + pitch * 3.8, mix) + stage * (3.4 - .1 * growth),
       -s + lerp(1.14 * (1 - narrow), -5.5, mix) - portrait * 2.6 - giant * 2.3)
     camera.fov = lerp(42 + narrow * 19, 55 + narrow * 10 + rush * 6 + gear * 9 + (reduced.matches ? 0 : valley * 6), mix) + portrait * 4
     // Frame both Rex and the run-out over the ford as the ramp camera settles.
     camera.position.y += altitude * (1.15 + .25 * lift)
     target.y += altitude * .17 * lift
     camera.fov += altitude * (reduced.matches ? 4 : 9)
-    if (run.cargo?.special && !reduced.matches && !run.y && !run.udaan?.carrying) camera.fov += 4 * run.cargo.focus(run.time)
+    if (run.fight && !reduced.matches && !run.udaan?.carrying) camera.fov -= 3.4 * run.fight.focus(run.time)
     if (run.swing && !reduced.matches) {
       const swing = Math.sin(run.swingProgress * Math.PI)
       target.y += swing * (1.5 + growth * .5)
@@ -687,11 +699,14 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     const retreat = falling ? 0 : crash * run.size * (reduced.matches ? 0.09 : 0.5)
     const drop = falling && !reduced.matches ? crash * crash * 7 : 0
     rex.root.visible = true
+    const swing = rex.swing(run, idle, reduced.matches)
     const blow = run.finale && run.finale.struck >= 0 ? (run.time - run.finale.struck) / .24 : 1
     const lunge = blow < 1 ? (blow < .32 ? blow / .32 : 1 - (blow - .32) / .68) * (reduced.matches ? .2 : .62) * run.size : 0
-    const back = retreat + flinch * flinch * .3 * run.size * (reduced.matches ? .2 : 1) - lunge
+    const reach = (.34 * swing.bite + .5 * swing.ram + .3 * swing.up) * run.size
+    const back = retreat - (run.arrived ? 0 : reach) + flinch * flinch * .3 * run.size * (reduced.matches ? .2 : 1) - lunge
     rex.root.position.set(x + Math.sin(yaw) * back, y + run.y - drop, -s + Math.cos(yaw) * back)
-    rex.root.rotation.set(0, Math.PI / 2 + yaw - run.vx * 0.024, run.launched ? (run.diving ? -0.16 : 0.04) : tilt, 'YXZ')
+    rex.root.rotation.set(0, Math.PI / 2 + yaw - run.vx * 0.024 + swing.turn,
+      (run.launched ? (run.diving ? -0.16 : 0.04) : tilt) + .3 * swing.up - .15 * swing.slam - .1 * swing.ram, 'YXZ')
     const echo = !run.safar || reduced.matches || idle || run.hit ? 0 : run.era === 'past' ? warp : Math.max(warp, surge * .51, intensity * .75, smoothstep(run.rush, 0, 1) * .55)
     // Up close and enormous, the same ghosting would wash out his skin.
     rex.echo(echo * (run.growth ? 1 - .16 * clamp(framing - 1, 0, 2.3) : 1), clock, yaw)

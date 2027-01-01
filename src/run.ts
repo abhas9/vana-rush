@@ -3,6 +3,7 @@ import { chapterAt, profileFor, timeGate } from './safar.ts'
 import { finishDistance, lapsPerLevel, levelLength, levels, levelsPerChapter, segmentAt } from './levels.ts'
 import { SmashLane, type Piece } from './smash.ts'
 import { Cargo, type Sweep } from './cargo.ts'
+import { Fight, type Blow, type Combo } from './fight.ts'
 import { TailLines, type TailCue, type TailTap } from './tailLines.ts'
 import { Udaan } from './udaan.ts'
 import { Bill } from './bill.ts'
@@ -175,6 +176,8 @@ export interface Thing {
   gold?: boolean
   // He has already swung at it, and it goes as he gets there.
   struck?: boolean
+  // Knocked into the air, and then gone to pieces somewhere else.
+  tossed?: 'up' | 'gone'
   // Hung too high to matter until he is a giant.
   high?: boolean
   looms?: boolean
@@ -193,7 +196,8 @@ export type Cue = 'bite' | 'smash' | 'jump' | 'duck' | 'land' | 'grow' | 'crash'
   | 'perfect' | 'power' | 'route' | 'chain' | 'burst'
   | 'sprint' | 'blessing' | 'blocked' | 'torch' | 'lantern' | 'finish' | 'minute' | 'wish' | 'miss' | 'chapter' | 'tape' | 'slip' | Secret
   | 'tail' | 'clearBeam' | 'sweep' | 'snap' | 'udaan' | 'surfrun' | 'gild' | 'loom' | 'ram' | 'pound' | 'topple' | 'through' | 'meteor'
-export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; at?: number; bell?: number; piece?: Piece; tail?: TailCue; direct?: boolean; sweep?: Sweep }
+  | 'combo' | 'toss' | 'juggle' | 'slam'
+export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; at?: number; bell?: number; piece?: Piece; tail?: TailCue; direct?: boolean; sweep?: Sweep; blow?: Blow; combo?: Combo; lift?: number; heavy?: boolean }
 
 // This is the only obstacle classification, shared by collision, signs and HUD.
 export function action(o: Thing) {
@@ -606,6 +610,7 @@ export class Run {
   litTo = 0
   smash?: SmashLane
   cargo?: Cargo
+  fight?: Fight
   udaan?: Udaan
   growth?: Growth
   bill?: Bill
@@ -750,6 +755,7 @@ export class Run {
     run.finale = new Finale(run.level)
     run.lines = new TailLines()
     run.cargo = new Cargo()
+    run.fight = new Fight()
     run.udaan = new Udaan()
     run.enterLap(journeyCourse(run.lap))
     return run
@@ -885,7 +891,7 @@ export class Run {
   // How much faster than a small Rex he runs. The last hundred metres are flat out.
   get gear() {
     if (!this.growth || this.era === 'past') return 1
-    const home = this.lap % lapsPerLevel === lapsPerLevel - 1 ? .1 * ease((this.at - 236) / 60) : 0
+    const home = this.lap % lapsPerLevel === lapsPerLevel - 1 ? .05 * ease((this.at - 236) / 60) : 0
     return this.growth.gear + home
   }
   // Short legs go faster, but not so fast that they blur.
@@ -979,24 +985,34 @@ export class Run {
     return { takeoff: line.takeoff, trick: this.launched ? 'chakri' : line.trick }
   }
 
-  tap(flight = this.lines?.takeoff, heavy = false) {
+  // Any blow at all breaks what is cracked and in reach.
+  attack(blow: Blow, upgrade = false) {
+    if (!this.fight || this.hit || this.finished || this.swing) return
     this.struckAt = this.time
     const crack = this.crack
     if (crack) crack.struck = true
-    if (this.arrived) return this.finale?.tap()
-    if (!this.cargo || !this.lines || this.finished || this.hit || this.swing || this.diving || this.diveQueued) return
+    this.fight.press(blow, upgrade)
+  }
+
+  tap(flight = this.lines?.takeoff) {
+    this.attack('bite')
+    if (this.arrived || !this.cargo || !this.lines || this.finished || this.hit || this.swing || this.diving || this.diveQueued) return
     if (this.y) {
       const tap = this.tailTap
       if (tap && tap.takeoff === flight) this.lines.tap(this, tap)
       else if (!this.lines.move) this.cargo.promise()
-    } else if (!this.lines.lateTap(this, flight) && flight === -1) this.cargo.tap(heavy)
+    } else this.lines.lateTap(this, flight)
   }
 
-  hold() { if (!this.arrived && !this.finished && !this.hit && !this.y) this.cargo?.hold() }
+  // A thumb left on the glass. At the end of a string that is a headbutt.
+  hold(upgrade = true) { if (this.fight?.winding(upgrade)) this.attack('ram', upgrade) }
 
-  jump(tricks = true) {
-    if (this.arrived) return this.finale?.tap()
-    if (this.swing) return
+  // A tail whip, to whichever side the thumb went.
+  swipe(side: number, upgrade = false) { this.attack(side < 0 ? 'left' : 'right', upgrade) }
+
+  jump(tricks = true, upgrade = false) {
+    this.attack('up', upgrade)
+    if (this.arrived || this.swing) return
     const t = !tricks && this.y && this.lines?.marked && !this.launched && !this.diving ? .28 : .13
     if (tricks && this.lines && this.y && !this.diving && !this.diveQueued && !this.bound &&
       this.altitude + this.airSpeed * t - 10 * t * t > this.ground(this.at + this.speed * t, this.x)) {
@@ -1011,8 +1027,9 @@ export class Run {
   }
   stomp() { if (this.y > 0) this.diveQueued = true }
   get autoDuck() { return this.time < this.duckUntil }
-  swipeDown() {
-    if (this.swing) return
+  swipeDown(upgrade = false) {
+    this.attack('down', upgrade)
+    if (this.arrived || this.swing) return
     if (this.y) {
       this.stomp()
       // A late jump/duck combo can require ducking as soon as the stomp lands.
@@ -1027,7 +1044,7 @@ export class Run {
   private smashes(o: Thing, gap: number, met: boolean) {
     const near = .6 + .93 * this.size
     if (!met && !this.squares(o)) return false
-    if (o.struck || this.time - this.struckAt < .42) return gap <= near + this.speed * .14
+    if (o.struck || this.time - this.struckAt < .42) return met || gap <= near + this.speed * .14
     return (met || gap <= near) && (this.sprinting || this.powerTime > 0 || this.diving)
   }
 
@@ -1060,7 +1077,7 @@ export class Run {
       Math.abs(this.x - this.cart.x) <= this.cart.half + 0.36
   }
   get timeScale() {
-    if (this.arrived) return this.finale?.slow(this.time) && this.cargo?.slowMotion ? this.finale.state === 'fall' ? .34 : .2 : 1
+    if (this.arrived) return this.finale?.slow(this.time) && this.fight?.slowMotion ? this.finale.state === 'fall' ? .34 : .2 : 1
     if (this.swing) return (this.swing.end - this.swing.start) / (this.speed * .84)
     if (this.kuan?.invite?.practice) return .62
     if (this.kuan?.goal) return 1
@@ -1074,8 +1091,9 @@ export class Run {
       return 0.32 + 0.68 * ease((this.distance - this.continuedFrom) / 36)
     }
     if (this.finisher && !this.diving && this.onTarget) return 0.65
-    if (this.cargo?.special && !this.udaan?.carrying && !this.y && !this.hit && !this.finished && this.cargo.clear(this)) {
-      return 1 - .62 * this.cargo.focus(this.time)
+    if (this.fight && !this.launched && !this.hit && !this.finished) {
+      const focus = this.fight.focus(this.time)
+      if (focus && this.cargo!.clear(this)) return 1 - .64 * focus
     }
     if (this.lap || !this.launched || this.diving || this.at >= axle || !this.onTarget) return 1
     // Keep roughly 600 ms of real aiming time as the approach gets faster.
@@ -1189,6 +1207,15 @@ export class Run {
     if (!this.endless || this.jugaad !== 'empty') return
     this.jugaad = 'ready'
     this.events.push({ cue: 'jugaad' })
+  }
+
+  // Off the road and into the air. It still counts as broken.
+  fling(o: Thing) {
+    if (!o.gold) return this.crush(o, 'contact')
+    o.used = o.deflected = true
+    this.crushed++
+    this.link(100)
+    this.events.push({ cue: 'break', item: o, side: Math.sign(o.x - this.x) || 1, direct: true })
   }
 
   private crush(o: Thing, cause: 'axle' | 'contact' | 'collateral' = 'collateral') {
@@ -1493,6 +1520,7 @@ export class Run {
     this.udaan?.reset()
     this.lines?.interrupt(this)
     this.cargo?.interrupt()
+    this.fight?.interrupt()
     if (o.kind === 'rock' || o.kind === 'low' || o.kind === 'arch') {
       if (this.powerTime > 0 || this.powerName === 'Thunder') {
         if (!this.powerTime) {
@@ -1577,6 +1605,7 @@ export class Run {
     this.rush = Math.max(0, this.rush - step)
     const last = this.at
     if (this.y) this.flight(last, this.x, false)
+    this.fight?.update(this)
     const dx = this.finale!.step(this)
     this.distance += dx
     this.speed += (dx / step - this.speed) * .2
@@ -1586,6 +1615,7 @@ export class Run {
     const stride = this.stride
     this.stride += dx / this.pace
     if (!this.y && Math.floor(this.stride * 2) !== Math.floor(stride * 2)) this.events.push({ cue: 'step' })
+    this.bill?.read(this)
   }
 
   step(steer: number, down: boolean, sprint = false) {
@@ -1611,17 +1641,19 @@ export class Run {
     this.moonlight = Math.max(0, this.moonlight - step)
     // In Safar a held Rush picks itself up again instead of asking for a new press.
     if (!sprint || (this.growth && this.energy > .3)) this.exhausted = false
-    const active = this.lantern || (sprint && !this.exhausted && this.energy > 0)
+    // The charge at the end of a string is on the house.
+    const charging = !!this.fight?.charging
+    const active = this.lantern || charging || (sprint && !this.exhausted && this.energy > 0)
     if (active && !this.sprinting) this.events.push({ cue: 'sprint' })
     this.sprinting = active
     this.sprintTime = active ? this.sprintTime + step : Math.max(0, this.sprintTime - step * 2)
-    this.energy = this.lantern ? 1 : clamp(this.energy + step * (active ? -1 / (3 + 0.65 * this.ranks.wind) : 0.15), 0, 1)
+    this.energy = this.lantern ? 1 : clamp(this.energy + step * (active && !charging ? -1 / (3 + 0.65 * this.ranks.wind) : 0.15), 0, 1)
     if (this.energy === 0) this.exhausted = true
     const last = this.at
     const slope = (this.ground(last - 2, this.x) - this.ground(last + 2, this.x)) / 4
     if (!this.y) this.momentum += (clamp(slope * 22, -1, 7) - this.momentum) * 0.038
     const sprintBoost = this.lantern && this.distance < this.boostEnd ? 9
-      : sprint && active ? 8 - 5 * ease((this.sprintTime - 0.7) / 1.8) : 0
+      : (sprint || charging) && active ? 8 - 5 * ease((this.sprintTime - 0.7) / 1.8) : 0
     const pressure = this.safar ? .45 * clamp((this.time - chaseStart) / 105, 0, 1) : this.newYear ? clamp((this.time - chaseStart) / 55, 0, 1)
       : 0.45 * clamp((this.time - chaseStart) / 105, 0, 1) + 0.55 * ease((this.time - guardWindow) / 30)
     const current = this.safar ? this.levelDistance : this.distance
@@ -1680,6 +1712,7 @@ export class Run {
         this.udaan?.reset()
         this.lines?.interrupt(this)
         this.cargo?.interrupt()
+        this.fight?.interrupt()
         return
       }
       if (this.lines && last < well.s && this.at >= well.s && this.y && !challenge.flewWide && !challenge.built) {
@@ -1951,7 +1984,10 @@ export class Run {
     }
     if (!this.hit) this.smash?.update(this, step)
     this.lines?.resolve(this)
-    if (!this.hit) this.cargo?.update(this, step)
+    if (!this.hit) {
+      this.fight?.update(this)
+      this.cargo?.update(this, step)
+    }
     this.bill?.read(this)
     this.growth?.feed(this)
     if (this.arrived && !this.hit) {

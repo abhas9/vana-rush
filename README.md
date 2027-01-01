@@ -39,7 +39,7 @@ Safar never touches your Endless records, checkpoints, Trials or stamps.
 
 The first run opens 66 million years ago, with Rex at full size and the sky coming down. Tap to flatten everything, all the way to the tear. He comes out of it knee-high.
 
-**Everything he breaks or eats makes him bigger, and bigger is faster.** He grows in sudden spurts, from a third of a normal Rex to more than three times one, and shifts up a gear with each: about 85 km/h knee-high, about 150 fully grown. He starts small again on every level.
+**Everything he breaks or eats makes him bigger, and bigger is faster.** He grows in sudden spurts, from a third of a normal Rex to more than three times one, and shifts up a gear with each: about 85 km/h knee-high, about 135 fully grown. He starts small again on every level.
 
 - **Knee-high**, he runs straight under beams.
 - **Bigger**, spikes, then wrecks, then loose gantries start to crack and glow. Tap as he reaches them, or be Rushing. You can still jump, duck or go round, but walking into one hurts.
@@ -51,19 +51,33 @@ At the forks, **Grow a size** takes the place of Guard.
 
 ### The last smash
 
-Every level ends at something big: a flyover, a toll plaza, a flood gate, a signal gantry, a market hall or a rockfall. The clock has already stopped. He hits it at full speed, and a giant does nearly half the damage in that one blow. Then tap as fast as you can. The bigger Rex is, the fewer blows it takes. If it doesn't come down in about four seconds, he shoulders through and you are billed for the part you broke.
+Every level ends at something big: a flyover, a toll plaza, a flood gate, a signal gantry, a market hall or a rockfall. The clock has already stopped. He hits it at full speed, and a giant does nearly half the damage in that one blow. Then it is a fight, with nothing to dodge. ← and → break the sides, ↑ the top and ↓ the base. Tapping will bring it down; a combo does it faster, and in style. The bigger Rex is, the fewer blows it takes. If it is still standing after about five seconds, he shoulders through and you are billed for the part you broke.
 
 ### Nuksaan ka bill
 
 Safar has no points. It has an itemised bill, in invented rupees, for everything you broke. **Share bill** sends it as a picture with a link that dares someone to beat it on the same level, even if they haven't unlocked it.
 
-### Loose wheels and high roads
+### Combos
 
-Break the front of a loaded shelf and a wheel comes loose. Tap or hold again within about a second to send it through the rest: tyres spin, melons rain, water tanks blow out and market stalls get swept from both sides. Holding Rush does the same without any timing.
+Every gesture is an attack, and still does its old job on the road. Tap to bite. Swipe ← or → for a tail whip to that side. Swipe ↑ for an uppercut as he jumps, and ↓ for a slam as he ducks or Stomps. Hold to Rush. Some strings have a name:
+
+| Move | Input | What it does |
+| --- | --- | --- |
+| **Jaw Breaker** | Tap, Tap, ↑ | Throws a cart or a car into the air |
+| **Double Whip** | Tap, ←, → | Clears both sides of the road |
+| **Battering Ram** | Tap, Tap, Hold | Carries the wreck into whatever is next |
+| **Chakri** | ←, →, ← | A full spin; everything around him goes |
+| **Meteor** | ↑, Tap, ↓ | Comes down with a shockwave |
+
+Whatever he throws up travels with him. Keep hitting it to keep it in the air, then swipe ↓ to slam it into the next thing along. Plain tapping works too, three bites at a time, but mixing it up grows him faster and adds to the bill. Each level teaches one move you haven't landed yet, and the **Guide** lists them all.
+
+With **Touch**, the first thumb steers, so use a second one for tail whips. With **Buttons**, hold the stick to one side and press **Smash**.
+
+### High roads
 
 Yellow petals and a kite mark the ramps that carry him high. Land cleanly to keep the speed. Follow a line of breakables on an open stretch and he accelerates far past his usual pace on his own.
 
-**Guide** has the six things worth knowing, in pictures, along with switches for **Slow-mo finishes**, **Effects only** (no music) and, on phones that support it, **Vibration**. Reduced motion turns off slow motion, the impact freeze, camera kicks and vibration.
+**Guide** has the six things worth knowing, in pictures, and the combos, along with switches for **Slow-mo finishes**, **Effects only** (no music) and, on phones that support it, **Vibration**. Reduced motion turns off slow motion, the impact freeze, camera kicks and vibration.
 
 ## Aage Kuan, Peeche Khai
 
@@ -108,7 +122,8 @@ Catch all twelve in one run to see the ending and unlock **Celestial Rex** in Fo
 | Steer | A/D or Left/Right | Tilt left/right or drag horizontally in Touch mode |
 | Rush | Hold Shift or the mouse | Rest a thumb anywhere |
 | Jump | Space or Up | Flick up |
-| Smash (Safar) | X or click, Z for heavy | Tap anywhere |
+| Bite (Safar) | X or click | Tap anywhere |
+| Tail whip (Safar) | Q / E | Swipe left / right |
 | Stomp while airborne | Tap S or Down | Flick down in the air |
 | Duck | Hold S or Down | Flick down; he stands up by himself |
 | Switch camera | C | Camera button |
@@ -224,6 +239,6 @@ The TypeScript simulation advances at 60 fixed steps per second. Three.js render
 
 Desktop browsers add glow and light shafts over the finished frame. Phones and slower devices skip them. Phones also get fewer falling objects and a lighter version of the cracked sky. The reduced-motion preference turns off falling objects, time slips, colour waves and camera kicks. The two short story films load only when they are about to play. You can skip them, and data saver leaves them out.
 
-`src/growth.ts` holds the sizes and what each one opens up, `src/bill.ts` the prices and `src/finale.ts` the last smash. `src/landmark.ts` builds each landmark out of the pieces it breaks into. `src/levels.ts` sets the encounters, blessing positions and smash patterns for each stretch. `src/routeArt.ts` places the roadside sets in a moving window, using instanced shapes and the Blender street kit. See [how to rebuild the artwork](tools/art/README.md).
+`src/growth.ts` holds the sizes and what each one opens up, `src/bill.ts` the prices, `src/fight.ts` the attacks and combos, and `src/finale.ts` the last smash. `src/landmark.ts` builds each landmark out of the pieces it breaks into. `src/levels.ts` sets the encounters, blessing positions and smash patterns for each stretch. `src/routeArt.ts` places the roadside sets in a moving window, using instanced shapes and the Blender street kit. See [how to rebuild the artwork](tools/art/README.md).
 
 The trailers and GIF live outside the game bundle. See [asset credits](public/credits.txt) for source material and licenses. The Rex is adapted from an AI-generated Tripo model. Preserve the embedded AI-origin metadata when processing the GLBs. Publication of the game does not grant a separate open-source license for the artwork.

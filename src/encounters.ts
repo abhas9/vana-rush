@@ -9,7 +9,7 @@ import { vehicleAt } from './bill'
 import { looks } from './biome'
 import { chapters, type Biome } from './safar'
 import { placeAt, type Street } from './street'
-import { action, bend, breakable, bridge, bridgeEdge, ford, length, lip, obstacleX, obstacleYaw, powers, surface,
+import { clamp, action, bend, breakable, bridge, bridgeEdge, ford, length, lip, obstacleX, obstacleYaw, powers, surface,
   type Power, type Run, type Thing } from './run'
 
 export function halo() {
@@ -547,7 +547,7 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
   }
   const pools = new Map<string, T.Object3D[]>()
   const active = new Map<Thing, T.Object3D>()
-  const up = new T.Vector3(0, 1, 0), bank = new T.Quaternion()
+  const up = new T.Vector3(0, 1, 0), bank = new T.Quaternion(), pivot = new T.Vector3()
   for (const key of [...Object.keys(templates), ...skins.keys()]) pools.set(key, [])
   function take(run: Run, item: Thing, kind: keyof typeof templates, place: Biome) {
     const skin = `${kind}:${place}`
@@ -583,7 +583,7 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
     if (item.kind === 'low' || item.kind === 'rock' || item.kind === 'arch') {
       const marks = model.getObjectByName('sign')
       model.userData.sign = marks
-      if (marks) { marks.children[0].visible = true; marks.children[1].visible = false }
+      if (marks) { marks.scale.setScalar(1); marks.children[0].visible = true; marks.children[1].visible = false }
       gild(model, false)
     }
     if (item.kind === 'brush') {
@@ -632,6 +632,7 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
       if (distance > 80) break
       if (item.kind === 'fork' || item.kind === 'gap' || item.kind === 'collapse') continue
       if (item.kind === 'brush' && item.s > lip - 10 && item.s < lip + 10) continue
+      if (item.tossed) continue
       const move = item.gold ? 'gold' : action(item)
       // Cars and gold go flat, or over, and stay in the road behind him.
       const wrecked = item.used && !idle && (item.gold ? item.deflected : item.vehicle) && item.kind !== 'low' ? active.get(item) : undefined
@@ -754,6 +755,21 @@ export function createEncounters(trail: ReturnType<typeof buildTrail>, glow: T.T
         const scale = arc && run.at > lip && (!run.launched || run.diving) ? 0.35 : 1
         model.scale.setScalar(scale * (0.9 - 0.63 * pull) * T.MathUtils.smoothstep(distance, -2.4, 0.4))
       }
+    }
+    const prop = run.fight?.prop, flung = prop?.item && active.get(prop.item)
+    if (flung && !idle) {
+      if (flung.userData.lit) { gild(flung, false); flung.userData.lit = false }
+      const marks = flung.userData.sign as T.Object3D | undefined
+      if (marks) marks.scale.setScalar(0)
+      const at = run.fight!.place(run, prop), s = run.at + at.ds, x = clamp(run.x + at.x, -5.8, 5.8)
+      const spin = (run.time - prop!.turn) * (reduced ? .6 : prop!.carried ? 1.2 : 4.4)
+      // Turn it about its middle, not about the patch of road it was parked on.
+      flung.userData.wrecked = 0
+      flung.scale.setScalar(clamp(.62 + .1 * run.size, .66, .92))
+      flung.rotation.set(-spin, obstacleYaw(s) + .5 * prop!.side * Math.sin(spin * .6), prop!.side * .6 * Math.sin(spin * .8), 'YXZ')
+      pivot.set(0, -.85, 0).applyEuler(flung.rotation)
+      flung.position.set(bend(s) + x, Math.max(run.ground(s, x) + .5, run.ground(run.at, run.x) + run.y + at.y + .4), -s).add(pivot)
+      flung.visible = true
     }
     footprints.visible = footprints.count > 0
     if (footprints.visible) footprints.instanceMatrix.needsUpdate = true

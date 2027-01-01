@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { beats } from './fight'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clamp, type Run } from './run'
 import { hides } from './trials'
@@ -209,6 +210,35 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
     return { thigh, shin, hock, toes, upper, lower, ankle, bind }
   })
 
+  const limbs = {}
+  // What the last blow is doing to his body, eased in and out of the run.
+  function swing(run: Run, idle: boolean, reduced: boolean) {
+    const out = Object.assign(limbs, { bite: 0, gape: 0, whip: 0, up: 0, coil: 0, slam: 0, ram: 0, side: 1, turn: 0 })
+    const act = !idle && !run.hit ? run.fight?.act : undefined
+    if (!act) return out
+    const k = (run.time - act.at) / beats[act.move ?? act.blow], much = (reduced ? .3 : 1) * (act.move ? 1.2 : 1)
+    if (k < 0 || k >= 1) return out
+    out.side = act.side
+    const arch = (from: number, to: number) => Math.sin(Math.PI * clamp((k - from) / (to - from), 0, 1))
+    if (act.blow === 'bite') {
+      out.bite = much * arch(0, 1)
+      out.gape = much * arch(0, .5)
+    } else if (act.blow === 'left' || act.blow === 'right') {
+      // A little the other way first, then all of it at once.
+      out.whip = act.side * much * (k < .16 ? -.3 * Math.sin(Math.PI * k / .16) : arch(.16, 1) ** .7)
+      out.gape = .4 * much * arch(.1, .6)
+      // To hit anything in front of him with his tail, he has to turn with it.
+      const ease = k * k * (3 - 2 * k)
+      out.turn = act.move === 'Chakri' && !reduced ? act.side * 2 * Math.PI * ease : .95 * out.whip
+    } else if (act.blow === 'up') {
+      out.coil = much * arch(0, .34)
+      out.up = much * (k < .16 ? 0 : arch(.1, 1) ** .8)
+      out.gape = much * arch(.1, .7)
+    } else if (act.blow === 'down') out.slam = much * (1 - k) ** 1.4
+    else out.ram = Math.min(1, k * 8, (1 - k) * 5) * (reduced ? .4 : 1)
+    return out
+  }
+
   function pose(run: Run, clock: number, idle: boolean, bite: number, landing: number, crash: number, growth: number, bow = 0, reduced = false) {
     const stride = idle ? 0.14 : run.stride
     const phase = stride * tau
@@ -223,11 +253,8 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
     const t = clamp(age / (move === 'chakri' ? .57 : .48), 0, 1)
     const arc = coil ? Math.sin(t * Math.PI) * jump * (reduced ? .32 : 1) : 0
     const sweep = line && run.cargo ? clamp((run.time - run.cargo.swung) / .32, 0, 1) : 1
-    const loft = line && run.cargo?.rally?.phase === 'high' ? (reduced ? .28 : 1) * (1 - jump) : 0
-    const special = line && !reduced ? run.cargo?.special : undefined
-    const spin = special?.name === 'Spin Shot' || special?.name === 'Boomerang'
-      ? Math.sin(2 * Math.PI * clamp((run.time - special.start) / .56, 0, 1)) * special.side : 0
-    const lash = (spin || (run.cargo?.side ?? 0) * Math.sin(sweep * Math.PI)) * (reduced ? .22 : 1) * (1 - jump)
+    const f = swing(run, idle, reduced)
+    const lash = f.whip * 1.35 + (run.cargo?.side ?? 0) * Math.sin(sweep * Math.PI) * (reduced ? .22 : 1) * (1 - jump)
     const twist = line && coil ? line.side * arc * (move === 'chakri' ? 1.35 : 1) : lash * .48
     const drag = (move === 'drag' ? clamp(age * 8, 0, 1) : line?.live ? 1 - jump : 0) * (reduced ? .65 : 1)
     // A blow at the landmark: head down and through, then straight back up.
@@ -241,7 +268,7 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
     const bounce = idle ? breath * 0.003 : -Math.cos(phase * 2 - 1.6) * 0.012 * (1 - jump)
     const spring = !idle && run.udaan?.charged ? 1 - jump : 0
     const flying = !idle && run.udaan?.soaring ? jump : 0
-    const height = 0.239 + bounce - 0.072 * crouch - 0.031 * landing - 0.078 * crash - .024 * drag * (1 - crouch) - .021 * spring
+    const height = 0.239 + bounce - .062 * f.slam - .05 * f.coil - .022 * f.ram - 0.072 * crouch - 0.031 * landing - 0.078 * crash - .024 * drag * (1 - crouch) - .021 * spring
     root.scale.setScalar(bodyLength * run.size)
     // A growth spurt overshoots, tall first and then wide.
     const spurt = run.growth && !reduced ? run.time - run.growth.grewAt : 9
@@ -257,15 +284,17 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
     chest.rotation.y = -.41 * twist
     chest.rotation.z = 0.026 * Math.sin(phase * 2) - crouch * 0.32 + jump * 0.08 - 0.2 * slam - crash * 0.26 -
       (run.sprinting ? 0.088 : 0) - drag * .12 - spring * .085 - (run.udaan?.streak ?? 0) * .078 + flying * .09 - punch * .34
-    neck.rotation.z = 0.06 + breath * 0.042 - bite * 0.152 + growth * 0.23 - crouch * 0.19 + roar * 0.37 - bow * 0.35 + loft * .17 - punch * .3
-    skull.rotation.z = -0.045 - chest.rotation.z * 0.27 + 0.05 * bite
-    skull.rotation.y = idle ? 0.08 * breath - 0.24 : lean * -0.19 - .38 * twist
-    jaw.rotation.z = -0.19 * bite - growth * 0.22 - slam * 0.21 - roar * 0.54 - punch * .3 + 0.019 * Math.sin(clock * 4)
+      - .3 * f.bite + .62 * f.up - .34 * f.slam - .3 * f.coil - .46 * f.ram
+    neck.rotation.z = 0.06 + breath * 0.042 - bite * 0.152 + growth * 0.23 - crouch * 0.19 + roar * 0.37 - bow * 0.35 - punch * .3
+      - .34 * f.bite + .5 * f.up - .3 * f.slam - .4 * f.ram
+    skull.rotation.z = -0.045 - chest.rotation.z * 0.27 + 0.05 * bite + .3 * f.up - .1 * f.bite
+    skull.rotation.y = idle ? 0.08 * breath - 0.24 : lean * -0.19 - .38 * twist - .42 * f.bite * f.side
+    jaw.rotation.z = -0.19 * bite - growth * 0.22 - slam * 0.21 - roar * 0.54 - punch * .3 - .58 * f.gape + 0.019 * Math.sin(clock * 4)
     tail.forEach((b, i) => {
       const flick = Math.sin(t * 2 * Math.PI - i * .54) * twist + lash * (1.25 - .27 * i)
       b.rotation.y = Math.sin((idle ? clock * 1.6 : phase) - i * .92) * .179 + lean * .21 + flick * .62
       b.rotation.z = Math.cos(phase * 2 - i * .75) * .042 + jump * .067 - crouch * .045 +
-        drag * (i === 0 ? .32 : .2) - (.09 + .22 * loft) * Math.abs(lash) - .19 * arc
+        drag * (i === 0 ? .32 : .2) - (.09 + .2 * f.ram) * Math.abs(lash) - .19 * arc + .22 * f.up - .2 * f.slam
     })
 
     legs.forEach(({ thigh, shin, hock, toes, upper, lower, ankle, bind }, i) => {
@@ -296,5 +325,6 @@ export function createRex(root: T.Group, color: T.Texture, normal: T.Texture, ro
   function tailTip(out: T.Vector3) {
     return tail[2].localToWorld(out.set(-.15, 0, 0))
   }
-  return { root, pose, equip, weather, echo, reshape, crown, tailTip }
+  function snout(out: T.Vector3) { return skull.localToWorld(out.set(.12, .02, 0)) }
+  return { root, pose, swing, snout, equip, weather, echo, reshape, crown, tailTip }
 }

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { approachLead, bend, ford, length, obstacleX, powers, surface, wet, type Event, type Run } from './run'
+import { approachLead, bend, ford, length, obstacleX, powers, surface, wet, type Event, type Run, type Thing } from './run'
 import type { Atmosphere } from './atmosphere'
 import { poolHeight, random } from './ground'
 import { propTile, type PropTile } from './materials'
@@ -11,6 +11,13 @@ const tailColours = { metal: 0xffcb68, water: 0x8dfff5, clay: 0xff995b, stone: 0
 
 // A strip through the actual tail-tip positions. Keep samples in journey
 // coordinates so the whole trail crosses a section seam with the runner.
+// Which end of him is leaving a mark in the air.
+function swinging(run: Run) {
+  const act = run.fight?.act
+  if (!act || run.time - act.at > .42) return
+  return act.blow === 'left' || act.blow === 'right' ? 'tail' : act.blow === 'up' ? 'up' : undefined
+}
+
 function tailTrail(scene: T.Scene) {
   const count = 24, samples = Array.from({ length: count }, () => new T.Vector3())
   const ages = new Float64Array(count)
@@ -29,12 +36,16 @@ function tailTrail(scene: T.Scene) {
   strip.frustumCulled = false
   strip.visible = false
   scene.add(strip)
-  let used = 0
+  let used = 0, before = 0, along = 0
   const ink = new T.Color()
-  function reset() { used = 0; strip.visible = false }
-  function draw(run: Run, tip: T.Vector3 | undefined) {
+  function reset() { used = along = 0; strip.visible = false }
+  // `swung`: the mark of a blow hangs in the air around him instead of streaming out behind.
+  function draw(run: Run, tip: T.Vector3 | undefined, swung = false) {
     if (!run.lines || run.hit || run.finished || run.swing || run.diving) return reset()
-    const offset = run.levelDistance - run.at
+    const offset = run.levelDistance - run.at, moved = run.levelDistance - before
+    before = run.levelDistance
+    if (swung !== !!along) { used = 0; along = swung ? .9 : 0 }
+    if (along && moved > 0 && moved < 4) for (let i = 0; i < used; i++) samples[i].z -= moved * along
     // As long as he is: a full-length ribbon behind a knee-high Rex is just a loose string.
     const keep = .28 * Math.min(1, .12 + .88 * run.size)
     while (used && run.time - ages[used - 1] > keep) used--
@@ -46,20 +57,20 @@ function tailTrail(scene: T.Scene) {
       }
       samples[0].copy(tip).z -= offset
       ages[0] = run.time
-      ink.setHex(run.lines.live ? tailColours[run.lines.surface] : 0xffd476)
+      ink.setHex(run.lines.live ? tailColours[run.lines.surface] : swung ? 0xffe3b4 : 0xffd476)
     }
     strip.visible = used > 1
     if (!strip.visible) return
     const strength = run.lines.live ? .35 + .65 * T.MathUtils.smoothstep(run.lines.until - run.time, 0, 1) : 1
     for (let i = 0; i < used; i++) {
-      const p = samples[i], before = samples[Math.max(0, i - 1)], after = samples[Math.min(used - 1, i + 1)]
+      const p = samples[i], newer = samples[Math.max(0, i - 1)], after = samples[Math.min(used - 1, i + 1)]
       const fade = 1 - (run.time - ages[i]) / keep
-      const dx = after.x - before.x, dz = after.z - before.z
+      const dx = after.x - newer.x, dz = after.z - newer.z
       const width = (.1 + .23 * Math.sin(fade * Math.PI)) * run.size / Math.max(.01, Math.hypot(dx, dz))
       for (const side of [-1, 0, 1]) {
         const n = i * 3 + side + 1
         positions.setXYZ(n, p.x + dz * side * width, p.y, p.z + offset - dx * side * width)
-        colours.setXYZW(n, ink.r, ink.g, ink.b, side ? 0 : .86 * fade * strength)
+        colours.setXYZW(n, ink.r, ink.g, ink.b, side ? 0 : (swung ? .6 : .86) * fade * strength)
       }
     }
     geometry.setDrawRange(0, (used - 1) * 12)
@@ -177,7 +188,8 @@ function tire() {
 }
 
 export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Material, air: Atmosphere,
-  maps: Record<string, T.Texture>, tailTip: (out: T.Vector3) => T.Vector3) {
+  maps: Record<string, T.Texture>, tailTip: (out: T.Vector3) => T.Vector3,
+  snout: (out: T.Vector3) => T.Vector3) {
   const trail = tailTrail(scene), tip = new T.Vector3()
   const ripples = [0, 1].map(() => {
     const ring = new T.Mesh(new T.RingGeometry(.91, 1, 36).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({
@@ -295,6 +307,15 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
   wave.visible = false
   scene.add(wave)
   let life = 0
+  // The ring a named move or a slam leaves on the road: how wide, and how fast.
+  let quake = 0
+  function ring(run: Run, s: number, x: number, lift: number, wide: number, colour: number) {
+    wave.material.color.setHex(colour)
+    wave.position.set(bend(s) + x, run.ground(s, x) + lift, -s)
+    wave.rotation.x = -Math.PI / 2 + Math.atan((run.ground(s + 2, x) - run.ground(s - 2, x)) / 4)
+    life = 1
+    quake = wide
+  }
   const ward = new T.Mesh(new T.SphereGeometry(1, 24, 15), new T.ShaderMaterial({
     transparent: true, depthWrite: false, blending: T.AdditiveBlending,
     uniforms: { strength: { value: 0 } },
@@ -389,7 +410,32 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
       }
     }
   }
-  function emit(run: Run, { cue, item, piece, power, side = 1, at, tail, sweep }: Event) {
+  // Something big in the air: torn loose, hit again, and brought down.
+  function fling(run: Run, cue: 'toss' | 'juggle' | 'slam', side: number, at: number, lift: number, heavy: boolean, item?: Thing) {
+    const prop = run.fight?.prop, place = prop && run.fight!.place(run, prop)
+    const s = cue === 'slam' ? at : run.at + (place?.ds ?? 3), x = cue === 'slam' ? side : run.x + (place?.x ?? 0)
+    const px = bend(s) + x, py = cue === 'slam' ? run.ground(s, T.MathUtils.clamp(x, -6, 6)) + .3 + .3 * lift : run.ground(run.at, run.x) + run.y + (place?.y ?? 1)
+    const big = .6 + .3 * run.size, forward = -run.speed * .82
+    const dust = air.rain > .5 ? 0xaeb4ac : 0xd8bd97
+    if (cue === 'slam') {
+      if (heavy) ring(run, s, T.MathUtils.clamp(x, -5, 5), .2, 7 + 2 * run.size, 0xffd9a0)
+      for (let i = 0; i < (heavy ? 12 : 6) * density; i++) {
+        const a = i * 2.4
+        clouds.spawn(px, py, -s, Math.cos(a) * 7, 1.5 + rand() * 2, Math.sin(a) * 6 + forward * .5, 1.5 * big, 1.2 * big, 1, .55, dust)
+      }
+    }
+    const n = (cue === 'slam' ? heavy ? 46 : 20 : cue === 'toss' ? 20 : 16) * density
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.4, v = (cue === 'slam' ? 6 : 3.4) * (.6 + rand() * .9), dx = Math.cos(a) * v, dy = 2 + rand() * (cue === 'slam' ? 9 : 5), dz = Math.sin(a) * v + forward
+      const r = (.06 + rand() * .11) * big
+      if (item && i % 3 === 0) glitter.spawn(px, py, -s, dx * 1.5, dy, dz, .06, .1, .2, .4, i % 2 ? 0xe9fbff : 0xffd98a)
+      else if (item) fragments.spawn(px, py, -s, dx, dy, dz, r, r * .5, r * 1.4, .7, [0xd8a32c, 0x3b4240, 0x8d9b98][i % 3])
+      else if (i % 2) planks.spawn(px, py, -s, dx, dy, dz, .5 * big, .05 * big, .11 * big, .6, 0xffb069)
+      else bits.spawn(px, py, -s, dx, dy, dz, .09 * big, .12 * big, .1 * big, .5, i % 3 ? 0xc98a4c : 0xffd9a0)
+    }
+  }
+
+  function emit(run: Run, { cue, item, piece, power, side = 1, at, tail, sweep, combo, lift = 0, heavy }: Event) {
     if (piece) return burst(run, piece)
     if (cue === 'gild' && item) {
       const x = bend(item.s) + obstacleX(item, item.s - run.at), y = run.ground(item.s, item.x) + (item.kind === 'arch' ? 2.8 : item.kind === 'low' ? .5 : 1.3)
@@ -481,15 +527,33 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
       }
       return
     }
-    if (sweep) {
-      if (air.quiet || !sweep.target) return
-      if (sweep.shot === 'Drop Shot' || sweep.finisher === 'Shockwave') {
-        wave.material.color.setHex(sweep.finisher ? 0x9ef5ff : 0xffbf57)
-        const s = run.at + (sweep.finisher ? 5 : 0)
-        wave.position.set(bend(s) + run.x, run.ground(s, run.x) + (sweep.finisher ? .42 : .12), -s)
-        wave.rotation.x = -Math.PI / 2 + Math.atan((run.ground(s + 2, run.x) - run.ground(s - 2, run.x)) / 4)
-        life = 1
+    if (cue === 'combo') {
+      if (combo !== 'Chakri' && combo !== 'Double Whip') return
+      // The wind off his tail, rolling out along the road with whatever was lying on it.
+      const wet = air.rain > .5
+      for (let i = 0; i < 34 * density; i++) {
+        const a = i * 2.4, v = (5 + rand() * 4) * (.7 + .3 * run.size), cos = Math.cos(a), sin = Math.sin(a), r = 1.1 * run.size
+        const x = bend(run.at) + run.x + cos * r, z = -run.at + sin * r, y = run.ground(run.at, run.x)
+        if (i % 2) clouds.spawn(x, y + .3, z, (cos - .5 * sin * side) * v, .6, (sin + .5 * cos * side) * v - run.speed * .8, .8 + .7 * run.size, .5 + .45 * run.size, 1, .5, wet ? 0xaeb4ac : 0xd8bd97)
+        else florets.spawn(x, y + .2, z, (cos - sin * side) * v * 1.3, 1.5 + rand() * 3, (sin + cos * side) * v - run.speed * .8, .1, .05, .1, .7, [0x8a6a3c, 0xb5602a, 0x6f7a3c][i % 3])
       }
+      return
+    }
+    if (cue === 'toss' || cue === 'juggle' || cue === 'slam') return fling(run, cue, side, at ?? 0, lift, !!heavy, item)
+    if (sweep) {
+      if (sweep.blow === 'down' ? air.quiet : air.quiet || !sweep.target) return
+      if (sweep.blow === 'down') {
+        ring(run, run.at + 1, run.x, .2, sweep.strong ? 12 + 2 * run.size : 5 + 2 * run.size, sweep.strong ? 0xffd9a0 : 0xe8c79a)
+        // The road jumps with him.
+        for (let i = 0; i < (sweep.strong ? 46 : 22) * density; i++) {
+          const a = i * 2.4, v = 4 + rand() * 7, r = (.05 + rand() * .09) * (.7 + .4 * run.size)
+          fragments.spawn(bend(run.at) + run.x + Math.cos(a) * run.size, run.ground(run.at, run.x) + .1, -run.at - 1 + Math.sin(a) * run.size,
+            Math.cos(a) * v, 3 + rand() * 6, Math.sin(a) * v - run.speed * .8, r, r, r, .55, i % 3 ? 0x8f8577 : 0xc7b496)
+          if (i % 4 === 0) clouds.spawn(bend(run.at) + run.x + Math.cos(a) * run.size, run.ground(run.at, run.x) + .3, -run.at - 1,
+            Math.cos(a) * 7, 1, Math.sin(a) * 5 - run.speed * .6, 1 + .8 * run.size, .7 + .5 * run.size, 1, .45, air.rain > .5 ? 0xaeb4ac : 0xd8bd97)
+        }
+      }
+      if (!sweep.target) return
       const n = (sweep.heavy ? 42 : 20) * density
       for (let i = 0; i < n; i++) {
         const t = i / n, s = run.at + t * (sweep.target.s - run.at)
@@ -670,6 +734,7 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
       wave.position.set(x, y + 0.17, -run.at)
       wave.rotation.x = -Math.PI / 2 + Math.atan((run.ground(run.at + 2, run.x) - run.ground(run.at - 2, run.x)) / 4)
       life = 1
+      quake = 0
       for (let i = 0; i < 48 * density; i++) {
         const a = i * 2.4, xSpeed = Math.cos(a) * run.reach, zSpeed = Math.sin(a) * run.reach
         bits.spawn(x, y + 0.09, -run.at, xSpeed * 4, 1 + rand() * (tidal ? 11 : 5), zSpeed * 4,
@@ -759,16 +824,17 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
         }
       }
       if (reduced || (run.level === 29 && run.storyDistance > 1675)) trail.reset()
-      else if (line && (line.move || line.live || (run.cargo && run.time - run.cargo.swung < .32)) &&
+      else if (swinging(run) === 'up' && !run.hit && !run.finished) trail.draw(run, snout(tip), true)
+      else if (line && (line.move || line.live || swinging(run) || (run.cargo && run.time - run.cargo.swung < .32)) &&
         !run.diving && !run.nearCollapse && !run.hit && !run.finished) {
         tailTip(tip)
-        const scrape = line.live && !run.y && (!run.cargo || run.time - run.cargo.swung >= .32)
+        const scrape = line.live && !run.y && !swinging(run) && (!run.cargo || run.time - run.cargo.swung >= .32)
         if (scrape) {
           const s = -tip.z
           tip.y = run.ground(s, tip.x - bend(s)) + .11
           if (run.inPool) tip.y = Math.max(tip.y, poolHeight(run) + .09)
         }
-        trail.draw(run, tip)
+        trail.draw(run, tip, !!swinging(run) && !line.live)
         if (dt > 0 && (scrape || line.move === 'chakri') && rand() < dt * 42 * density) {
           const kind = line.move === 'chakri' ? 'flowers' : line.surface
           const dust = kind === 'water' ? spray : kind === 'metal' ? glitter : kind === 'flowers' ? florets : bits
@@ -776,23 +842,8 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
             .077, kind === 'metal' ? .036 : .11, kind === 'metal' ? .32 : .066, .34, tailColours[kind])
         }
       } else trail.draw(run, undefined)
-      const special = run.cargo?.special
-      if (special && !air.quiet && dt > 0) {
-        const t = (run.time - special.start) / .53
-        const shock = special.name === 'Shockwave', fruit = special.name === 'Fruit Storm'
-        if (t < 1) for (let i = 0; i < 180 * density * dt; i++) {
-          const a = shock ? rand() * Math.PI * 2 : t * Math.PI * 4 + rand() * .49
-          const radius = shock ? 8 * t : 3.5
-          const offset = radius * Math.cos(a) * special.side
-          const s = run.at + 3.5 + radius * Math.sin(a)
-          const y = run.ground(s, offset) + (shock ? .16 : fruit ? 4.3 : .5 + t * 2.9)
-          const pool = fruit ? florets : glitter
-          pool.spawn(bend(s) + offset, y, -s, offset * .91, fruit ? -5 : 1 + rand() * 4, -11,
-            .08, .1, shock ? .57 : .24, .29, fruit ? 0xff5e36 : shock || special.name === 'Boomerang' ? 0xa0fff8 : 0xffcf56)
-        }
-      }
-      if (run.cargo && !air.quiet && dt > 0) for (const { load, front, heavy, flight, shot, delayUntil } of run.cargo.waves) {
-        if (!heavy || flight || delayUntil !== undefined || shot === 'Gully Six') continue
+      if (run.cargo && !air.quiet && dt > 0) for (const { load, front, heavy, delayUntil } of run.cargo.waves) {
+        if (!heavy || delayUntil !== undefined || load.bonus === 'sling') continue
         const side = load.side, x = bend(front) + side * 4.15, y = run.ground(front, side * 4.15)
         const water = load.reaction === 'water'
         if (water) clouds.spawn(x, y + .47, -front, side * 3, 2, -19, 2, 1.8, 1, .27, 0xaeecff)
@@ -847,11 +898,10 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
             0.06, 0.06, 0.24, 0.23, spray ? 0xe8ffff : 0xffc111)
         }
       }
-      const shockwave = special?.name === 'Shockwave'
-      life = Math.max(0, life - dt * (shockwave ? 1.85 : 2.8))
+      life = Math.max(0, life - dt * (quake ? 2 : 2.8))
       wave.visible = life > 0
-      wave.scale.setScalar(shockwave ? (1 - life * life) * 10 : (1 - life ** 3) * run.reach)
-      wave.material.opacity = life * 0.85
+      wave.scale.setScalar((1 - (quake ? life * life : life ** 3)) * (quake || run.reach))
+      wave.material.opacity = life * (quake ? .42 : .85)
       if (air.quiet) {
         colours.reset()
         glitter.reset()

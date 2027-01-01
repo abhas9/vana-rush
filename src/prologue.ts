@@ -1,4 +1,5 @@
 import { Cargo } from './cargo.ts'
+import { Fight, type Blow } from './fight.ts'
 import { Growth, largest, sizes } from './growth.ts'
 import { length, Run, step } from './run.ts'
 import { SmashLane } from './smash.ts'
@@ -25,7 +26,7 @@ export class Prologue extends Run {
   readonly ruins: Ruin[] = []
   readonly meteors: Meteor[] = []
   taps = 0
-  private queued = 0
+  private readonly queued: { blow: Blow; upgrade: boolean }[] = []
   private readonly waves: { front: number; end: number }[] = []
 
   constructor() {
@@ -43,6 +44,7 @@ export class Prologue extends Run {
     this.smash.pieces.length = this.smash.pins.length = 0
     this.lines = new TailLines()
     this.cargo = new Cargo()
+    this.fight = new Fight()
     this.growth = new Growth()
     this.growth.bulk = 1e6
     this.growth.tier = sizes.length - 1
@@ -69,23 +71,29 @@ export class Prologue extends Run {
   override get finished() { return this.at >= tearAt }
   // Wait for the first tap. After that the whole thing runs at full speed.
   override get timeScale() { return this.taps || this.at < start + 9 ? 1 : .16 }
-  override tap() { this.queued++ }
+  override attack(blow: Blow, upgrade = false) { this.queued.push({ blow, upgrade }) }
+  override tap() { this.attack('bite') }
   override hold() {}
-  override jump() { this.queued++ }
-  override stomp() { this.queued++ }
-  override swipeDown() { this.queued++ }
+  override jump(_tricks = true, upgrade = false) { this.attack('up', upgrade) }
+  override stomp() {}
+  override swipeDown(upgrade = false) { this.attack('down', upgrade) }
 
   override step(steer: number): undefined {
     super.step(steer * .55, false, this.taps > 0)
     this.energy = 1
-    while (this.queued) {
-      this.queued--
-      this.taps++
+    for (const { blow, upgrade } of this.queued) {
+      if (!upgrade) this.taps++
+      const side = blow === 'left' ? -1 : blow === 'right' ? 1 : this.taps % 2 ? 1 : -1
+      this.fight!.act = { blow, at: this.time, side }
+      if (upgrade) continue
       this.waves.push({ front: this.at + 1, end: this.at + reach })
-      this.cargo!.swung = this.time
-      this.cargo!.side = this.taps % 2 ? 1 : -1
-      this.events.push({ cue: 'pound', side: this.cargo!.side, at: .3 })
+      if (blow === 'bite') {
+        this.cargo!.swung = this.time
+        this.cargo!.side = side
+      }
+      this.events.push({ cue: 'pound', side, at: .3 })
     }
+    this.queued.length = 0
     for (const wave of this.waves) wave.front += 78 * step
     for (const ruin of this.ruins) {
       if (ruin.s > this.at + reach) break

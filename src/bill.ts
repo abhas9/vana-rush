@@ -41,6 +41,8 @@ export class Bill {
   total = 0
   // How much of the landmark came down, 0 to 1.
   part = 0
+  combos = 0
+  flair = 0
   private readonly counts = new Map<Good, number>()
 
   add(good: Good | undefined, count = 1) {
@@ -50,7 +52,13 @@ export class Bill {
   }
 
   read(run: Run) {
-    for (const { cue, item, piece } of run.events) {
+    for (const { cue, item, piece, at = 0 } of run.events) {
+      if (cue === 'combo' && at) {
+        const cost = 12_000 + 3_000 * Math.min(40, at)
+        this.combos++
+        this.flair += cost
+        this.total += cost
+      }
       if (piece) this.add(piece.kind)
       else if (cue === 'smash') this.add('gate')
       // A red obstacle he bounced off isn't on the bill. One he outgrew is.
@@ -65,7 +73,8 @@ export class Bill {
 
   lines(level: number, most = 7): BillLine[] {
     const rows: BillLine[] = [...this.counts].map(([good, count]) => ({ label: goods[good][0], count, cost: goods[good][1] * count }))
-      .sort((a, b) => b.cost - a.cost)
+    if (this.combos) rows.push({ label: this.combos > 1 ? 'combos' : 'combo', count: this.combos, cost: this.flair })
+    rows.sort((a, b) => b.cost - a.cost)
     const shown = rows.slice(0, rows.length > most ? most - 1 : most)
     const rest = rows.slice(shown.length)
     if (rest.length) shown.push({ label: 'baaki sab', count: rest.reduce((n, r) => n + r.count, 0), cost: rest.reduce((n, r) => n + r.cost, 0) })

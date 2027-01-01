@@ -47,8 +47,8 @@ test('every size is a gear up, and he is never slower than when he started', () 
     for (let i = 0; i < 90; i++) run.step(0, false)
     return run.speed
   })
-  for (let tier = 2; tier < pace.length; tier++) assert.ok(pace[tier] > pace[tier - 1] * 1.03, pace.map(Math.round).join(' '))
-  assert.ok(pace.at(-1)! > pace[1] * 1.45)
+  for (let tier = 2; tier < pace.length; tier++) assert.ok(pace[tier] > pace[tier - 1] * 1.02, pace.map(Math.round).join(' '))
+  assert.ok(pace.at(-1)! > pace[1] * 1.3)
   assert.equal(new Run().gear, 1)
 })
 
@@ -91,7 +91,8 @@ test('cracked things break for a tap or for Rush, can still be dodged, and hurt 
     }
     let early = 0
     assert.deepEqual(play((run, gap) => { if (gap < 50 && !early++) run.tap(-1) }), [0, 1], `${kind}: tap far too early`)
-    if (kind === 'low') assert.deepEqual(play((run, gap) => { if (gap < .36 * run.speed && !run.y && gap > 4) run.jump() }), [0, 0])
+    // A jump is an uppercut: it takes the spikes with it. Holding Duck just goes under.
+    if (kind === 'low') assert.deepEqual(play((run, gap) => { if (gap < .36 * run.speed && !run.y && gap > 4) run.jump() }), [1, 0])
     if (kind === 'arch') assert.deepEqual(play((_, gap) => gap < 20), [0, 0])
   }
 })
@@ -226,7 +227,7 @@ test('he hits the landmark flat out, then taps finish it, and it always ends', (
   const [giant, small, idle] = totals
   assert.deepEqual(totals.map(t => t.down), [true, false, false])
   assert.ok(giant.impact > 34, `${giant.impact} m/s`)
-  assert.ok(giant.blows >= 4 && giant.blows <= 7, `${giant.blows} blows`)
+  assert.ok(giant.blows >= 12 && giant.blows <= 22, `${giant.blows} blows`)
   assert.ok(Math.abs(giant.share - 1) < .01)
   assert.ok(small.share < .6 && idle.share > .3 && idle.share < .5, 'the hit alone does nearly half')
 })

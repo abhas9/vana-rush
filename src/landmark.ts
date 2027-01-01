@@ -421,7 +421,7 @@ export function createLandmark(scene: T.Scene, maps: Record<string, T.Texture>, 
     settled = false
   }
 
-  function cue(run: Run, { cue, side = 1, at = 0 }: Event) {
+  function cue(run: Run, { cue, side = 1, at = 0, blow, combo }: Event) {
     if (!run.finale || (cue !== 'ram' && cue !== 'pound' && cue !== 'topple' && cue !== 'through')) return
     if (current !== run) build(run)
     const reach = Math.min(tall * .72, 1.55 * run.size + 1.2)
@@ -441,14 +441,18 @@ export function createLandmark(scene: T.Scene, maps: Record<string, T.Texture>, 
     }
     if (cue === 'pound') {
       settled = false
-      const x = side * (.9 + Math.random() * Math.min(half - 2, 2.2 * run.size)), y = reach * (.45 + .55 * Math.random())
+      // It gives way where he hit it: a whip takes the side, an uppercut the top, a slam the base.
+      const wide = Math.min(half - 2, 2.2 * run.size), low = blow === 'down', high = blow === 'up'
+      const x = blow === 'left' || blow === 'right' ? side * (.5 * half + .4 * wide * Math.random()) : side * (low || high ? .3 : 1) * (.9 + Math.random() * wide)
+      const y = low ? .6 + Math.random() : high ? Math.min(tall * .96, reach * 1.35) : reach * (.45 + .55 * Math.random())
       const near = chunks.filter(c => c.state === 'fixed').map(c => ({ c, d: Math.hypot(c.home.x - x, c.home.y - y) + (c.barrier ? 0 : .4) })).sort((a, b) => a.d - b.d)
-      for (const { c, d } of near) if (d < 5) c.kick = Math.max(c.kick, 1 - d / 5)
+      const shake = combo ? 11 : low ? 8 : 5
+      for (const { c, d } of near) if (d < shake) c.kick = Math.max(c.kick, (combo ? 1.5 : 1) * (1 - d / shake))
       const loose = Math.floor(at * .34 * chunks.length) - chunks.filter(c => c.state !== 'fixed').length
-      for (const { c } of near.slice(0, Math.max(1, Math.min(loose, 9)))) {
-        release(c, (c.home.x - x) * 1.7 + (Math.random() - .5) * 4, 1.5 + Math.random() * 4.5, 2 + Math.random() * 5)
+      for (const { c } of near.slice(0, combo ? Math.max(9, loose) : Math.max(blow && blow !== 'bite' ? 3 : 1, Math.min(loose, 9)))) {
+        release(c, (c.home.x - x) * 1.7 + (Math.random() - .5) * 4, (high ? 5 : 1.5) + Math.random() * (combo ? 8 : 4.5), combo ? -4 - Math.random() * 9 : 2 + Math.random() * 5)
       }
-      for (let i = 0; i < 5; i++) puff(x + Math.random() * 2 - 1, y + Math.random() - .5, 1.6, 1.7 + Math.random() * 1.6, .55 + Math.random() * .3, Math.random() * 4 - 2, 1, 2.4)
+      for (let i = 0; i < (combo ? 12 : 5); i++) puff(x + Math.random() * 2 - 1, y + Math.random() - .5, 1.6, 1.7 + Math.random() * 1.6, .55 + Math.random() * .3, Math.random() * 4 - 2, 1, 2.4)
       return
     }
     const all = cue === 'topple'

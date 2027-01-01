@@ -16,20 +16,23 @@ function roll(beta: number, gamma: number) {
   return Math.asin(sideways) / rad * (angle === 180 || angle === 270 || angle === -90 ? -1 : 1)
 }
 
+type Way = 'up' | 'down' | 'left' | 'right'
 interface Finger {
   x: number
   y: number
   start: number
   down: number
   dragging: boolean
-  // A loose wheel has to tell a tap from a hold. Every other press lands at once.
-  waiting: boolean
+  // Sideways is a tail whip, unless this is the thumb that steers.
+  free: boolean
   held: boolean
   rush: boolean
-  // The last swipe, so one thumb can jump, stomp and jump again without lifting.
-  swiped: -1 | 0 | 1
+  // The last swipe, so one thumb can string them together without lifting.
+  swiped?: Way
   swipedAt: number
-  trail: { t: number; y: number }[]
+  // How far that swipe got before the thumb turned back.
+  turn: { t: number; x: number; y: number }
+  trail: { t: number; x: number; y: number }[]
 }
 
 export class MobileControls {
@@ -151,27 +154,26 @@ export class MobileControls {
   }
 
   begin(e: PointerEvent, run: Run) {
-    const waiting = !run.y && !!run.cargo?.rally
+    // In Touch the first thumb steers and the second one fights. At the landmark there is nothing to steer.
+    const free = !!run.fight && (e.pointerType === 'mouse' || this.scheme !== 'touch' || run.arrived || [...this.fingers.values()].some(f => f.dragging))
     this.fingers.set(e.pointerId, {
-      x: e.clientX, y: e.clientY, start: run.x, down: e.timeStamp, dragging: false, waiting,
-      held: false, rush: false, swiped: 0, swipedAt: -Infinity, trail: [{ t: e.timeStamp, y: e.clientY }],
+      x: e.clientX, y: e.clientY, start: run.x, down: e.timeStamp, dragging: false, free,
+      held: false, rush: false, swipedAt: -Infinity, turn: { t: 0, x: 0, y: 0 }, trail: [{ t: e.timeStamp, x: e.clientX, y: e.clientY }],
     })
-    if (!waiting) this.tap(run)
-  }
-
-  private tap(run: Run, heavy = false) {
-    run.tap(run.y ? run.tailTap?.takeoff : run.lines?.takeoff, heavy)
+    run.tap(run.y ? run.tailTap?.takeoff : run.lines?.takeoff)
   }
 
   move(e: PointerEvent, run: Run) {
-    const finger = this.fingers.get(e.pointerId)
-    if (!finger || !this.gestures || e.pointerType === 'mouse') return
+    const finger = this.fingers.get(e.pointerId), mouse = e.pointerType === 'mouse'
+    if (!finger || (mouse ? !run.fight : !this.gestures)) return
     const dx = e.clientX - finger.x, dy = e.clientY - finger.y
-    const steers = this.scheme === 'touch'
-    if (!finger.dragging && this.swipe(finger, e, dx, dy, steers)) {
-      finger.waiting = false
-      if (finger.swiped < 0) run.jump(false)
-      else run.swipeDown()
+    const steers = this.scheme === 'touch' && !finger.free && !mouse
+    // The press has already bitten. Its first swipe turns that bite into something bigger.
+    const first = !finger.swiped
+    if (!finger.dragging && this.swipe(finger, e, dx, dy, steers, mouse)) {
+      if (finger.swiped === 'up') run.jump(false, first)
+      else if (finger.swiped === 'down') run.swipeDown(first)
+      else run.swipe(finger.swiped === 'left' ? -1 : 1, first)
     } else if (steers && !finger.swiped && (finger.dragging || (Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(dy)))) {
       finger.dragging = true
       const width = clamp(innerWidth * 0.26, 86, 125)
@@ -181,30 +183,49 @@ export class MobileControls {
 
   // The first swipe of a touch only needs distance. After that the thumb is
   // still down, so it has to be a flick: drifting back to rest isn't a stomp.
-  private swipe(finger: Finger, e: PointerEvent, dx: number, dy: number, steers: boolean) {
+  private swipe(finger: Finger, e: PointerEvent, dx: number, dy: number, steers: boolean, mouse: boolean) {
     const { trail } = finger, now = e.timeStamp
-    trail.push({ t: now, y: e.clientY })
+    trail.push({ t: now, x: e.clientX, y: e.clientY })
     while (trail.length > 2 && now - trail[0].t > 90) trail.shift()
-    let way: -1 | 1
-    if (!finger.swiped) {
-      if (Math.abs(dy) < 18 || Math.abs(dy) < Math.abs(dx) * (steers ? 1.1 : .7)) return false
-      way = dy < 0 ? -1 : 1
-    } else {
-      if (now - finger.swipedAt < 110) return false
-      const flick = e.clientY - trail[0].y, dt = Math.max(16, now - trail[0].t)
-      if (Math.abs(flick) < 24 || Math.abs(flick) / dt < .42) return false
-      way = flick < 0 ? -1 : 1
-      // The tail end of the same swipe.
-      if (way === finger.swiped && now - finger.swipedAt < 240) return false
+    const again = !!finger.swiped
+    if (again) {
+      // Measure from where the thumb turned round, so a fast scribble counts every stroke.
+      const { turn, swiped } = finger, x = e.clientX - turn.x, y = e.clientY - turn.y
+      if ((swiped === 'left' ? -x : swiped === 'right' ? x : swiped === 'up' ? -y : y) >= 0) finger.turn = { t: now, x: e.clientX, y: e.clientY }
+      const from = finger.free && now - finger.turn.t < 170 ? finger.turn : trail[0]
+      dx = e.clientX - from.x
+      dy = e.clientY - from.y
+      if (now - finger.swipedAt < 45 || Math.hypot(dx, dy) / Math.max(16, now - from.t) < .42) return false
     }
+    // Jumping and ducking keep him alive, so a sloppy diagonal is always one of those.
+    const upright = (again && !finger.free) || Math.abs(dy) >= Math.abs(dx) * (steers ? 1.1 : .7)
+    let way: Way
+    if (upright) {
+      // A mouse wanders while it clicks. It has keys for these.
+      if (mouse) return false
+      if (again) {
+        // A thumb hooks back after a flick. Don't turn the end of a jump into a Stomp.
+        const flick = e.clientY - trail[0].y
+        if (now - finger.swipedAt < 110 || Math.abs(flick) < 24 || Math.abs(flick) / Math.max(16, now - trail[0].t) < .42) return false
+      } else if (Math.abs(dy) < 18) return false
+      way = dy < 0 ? 'up' : 'down'
+    } else {
+      if (!finger.free || Math.abs(dx) < (mouse ? 44 : again ? 26 : 22)) return false
+      // A thumb resting on Rush creeps sideways. That isn't a whip either.
+      if (!again && now - finger.down > 380 && Math.abs(e.clientX - trail[0].x) / Math.max(16, now - trail[0].t) < .42) return false
+      way = dx < 0 ? 'left' : 'right'
+    }
+    // The tail end of the same swipe.
+    if (way === finger.swiped && now - finger.swipedAt < 240) return false
     finger.swiped = way
     finger.swipedAt = now
+    finger.turn = { t: now, x: e.clientX, y: e.clientY }
     trail.length = 0
-    trail.push({ t: now, y: e.clientY })
+    trail.push({ t: now, x: e.clientX, y: e.clientY })
     return true
   }
 
-  // Once per frame: a thumb that stays down is a Rush, and finishes the cart it hit.
+  // Once per frame: a thumb that stays down is a Rush, and a headbutt at the end of a string.
   tick(run: Run, now: number) {
     if (!this.gestures) return
     for (const finger of this.fingers.values()) {
@@ -212,16 +233,12 @@ export class MobileControls {
       if (age >= holdMs && !finger.dragging) finger.rush = true
       if (finger.held || age < heavyMs || finger.dragging || finger.swiped) continue
       finger.held = true
-      if (finger.waiting) this.tap(run, true)
-      else run.hold()
-      finger.waiting = false
+      run.hold()
     }
   }
 
   release(e: PointerEvent, run: Run) {
     this.move(e, run)
-    const finger = this.fingers.get(e.pointerId)
-    if (finger?.waiting && !finger.dragging) this.tap(run)
     this.end(e.pointerId)
   }
 

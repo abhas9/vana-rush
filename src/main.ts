@@ -17,6 +17,7 @@ import { chapterAt, chapters, completeLevel, finishDistance, levels, levelsPerCh
 import { makers } from './makers'
 import { playFilm } from './film'
 import { rupees, parseDare, type Dare } from './bill'
+import { combos, type Blow } from './fight'
 import { shareBill } from './billCard'
 
 const el = (id: string) => document.getElementById(id)!
@@ -61,6 +62,10 @@ let vibration = true
 let firstRun = true
 let taught = 0
 let shown = 0, bumped = 0
+let hitsShown = 0, moveShown = -1
+// The move this level is teaching, if there is one he hasn't landed yet.
+let coached: typeof combos[number] | undefined
+let coachedFor: Run | undefined
 let dare: Dare | undefined
 let prologueSeen = false
 let holdNoticeUntil = 0
@@ -170,6 +175,15 @@ function showJournal(page = mode === 'pause' ? 'guide' : run.safar ? 'tapes' : '
   text('rushHow', `${keys ? 'Hold Shift or the mouse. ' : thumbs ? 'Rest a thumb anywhere. ' : 'Hold the Rush button. '}He ploughs through carts. Smashing refills it.`)
   text('moves', keys ? 'A D to steer · Space to jump · S to duck, or stomp in the air' : thumbs
     ? `${mobile!.steering} to steer · Flick up to jump · Flick down to duck, or stomp in the air` : 'Stick to steer · Jump, Duck and Rush on the right')
+  el('strings').hidden = el('stringsTitle').hidden = !run.safar
+  el('strings').replaceChildren(...combos.map(({ name, string, does }) => {
+    const item = document.createElement('li'), title = document.createElement('b'), keys = document.createElement('i'), line = document.createElement('span')
+    title.textContent = name
+    keys.append(...string.map(blow => Object.assign(document.createElement('kbd'), { textContent: glyph(blow) })))
+    line.textContent = does
+    item.append(title, keys, line)
+    return item
+  }))
   el('vibration').hidden = !mobile || !navigator.vibrate || reduced.matches
   el('slowMotion').hidden = reduced.matches
   el('slowMotion').setAttribute('aria-pressed', String(slowMotion))
@@ -720,6 +734,8 @@ function change(next: Mode, clear?: LevelClear) {
   last = performance.now()
   accumulator = 0
   impactUntil = vibrateAfter = 0
+  el('combo').classList.remove('live')
+  el('string').hidden = true
   text('best', `${best} M`)
   if (mode !== 'play') {
     mobile?.reset()
@@ -809,6 +825,8 @@ async function play(resumeCheckpoint = false, safarLevel = nextLevel() ? run.lev
     const invite = run.kuan?.invite, route = run.raasta
     const opening = run.safar && !safarLevel && !journey.unlocked && !journey.tapes && !dare
     goalShown = false
+    hitsShown = 0
+    moveShown = -1
     shown = bumped = 0
     if (run.safar) {
       const before = run
@@ -1201,9 +1219,65 @@ function rideHud() {
   el('blow').hidden = !finale.ready
   document.body.classList.toggle('felling', finale.state !== 'road')
   if (finale.ready) {
-    text('blowText', mobile?.gestures === false ? 'Tap Jump!' : mobile ? 'Tap!' : 'Click!')
+    text('blowText', mobile?.gestures === false ? 'Smash!' : mobile ? 'Tap!' : 'Click!')
     el('blow').style.setProperty('--damage', `${Math.round(finale.damage * 100)}%`)
   }
+}
+
+// What each blow is called on the controls in use.
+function glyph(blow: Blow) {
+  const names: Record<Blow, string> = !mobile ? { bite: 'X', left: 'Q', right: 'E', up: 'Space', down: 'S', ram: 'Shift' }
+    : mobile.gestures ? { bite: 'Tap', left: '\u2190', right: '\u2192', up: '\u2191', down: '\u2193', ram: 'Hold' }
+    : { bite: 'Smash', left: '\u2190 Smash', right: '\u2192 Smash', up: 'Jump', down: 'Duck', ram: 'Rush' }
+  return names[blow]
+}
+
+// One new move a level, until he has landed them all. In Touch a whip takes a
+// second thumb, so the road never asks for one; the landmark can.
+function coach() {
+  coachedFor = run
+  const turn = combos.map((_, k) => (run.level + k) % combos.length)
+  const i = turn.find(k => !(taught & 256 << k) && (mobile?.scheme !== 'touch' || !combos[k].string.some(b => b === 'left' || b === 'right')))
+  coached = i === undefined ? undefined : combos[i]
+}
+
+// The string itself, each key lighting up as it lands.
+function stringHud(lesson?: typeof combos[number]) {
+  const node = el('string')
+  node.hidden = !lesson
+  if (!lesson) return
+  const done = run.fight!.progress(lesson.string, run.time), key = `${lesson.name}${done}`
+  if (node.dataset.key === key) return
+  node.dataset.key = key
+  const name = document.createElement('b')
+  name.textContent = lesson.name
+  node.replaceChildren(...lesson.string.map((blow, i) =>
+    Object.assign(document.createElement('kbd'), { textContent: glyph(blow), className: i < done ? 'done' : i === done ? 'next' : '' })), name)
+}
+
+// A count that climbs while the string is alive, and the name of anything worth naming.
+function comboHud() {
+  const fight = run.fight!, { move, hits } = fight, box = el('combo')
+  if (coachedFor !== run) coach()
+  box.classList.toggle('live', hits > 1 && fight.counting(run.time - .25))
+  if (hits !== hitsShown) {
+    hitsShown = hits
+    if (hits > 1) {
+      text('comboHits', String(hits))
+      if (!reduced.matches) el('comboHits').animate([{ transform: `scale(${1.5 + Math.min(.5, hits * .03)})`, color: '#fff' }, { transform: 'none' }],
+        { duration: 170, easing: 'cubic-bezier(.2,.9,.3,1)' })
+    }
+  }
+  if (move && move.at !== moveShown) {
+    moveShown = move.at
+    text('comboName', move.name)
+    for (const a of el('comboName').getAnimations()) a.cancel()
+    el('comboName').animate(reduced.matches ? [{ opacity: 1 }, { opacity: 1, offset: .8 }, { opacity: 0 }]
+      : [{ opacity: 0, transform: 'translateX(-.7em) skewX(-16deg) scale(1.7)' }, { opacity: 1, transform: 'skewX(-8deg)', offset: .13 },
+        { opacity: 1, transform: 'skewX(-8deg)', offset: .78 }, { opacity: 0, transform: 'translateX(.3em) skewX(-8deg)' }], { duration: 1150, fill: 'forwards' })
+  }
+  // Nothing to dodge here, so there is always a string on the table.
+  if (run.arrived) stringHud(run.finale!.state === 'wreck' ? coached ?? combos[(run.level * 2 + 1) % combos.length] : undefined)
 }
 
 function prologueHud(past: Prologue) {
@@ -1229,8 +1303,7 @@ function blessingHint(key: Power) {
 
 function hud() {
   const cargo = run.cargo
-  el('heavy').hidden = !mobile || mobile.gestures ||
-    !(run.crack || ((cargo?.rally || cargo?.shortcutCart(run)) && !run.y && !run.nearCollapse && !run.nearWell))
+  el('heavy').hidden = !mobile || mobile.gestures || !run.fight || run instanceof Prologue
   text('duckLabel', run.y ? 'Stomp' : 'Duck')
   el('duck').classList.toggle('air', !!run.y)
   if (run instanceof Prologue) return prologueHud(run)
@@ -1248,6 +1321,7 @@ function hud() {
   if (run.safar) {
     narrate()
     rideHud()
+    comboHud()
     if (run.arrived) {
       text('hint', '')
       lesson.hidden = choice.hidden = fork.hidden = chase.hidden = true
@@ -1317,6 +1391,7 @@ function hud() {
     hint.dataset.action = 'smash'
     hint.dataset.move = ''
     text('hint', 'Jugaad! Well save')
+    stringHud()
     lesson.hidden = choice.hidden = fork.hidden = true
     return
   }
@@ -1399,6 +1474,7 @@ function hud() {
   const cue = mobile?.gestures ? mobile.lesson(run, move, proximity, duckNow) : undefined
   if (run.kuan && run.nearWell && run.at <= run.kuan.well.s + 5 && (!move || move === 'smash')) {
     el('streaks').style.opacity = '0'
+    stringHud()
     return wellHud()
   }
   run.teachingTurn = !!cue?.endsWith('-left')
@@ -1431,6 +1507,10 @@ function hud() {
       arrow = undefined
     }
   }
+  // The string being taught gives way to anything he has to do to stay alive.
+  const quiet = !!coached && !label && !cue && !crack && !!cargo && !!(taught & 1) && run.time > 9 && choice.hidden && fork.hidden &&
+    !run.nearCollapse && !run.nearWell && (!next || move === 'smash') && !run.launched
+  stringHud(quiet && (cargo!.ready(run, 40) || run.fight!.progress(coached!.string, run.time)) ? coached : undefined)
   if (hint.dataset.action !== type) hint.dataset.action = type
   if (hint.dataset.move !== (arrow ?? '')) hint.dataset.move = arrow ?? ''
   text('hint', label)
@@ -1499,7 +1579,7 @@ function frame(now: number) {
     }
   }
   if (mode === 'play') {
-    if (run.cargo) run.cargo.slowMotion = slowMotion && !reduced.matches
+    if (run.fight) run.fight.slowMotion = slowMotion && !reduced.matches
     playfield.tick(run, now)
     accumulator += dt
     while (accumulator + 1e-9 >= step / run.timeScale) {
@@ -1557,16 +1637,29 @@ function frame(now: number) {
         scene.cue(run, event)
         sound?.cue(run, event)
         if (event.sweep?.count) teach(event.sweep.landing ? 2 : run.sprinting ? 4 : 1)
+        if (event.cue === 'combo') {
+          teach(256 << combos.findIndex(c => c.name === event.combo))
+          if (coached?.name === event.combo) coached = undefined
+        }
         if (run.smash && !reduced.matches) {
           const slam = event.cue === 'stomp' || event.cue === 'shatter' || event.cue === 'ram' || event.cue === 'topple' || event.cue === 'through' || event.cue === 'blocked'
           const impact = event.sweep?.count || (event.piece && !event.piece.cargo) || event.cue === 'smash' ||
             event.cue === 'cascade' || event.cue === 'pound' || ((event.item?.vehicle || event.item?.gold) && event.cue === 'break')
           if (slam && !run.inDanger) impactUntil = now + 50
-          if (event.cue === 'pound') impactUntil = now + 22
+          if (event.cue === 'pound') impactUntil = now + (event.combo ? 70 : event.blow === 'bite' ? 18 : 30)
+          if (event.cue === 'combo' && !run.arrived) impactUntil = now + 48
+          if (event.cue === 'juggle') impactUntil = now + 26
+          if (event.cue === 'slam' && event.heavy) impactUntil = now + 42
           if (event.cue === 'ram') impactUntil = now + 80
           if (event.item?.gold && event.cue === 'break') impactUntil = now + 45
           if (event.sweep?.heavy && !run.udaan?.carrying && !run.nearCollapse && !run.nearWell) impactUntil = Math.max(impactUntil, now + 32)
-          if (mobile && vibration && (slam || (impact && now >= vibrateAfter))) {
+          // A tick for a hit, a knock for a launch, and a drum roll for a move with a name.
+          const beat = event.cue === 'combo' || (event.cue === 'pound' && event.combo) ? [16, 34, 16, 34, 38]
+            : event.cue === 'toss' ? [20, 26, 12] : event.cue === 'juggle' ? 10 : event.cue === 'slam' ? event.heavy ? 32 : 14 : undefined
+          if (mobile && vibration && beat) {
+            navigator.vibrate?.(beat)
+            vibrateAfter = now + (Array.isArray(beat) ? 150 : 50)
+          } else if (mobile && vibration && (slam || (impact && now >= vibrateAfter))) {
             navigator.vibrate?.(slam || event.sweep?.heavy ? 22 : event.piece || event.sweep?.count === 1 ? 6 : 12)
             vibrateAfter = now + (event.cue === 'pound' ? 60 : 180)
           }
@@ -1701,15 +1794,20 @@ el('full').onclick = () => {
 }
 el('jump').onpointerdown = () => run.jump()
 el('heavy').onpointerdown = () => {
-  if (mode === 'play' && (run.crack || (!run.y && (run.cargo?.rally || run.cargo?.shortcutCart(run))))) run.tap(-1, true)
+  if (mode !== 'play') return
+  // The stick held over makes it a tail whip to that side.
+  if (Math.abs(steer) > .55) run.swipe(steer)
+  else run.tap(run.y ? run.tailTap?.takeoff : run.lines?.takeoff)
 }
 el('sprint').onpointerdown = e => {
   el('sprint').setPointerCapture(e.pointerId)
+  run.hold(false)
   sprint = true
 }
 el('sprint').onlostpointercapture = () => { sprint = false }
 el('duck').onpointerdown = e => {
   el('duck').setPointerCapture(e.pointerId)
+  run.attack('down')
   run.stomp()
   duck = true
 }
@@ -1762,8 +1860,9 @@ window.addEventListener('keydown', e => {
   if (k.startsWith('Arrow') || k === 'Space') e.preventDefault()
   if (e.repeat) return
   if (mode === 'play' && k === 'KeyX') run.tap()
-  if (mode === 'play' && k === 'KeyZ' && !run.y) run.tap(-1, true)
-  if (mode === 'play' && (k === 'KeyS' || k === 'ArrowDown')) run.stomp()
+  if (mode === 'play' && (k === 'KeyQ' || k === 'KeyE')) run.swipe(k === 'KeyQ' ? -1 : 1)
+  if (mode === 'play' && k.startsWith('Shift')) run.hold(false)
+  if (mode === 'play' && (k === 'KeyS' || k === 'ArrowDown')) { run.attack('down'); run.stomp() }
   keys.add(k)
   if (k === 'KeyR' && run.ranked && checkpoint && (mode === 'ready' || mode === 'lost')) play(true)
   else if (k === 'Space' || k === 'ArrowUp' || k === 'Enter') {
