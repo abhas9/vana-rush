@@ -2,6 +2,8 @@
   "name": "demolisaur",
   "private": true,
   "version": "1.0.0",
+  "author": "Abhas Tandon",
+  "license": "SEE LICENSE IN LICENSE.md",
   "type": "module",
   "scripts": {
     "dev": "vite",

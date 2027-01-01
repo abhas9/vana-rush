@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#162824">
   <title>Demolisaur | Safar</title>
-  <meta name="description" content="A T-rex falls through time into a beautiful, empty India. Run from Delhi to the Narmada, outlast Endless or make a wish in 12 Grapes.">
+  <meta name="description" content="A T-rex falls through time into a future India where everyone has turned into a chicken. Smash your way from Delhi to the Narmada. Free, in your browser.">
   <meta property="og:title" content="Demolisaur | Safar">
-  <meta property="og:description" content="Dilli khaali hai. Radio abhi bhi baj raha hai.">
+  <meta property="og:description" content="Sab murge ban gaye. Radio Raasta: sab theek hai.">
   <link rel="icon" href="./mango.svg">
 </head>
 <body data-mode="loading">
@@ -139,11 +139,13 @@
         <p class="journalNote">Look for a tape in level 3 of each chapter. You keep it even if you fall.</p>
       </section>
       <section id="credits" hidden>
+        <h3>Demolisaur by Abhas Tandon</h3>
+        <p>Free to play, change and share with credit. Not for commercial use. The code is under <a href="./licenses/demolisaur-code.txt" target="_blank" rel="noopener">PolyForm Noncommercial 1.0.0</a>; the art, sound and story are under <a href="./licenses/demolisaur-assets.txt" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>. Videos and streams are welcome, monetised or not. What follows belongs to its makers and keeps its own licence.</p>
         <h3>3D models, CC BY 4.0</h3>
         <p>Reduced, weathered and re-textured for this game.</p>
         <p id="makers"></p>
         <h3>Also used</h3>
-        <p>Surfaces from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0). Moon by NASA's Scientific Visualization Studio. Three.js (MIT). Barlow (OFL). Rex made with Tripo; paintings with FLUX.2; films with MiniMax H3. Places are real, but this future and its businesses are fiction.</p>
+        <p>Surfaces from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0). Moon by NASA's Scientific Visualization Studio. Three.js (MIT). Barlow (OFL). Rex made with Tripo; paintings with FLUX.2; films with MiniMax H3; sounds and the radio voice with ElevenLabs. Places are real, but this future and its businesses are fiction.</p>
         <p><a href="./credits.txt" target="_blank" rel="noopener">Full credits and licences</a></p>
       </section>
       <section id="guide" hidden>
@@ -152,7 +154,7 @@
           <li><img src="./guide/rush.webp" alt="" width="360" height="270" loading="lazy"><b>Hold to Rush</b><span id="rushHow">He runs faster and ploughs through carts. Smashing refills it.</span></li>
           <li><img src="./guide/gold.webp" alt="" width="360" height="270" loading="lazy"><b>Glowing cracks? Hit them</b><span>Tap or Rush to break them. Walk into one, or anything red, and he shrinks.</span></li>
           <li><img src="./guide/well.webp" alt="" width="360" height="270" loading="lazy"><b>Holes don’t care how big you are</b><span>Wells, gaps, the falling road or a train head-on end the run.</span></li>
-          <li id="landmarkCard"><img src="./guide/last.webp" alt="" width="360" height="270" loading="lazy"><b>Hit it at full speed</b><span>Then throw everything at it. Swipes hit harder than taps, and combos hardest.</span></li>
+          <li id="landmarkCard"><img src="./guide/last.webp" alt="" width="360" height="270" loading="lazy"><b>Everyone is at the end</b><span>They climb on him and he shrinks. Swipe down to shake them off. When a boss rears up, jump.</span></li>
           <li><img src="./guide/bill.webp" alt="" width="360" height="270" loading="lazy"><b>Send the bill</b><span>Share the damage. Dare a friend to beat it.</span></li>
         </ol>
         <h3 id="stringsTitle">Combos</h3>
@@ -203,6 +205,11 @@
         <svg id="ridePail" aria-label="Well save ready"><use href="#bucketIcon"/></svg>
         <span id="rideClock"></span>
         <div id="courseProgress"><i></i></div>
+        <div id="bout" hidden>
+          <div id="grit"><span>Demolisaur</span><i><b></b></i></div>
+          <div id="baaki"><span>Murge baaki <strong id="baakiCount"></strong></span><i><b></b></i></div>
+          <div id="boss" hidden><span id="bossName"></span><i><b></b></i></div>
+        </div>
       </div>
       <div id="level"><img src="./mango.svg" alt="Fruit"><b id="count">0</b><div><span id="stage">Young Rex</span><div id="meter"><i></i></div></div></div>
       <div id="powers"><span id="lotus"></span><span id="wind"></span><span id="shield" hidden><svg role="img" aria-label="Guard"><use href="#shieldIcon"/></svg><b id="guard"></b></span><span id="pail" hidden><svg role="img" aria-label="Jugaad"><use href="#bucketIcon"/></svg><b>Jugaad</b></span></div>
@@ -218,7 +225,7 @@
       </div>
       <div id="notice" aria-live="polite"></div>
       <div id="hint"></div>
-      <div id="blow" hidden><i></i><b id="blowText">Tap!</b></div>
+      <div id="blow" aria-live="polite" hidden><b id="blowText"></b><span id="blowHow"></span></div>
       <div id="string" hidden></div>
       <div id="combo" aria-hidden="true"><b id="comboHits"></b><span id="comboName"></span></div>
       <div id="lesson" hidden>

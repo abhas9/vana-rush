@@ -134,6 +134,8 @@ export class Fight {
   }
 
   private strike(run: Run, blow: Blow, upgrade: boolean) {
+    // There is one thing he won't swing at.
+    if (run.finale?.state === 'hush') return run.flock!.fidget()
     if (run.time > this.until && !this.prop) this.string.length = this.hits = this.bites = 0
     if (!this.counting(run.time)) this.hits = 0
     const last = this.string.at(-1)
@@ -185,8 +187,8 @@ export class Fight {
 
   // The carts beside the road, and on the endless road whatever stands on it as well.
   private blow(run: Run, swing: Reach) {
-    const hit = run.cargo!.blow(run, swing), { count, side } = run.batter(swing)
-    return { count: hit.count + count, target: hit.target, side: hit.target?.side ?? side }
+    const hit = run.cargo!.blow(run, swing), { count, side } = run.batter(swing), birds = run.flock?.swat(run, swing) ?? 0
+    return { count: hit.count + count + birds, target: hit.target, side: hit.target?.side ?? side }
   }
 
   private finish(run: Run) {

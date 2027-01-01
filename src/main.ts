@@ -13,9 +13,10 @@ import { fortune, shareWish } from './wish'
 import { indiaDay, parseInvite, parseRaasta, question, raasta, raastaEnd, safeWidth, wagon, wellAt, type Invite, type Raasta } from './kuan'
 import { saveWellCard, shareMove, shareWell } from './invite'
 import { collections, Passport } from './passport'
-import { chapterAt, chapters, completeLevel, finishDistance, levels, levelsPerChapter, loadJourney, storeJourney, totalStars } from './safar'
+import { chapterAt, chapters, completeLevel, finishDistance, levelLength, levels, levelsPerChapter, loadJourney, storeJourney, totalStars } from './safar'
 import { makers } from './makers'
-import { playFilm } from './film'
+import { chapterFilms, playFilm } from './film'
+import { advice } from './murge'
 import { rupees, parseDare, type Dare } from './bill'
 import { combos, type Blow } from './fight'
 import { billLink, shareBill, type BillInfo } from './billCard'
@@ -68,6 +69,8 @@ let coached: typeof combos[number] | undefined
 let coachedFor: Run | undefined
 let dare: Dare | undefined
 let prologueSeen = false
+// Which chapter films he has already been shown.
+let films = 0
 let holdNoticeUntil = 0
 let ending = 0
 let lastBell = -1
@@ -91,6 +94,7 @@ try {
   best = Number(localStorage.getItem('rush2.best')) || 0
   firstRun = !best && !localStorage.getItem('vana.started')
   taught = Number(localStorage.getItem('vana.taught')) || 0
+  films = Number(localStorage.getItem('vana.films')) || 0
   if (localStorage.getItem('vana.moon')) secrets.add('moon')
   if (localStorage.getItem('vana.crown')) secrets.add('crown')
 } catch { /* The game also works without persistent storage. */ }
@@ -292,6 +296,16 @@ function showTapes() {
     title.textContent = have ? tape.title : `Chapter ${i + 1}: ${i <= journey.reached ? name : '...'}`
     row.classList.toggle('missing', !have)
     row.append(title, have ? tape.text : 'Only static so far.')
+    if (journey.home || i < journey.reached) {
+      const watch = document.createElement('button')
+      watch.textContent = 'Watch the film'
+      watch.onclick = async () => {
+        journal.close()
+        await playFilm(chapterFilms[i], muted, true)
+        showJournal('tapes')
+      }
+      row.append(watch)
+    }
     return row
   }))
 }
@@ -320,11 +334,11 @@ function storyRun() {
 }
 
 function nextLevel() {
-  return mode === 'lost' && run.arrived && run.level < Math.min(levels.length - 1, journey.unlocked)
+  return mode === 'lost' && run.arrived && !run.beaten && run.level < Math.min(levels.length - 1, journey.unlocked)
 }
 
 function safarAction() {
-  if (mode === 'lost') return nextLevel() ? 'Next level' : 'Retry'
+  if (mode === 'lost') return run.beaten ? 'Fight again' : nextLevel() ? 'Next level' : 'Retry'
   return !journey.unlocked ? 'Begin' : `Play ${levelNumber(pick)}`
 }
 
@@ -410,7 +424,7 @@ function showCampaign(clear?: LevelClear) {
   const tally = run.ranked && mode === 'lost' && !!run.hit
   document.body.classList.toggle('tally', tally)
   el('campaign').hidden = !tally && (!run.safar || !run.bill || !(ready || mode === 'lost' || mode === 'pause'))
-  el('retryLevel').hidden = !nextLevel()
+  el('retryLevel').hidden = !nextLevel() && !run.beaten
   el('chooseLevel').hidden = !run.safar || ready || run instanceof Prologue
   el('trials').hidden = nextLevel()
   document.body.classList.remove('cleared')
@@ -492,7 +506,10 @@ function narrate() {
   for (const [at, words, meaning] of chapters[run.chapter].lines) {
     if (run.distance >= at && spoken < at) {
       spoken = at
-      if (run.distance < at + 40) say(words, meaning)
+      if (run.distance < at + 40) {
+        say(words, meaning)
+        sound?.speak(Math.floor(at / levelLength))
+      }
     }
   }
 }
@@ -523,6 +540,16 @@ async function finishLevel() {
     await playFilm('end', muted)
     if (run !== finished || mode !== 'ending') return
     sound?.reply()
+  } else if ((i + 1) % levelsPerChapter === 0 && !(films & 1 << run.chapter)) {
+    const finished = run
+    change('ending')
+    text('answer', '')
+    if (await playFilm(chapterFilms[finished.chapter], muted)) {
+      films |= 1 << finished.chapter
+      try { localStorage.setItem('vana.films', String(films)) } catch { /* This tab only. */ }
+    }
+    if (run !== finished || mode !== 'ending') return
+    sound?.checkpoint()
   } else sound?.checkpoint()
   change('lost', { mask, record, rewards })
   text('action', safarAction())
@@ -609,9 +636,9 @@ function choosePath(path: Path, invite?: Invite, route?: Raasta) {
     text('eyebrow', chapter ? `Demolisaur  /  Safar  /  ${levels.length} levels` : `Samay ke us paar  /  ${levels.length} levels`)
     text('topLine', chapter ? name.split(' ').slice(0, -1).join(' ') || 'Safar' : 'Demoli')
     text('bottomLine', chapter ? name.split(' ').at(-1)! : 'saur')
-    text('tagline', chapter ? where : 'He fell out of his time and into ours.')
+    text('tagline', chapter ? where : 'He fell into the future. Everyone is a chicken.')
     text('result', journey.home ? 'Safar complete. Any level, any time.'
-      : pick ? levels[pick].tip : 'Delhi is empty. A radio is still playing. Follow it.')
+      : pick ? levels[pick].tip : 'They would like him to stop breaking things.')
     const current = run
     scene.prepare(pick).then(() => { if (run === current && mode === 'ready') paint() })
   } else {
@@ -774,7 +801,7 @@ function change(next: Mode, clear?: LevelClear) {
   }
   document.body.classList.toggle('lantern', mode === 'play' && run.lantern)
   document.body.classList.remove('closing', 'pursued', 'felling')
-  el('blow').hidden = true
+  el('blow').hidden = el('bout').hidden = true
   const clue = !secrets.has('moon') ? 'Find the blue lotus at the falls' : 'Leap for the hanging bell'
   text('secrets', run.safar ? '' : `Forest secrets ${secrets.size}/2` + (secrets.size === 2 ? '  /  Lotus & crown' : next === 'ready' ? '' : '  /  ' + clue))
   if (mode !== 'play') sound?.stop()
@@ -816,7 +843,8 @@ function teach(bit: number) {
   try { localStorage.setItem('vana.taught', String(taught)) } catch { /* This tab only. */ }
 }
 
-async function play(resumeCheckpoint = false, safarLevel = nextLevel() ? run.level + 1 : pick, replay = false) {
+async function play(resumeCheckpoint = false, chosen?: number, replay = false) {
+  const safarLevel = chosen ?? (nextLevel() ? run.level + 1 : pick), again = mode === 'lost' && run.beaten && chosen === undefined
   if (mode === 'loading' || mode === 'play' || (mode === 'ending' && el('fastRetry').hidden) || journal.open || preparing) return
   if (run.safar && safarLevel > journey.unlocked && safarLevel !== dare?.level) return
   let fallback = false
@@ -834,7 +862,10 @@ async function play(resumeCheckpoint = false, safarLevel = nextLevel() ? run.lev
     phoneMenu()
     if (document.hidden || journal.open) return
   }
-  if (mode !== 'pause') {
+  if (again) {
+    sinceHit = 0
+    run.rematch()
+  } else if (mode !== 'pause') {
     trials.earned = 0
     trials.newHide = ''
     for (const a of el('trialUpdate').getAnimations()) a.cancel()
@@ -1028,6 +1059,16 @@ function loseChapter(reason: string) {
   text('tagline', reason)
   text('result', levels[run.level].tip)
   text('action', 'Retry')
+}
+
+// Put down outside, more or less unharmed. Only the fight starts again.
+function loseFight() {
+  change('lost')
+  text('eyebrow', `Safar  /  Level ${levelNumber(run.level)}`)
+  text('title', 'Utha le gaye.')
+  text('tagline', `They carried him out. ${run.flock!.left} of them are very pleased.`)
+  text('action', safarAction())
+  text('result', `Fewer of them next time. ${mobile ? mobile.gestures ? 'Swipe down' : 'Duck' : 'Press S'} to shake them off.`)
 }
 
 function goalText() {
@@ -1249,13 +1290,39 @@ function rideHud() {
     goalShown = true
     if (!reduced.matches) el('aim').animate([{ transform: 'scale(1.9) rotate(-18deg)' }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,.9,.3,1.2)' })
   }
-  const finale = run.finale!
-  el('blow').hidden = !finale.ready
-  document.body.classList.toggle('felling', finale.state !== 'road')
-  if (finale.ready) {
-    text('blowText', mobile?.gestures === false ? 'Smash!' : mobile ? 'Tap!' : 'Click!')
-    el('blow').style.setProperty('--damage', `${Math.round(finale.damage * 100)}%`)
+  boutHud()
+}
+
+// What he has left, how many of them there are, and the one thing worth doing about it.
+function boutHud() {
+  const { state, since } = run.finale!, flock = run.flock!, { boss } = flock, blow = el('blow')
+  const bout = state !== 'road' && state !== 'charge', waited = run.time - since
+  document.body.classList.toggle('felling', bout)
+  el('bout').hidden = !bout
+  blow.hidden = true
+  if (!bout) return
+  const bar = (id: string, at: number) => el(id).style.setProperty('--at', `${Math.round(Math.max(0, Math.min(1, at)) * 200) / 2}%`)
+  bar('grit', flock.grit)
+  el('grit').classList.toggle('low', flock.grit < .34)
+  // Down behind all of them there is one more.
+  const left = state === 'hush' ? 1 : flock.left
+  bar('baaki', left / Math.max(1, flock.total))
+  text('baakiCount', String(left))
+  const fighting = !!boss && boss.state !== 'down' && state === 'mob'
+  el('boss').hidden = !fighting
+  if (fighting) { text('bossName', boss.name); bar('boss', boss.hp / boss.max) }
+  const gestures = mobile?.gestures, say = (kind: string, words: string, how = '') => {
+    blow.hidden = false
+    if (blow.dataset.kind !== kind) blow.dataset.kind = kind
+    text('blowText', words)
+    text('blowHow', how)
   }
+  if (state === 'hush') { if (waited > .9) say('hush', 'Ruko.', 'Stop. Take your hands off.') }
+  else if (state === 'last') say('last', 'Finish it!', mobile ? gestures ? 'Tap or swipe' : 'Smash' : 'Click')
+  else if (state !== 'mob') return
+  else if (flock.jumpNow) say('jump', gestures ? 'Swipe up!' : 'Jump!', mobile ? '' : 'Space')
+  else if (flock.load > .5) say('shake', gestures ? 'Swipe down!' : mobile ? 'Duck!' : 'Press S!', 'Shake them off')
+  else if (waited < 2.6 && run.finale!.blows < 3 && !(taught & 1 << 16)) say('start', mobile ? gestures ? 'Tap! Swipe!' : 'Smash!' : 'Click! Q! E!', 'Before they climb on')
 }
 
 // What each blow is called on the controls in use.
@@ -1313,7 +1380,7 @@ function comboHud() {
         { opacity: 1, transform: 'skewX(-8deg)', offset: .78 }, { opacity: 0, transform: 'translateX(.3em) skewX(-8deg)' }], { duration: 1150, fill: 'forwards' })
   }
   // Nothing to dodge here, so there is always a string on the table.
-  if (run.arrived) stringHud(run.finale!.state === 'wreck' ? coached ?? combos[(run.level * 2 + 1) % combos.length] : undefined)
+  if (run.arrived) stringHud(run.finale!.state === 'mob' && el('blow').hidden ? coached ?? combos[(run.level * 2 + 1) % combos.length] : undefined)
 }
 
 function prologueHud(past: Prologue) {
@@ -1561,12 +1628,19 @@ function roadCue(cue: Event['cue']) {
 }
 
 // Smashing stays quiet: a near miss, a tape, and each new idea once.
-function storyCue({ cue, item }: Event) {
+function storyCue({ cue, item, boss }: Event) {
   if (!run.safar) roadCue(cue)
   switch (cue) {
     case 'pass': if (!run.kuan?.flewWide) flash('Bach gaya!'); break
     case 'swing': mobile?.releaseDrag(); flash('Bach gaya!', true); break
     case 'pail': mobile?.releaseDrag(); break
+    case 'bump': if (!(taught & 1 << 17)) { teach(1 << 17); announce('That is a chicken. Eat something and come back') } break
+    case 'ram': if (advice[run.flock!.mob.manner] && !journey.best[run.level]) announce(advice[run.flock!.mob.manner]!); break
+    case 'six': announce('Chhakka!'); break
+    case 'boss':
+      if (boss === 'miss') announce('Missed him! Hit it now')
+      break
+    case 'topple': teach(1 << 16); break
     case 'slip': sound?.slip(); break
     case 'gild':
       if (!(taught & 128) && item && item.s - run.at < 70) { teach(128); announce(`Cracking! ${mobile ? 'Tap' : 'Click'} to smash it`) }
@@ -1696,11 +1770,14 @@ function frame(now: number) {
           if (event.cue === 'juggle') impactUntil = now + 26
           if (event.cue === 'slam' && event.heavy) impactUntil = now + 42
           if (event.cue === 'ram') impactUntil = now + 80
+          if (event.cue === 'boss' && (event.boss === 'strike' ? event.at! > 2.8 : event.boss === 'land' || event.boss === 'down')) impactUntil = now + 55
           if (event.item?.gold && event.cue === 'break') impactUntil = now + 45
           if (event.sweep?.heavy && !run.udaan?.carrying && !run.nearCollapse && !run.nearWell) impactUntil = Math.max(impactUntil, now + 32)
           // A tick for a hit, a knock for a launch, and a drum roll for a move with a name.
           const beat = event.cue === 'combo' || (event.cue === 'pound' && event.combo) ? [16, 34, 16, 34, 38]
-            : event.cue === 'toss' ? [20, 26, 12] : event.cue === 'juggle' ? 10 : event.cue === 'slam' ? event.heavy ? 32 : 14 : undefined
+            : event.cue === 'toss' ? [20, 26, 12] : event.cue === 'juggle' ? 10 : event.cue === 'slam' ? event.heavy ? 32 : 14
+            : event.cue === 'boss' ? { enter: 0, land: 40, wind: [14, 40, 14], strike: 46, miss: 12, down: [40, 30, 60] }[event.boss!] : event.cue === 'carried' ? [60, 50, 60]
+            : event.cue === 'zap' ? [8, 14, 8] : event.cue === 'fowl' && !run.arrived ? 9 : event.cue === 'splat' && event.at ? 18 : undefined
           if (mobile && vibration && beat) {
             navigator.vibrate?.(beat)
             vibrateAfter = now + (Array.isArray(beat) ? 150 : 50)
@@ -1780,6 +1857,7 @@ function frame(now: number) {
         }
       }
       if (run.hit) { lose(); break }
+      if (run.beaten) { loseFight(); break }
       if (impactUntil > now && !run.finished) break
       if (run.finished) {
         if (run.arrived) void finishLevel()
@@ -1860,7 +1938,8 @@ el('duck').onlostpointercapture = () => { duck = false }
 canvas.oncontextmenu = e => { if (mode === 'play' && run.cargo) e.preventDefault() }
 canvas.onpointerdown = e => {
   if (mode === 'ready' || (mode === 'lost' && sinceHit > 0.32)) {
-    if (mobile?.scheme !== 'tilt') void play()
+    // He was being tapped at a moment ago, so a fight never restarts by accident.
+    if (mobile?.scheme !== 'tilt' && !run.beaten) void play()
   } else if (mode === 'play') {
     if (run.cargo || (mobile?.gestures && e.pointerType !== 'mouse')) {
       if (e.button !== 0) return

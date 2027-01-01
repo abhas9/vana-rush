@@ -1,4 +1,13 @@
 Demolisaur - Safar, One More Roar & Endless
+By Abhas Tandon, https://abhas9.github.io/vana-rush/
+
+LICENCE
+Free to play, change and share with credit. Not for commercial use.
+Code: PolyForm Noncommercial 1.0.0 (licenses/demolisaur-code.txt).
+Art, sound, films and story: CC BY-NC-SA 4.0 (licenses/demolisaur-assets.txt).
+Videos and streams of the game are welcome, monetised or not, with credit.
+The name and logo aren't included. Everything listed below as somebody else's
+keeps its own licence.
 
 3D MODELS, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
 Each was reduced, weathered, overgrown and baked to a new texture for this game.
@@ -36,6 +45,11 @@ Rex: AI-generated with Tripo, adapted for this game with Blender mesh
 reduction, custom skinning, inverse kinematics and procedural animation.
 The original AI-origin label is retained in both GLBs under asset.extras.
 https://www.tripo3d.ai/terms (sections 3.2 and 5.2.2)
+
+Chickens: original Blender models, painted in code. Their hats, drums,
+umbrellas and everything else they carry are built in code.
+murga.mp3 (chickens, the band, eggs): ElevenLabs Sound Effects, edited and
+levelled for this game. Radio Raasta: original lines, ElevenLabs voice.
 
 Carvings, plant studies, basalt, plank, silk, marigolds, roundel, shield face
 and feather: FLUX.2 Pro via Microsoft Foundry.

@@ -3,6 +3,17 @@ import { test } from 'node:test'
 import { bridge, clamp, Run } from '../src/run.ts'
 import { chapters, levels, levelsPerChapter } from '../src/safar.ts'
 
+// Mixes it up at the landmark, a blow every quarter of a second, and jumps when something big winds up.
+export function spar(run: Run) {
+  const flock = run.flock!
+  if (!['mob', 'last'].includes(run.finale!.state) || run.ticks % 15) return
+  if (flock.jumpNow && flock.boss!.at > .45) return run.jump()
+  const turn = Math.floor(run.ticks / 15) % 6
+  if (flock.load > .4) run.swipeDown()
+  else if (turn % 3 === 0) run.tap()
+  else run.swipe(turn % 3 === 1 ? -1 : 1)
+}
+
 // Ordinary inputs only. The safe line skips scoring targets and shortcuts.
 export function attempt(run: Run, style: 'skill' | 'race' | 'safe') {
   const race = style === 'race', safe = style === 'safe'
@@ -10,13 +21,18 @@ export function attempt(run: Run, style: 'skill' | 'race' | 'safe') {
   let refill = false
   let lastPower = -Infinity
   let nextTap = 0
-  while (!run.finished && !run.hit && run.time < 97) {
+  while (!run.finished && !run.hit && !run.beaten && run.time < 190) {
+    if (run.arrived) {
+      spar(run)
+      run.step(0, false)
+      continue
+    }
     // Only the skill line smashes for its supper. The race line just breaks what is in its way,
-    // and the safe line never taps at all.
+    // and the safe line never taps at all until there is somebody to fight.
     if (!safe && run.crack) run.tap(-1)
     if (!race && !safe && run.time >= nextTap && !run.y) {
       run.tap(-1)
-      nextTap = run.time + (run.arrived ? .2 : .5)
+      nextTap = run.time + .5
     }
     const s = run.at, k = run.kuan
     const well = k ? k.well.s - s : Infinity
@@ -67,7 +83,7 @@ export function attempt(run: Run, style: 'skill' | 'race' | 'safe') {
       lastPower = run.time
     }
   }
-  assert.ok(run.arrived, `${levels[run.level].name} failed at ${run.levelDistance} m: ${run.hit?.kind ?? run.kuan?.fate}`)
+  assert.ok(run.finished && run.arrived, `${levels[run.level].name} failed at ${run.levelDistance} m: ${run.beaten ? `carried off by ${run.flock!.left}` : run.hit?.kind ?? run.kuan?.fate}`)
   return run
 }
 

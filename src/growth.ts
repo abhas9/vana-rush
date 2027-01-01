@@ -84,6 +84,7 @@ export class Growth {
       else if (cue === 'break') this.bulk += item?.gold ? 14 : item?.vehicle ? 9 : 2
       else if (cue === 'smash') this.bulk += 5
       else if (cue === 'bite') this.bulk += .6
+      else if (cue === 'fowl') this.bulk += .5 * at
       else if (cue === 'juggle') this.bulk += 1
       // Hits times variety, so mixing it up is worth more than mashing.
       else if (cue === 'combo' && at) this.bulk += 4 + Math.min(14, .45 * at)
@@ -114,6 +115,17 @@ export class Growth {
     this.hits = hits
     this.tier = stages.length - 1
     while (this.bulk < stages[this.tier].bulk) this.tier--
+  }
+
+  // Size as one number: whole steps, and how far into the next.
+  get rank() {
+    const from = stages[this.tier], to = stages[this.tier + 1] ?? last
+    return this.tier + Math.min(.999, Math.max(0, (this.bulk - from.bulk) / (to.bulk - from.bulk)))
+  }
+  set rank(rank: number) {
+    this.tier = Math.max(0, Math.min(stages.length - 1, Math.floor(rank)))
+    const from = stages[this.tier], to = stages[this.tier + 1] ?? last
+    this.bulk = from.bulk + Math.min(1, rank - this.tier) * (to.bulk - from.bulk)
   }
 
   // Returns false when he has nothing left to lose.

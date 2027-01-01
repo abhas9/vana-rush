@@ -143,15 +143,32 @@
 #courseProgress i { display: block; height: 100%; background: var(--aqua); border-radius: 2px; }
 .riding #velocity { padding-block: .4em; }
 
-/* The last smash: a slab that fills as the thing gives way. */
+/* At the landmark the same strip keeps the score: what he has left, and how many of them there are. */
+#bout:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: .42em 1em; width: min(calc(100vw - 2 * var(--side,14px) - 1.5em - var(--tools,0px)),30em); padding: .16em 0 .1em; font-size: clamp(14px,2vh,19px); }
+.felling #ride > :not(#bout) { display: none; }
+#bout span { display: flex; align-items: baseline; justify-content: space-between; gap: .5em; text-transform: uppercase; letter-spacing: .02em; }
+#bout strong { font: var(--heavy); font-size: 1.7em; line-height: .8; color: #ffd35c; font-variant-numeric: tabular-nums; }
+#bout i { display: block; height: .62em; margin-top: .34em; overflow: hidden; border-radius: 2px; background: #000a; transform: skewX(-16deg); }
+#bout i b { display: block; height: 100%; width: var(--at,100%); background: var(--aqua); transition: width .12s linear; }
+#grit { align-self: end; }
+#grit.low i b { background: #ff5a3c; }
+#baaki i b { background: linear-gradient(90deg,#ffc64f,#f0801f); margin-left: auto; }
+#boss:not([hidden]) { grid-column: 1/-1; color: #ffb59e; }
+#boss i { height: .45em; margin-top: .22em; }
+#boss i b { background: linear-gradient(90deg,#ff3d6e,#ff8a3d); }
+
+/* Only when there is something he has to do right now. */
 #blow:not([hidden]) {
-  position: fixed; z-index: 2; left: 50%; bottom: max(9%,calc(var(--base) + 34px)); translate: -50% 0; min-width: 5.4em; padding: .14em .7em .2em; overflow: hidden;
+  position: fixed; z-index: 2; left: 50%; bottom: max(9%,calc(var(--base) + 34px)); translate: -50% 0; padding: .16em .62em .22em; white-space: nowrap;
   text-align: center; border-radius: 8px; background: #2a1c08e8; border: 2px solid var(--gold); transform: skewX(-7deg);
-  font: var(--heavy); font-size: clamp(42px,11vw,76px); line-height: 1; text-transform: uppercase; color: #fff3cf; animation: urge .34s ease-in-out infinite alternate;
+  font: var(--heavy); font-size: clamp(30px,min(9vw,11vh),64px); line-height: 1; text-transform: uppercase; color: #fff3cf; animation: urge .34s ease-in-out infinite alternate;
 }
 [data-controls="buttons"] #blow:not([hidden]) { bottom: calc(var(--base) + 236px); font-size: clamp(34px,9vw,60px); }
-#blow i { position: absolute; inset: 0 auto 0 0; width: var(--damage,0%); background: linear-gradient(#ffc64f,#f0801f); transition: width .07s; }
-#blow b { position: relative; text-shadow: 0 2px 7px #2a1300c9; }
+#blow b { display: block; text-shadow: 0 2px 7px #2a1300c9; }
+#blow span { display: block; margin-top: .22em; font: 700 max(15px,.34em)/1.1 var(--face); letter-spacing: .01em; text-transform: none; color: #ffe2a6; }
+#blow span:empty { display: none; }
+#blow[data-kind="jump"]:not([hidden]) { background: #5c0f0ae8; border-color: #ff8a5c; }
+#blow[data-kind="hush"]:not([hidden]) { animation: none; background: #0e181ae6; border: 0; bottom: max(4%,calc(var(--base) + 10px)) !important; font-size: clamp(26px,5vh,40px); }
 @keyframes urge { to { scale: 1.055; } }
 @media (prefers-reduced-motion: reduce) { #blow:not([hidden]) { animation: none; } }
 
@@ -176,12 +193,16 @@
 #string kbd.next { background: var(--aqua); color: #06211f; }
 #string kbd.done { background: var(--gold); color: #2a1601; }
 #string b { margin-left: .3em; font-weight: 700; letter-spacing: .02em; }
-.felling #string:not([hidden]) { bottom: calc(max(9%,calc(var(--base) + 34px)) + clamp(66px,17vw,118px)); }
+.felling #string:not([hidden]) { bottom: max(9%,calc(var(--base) + 34px)); }
+.felling #blow:not([hidden]) { bottom: calc(max(9%,calc(var(--base) + 34px)) + clamp(54px,8vh,76px)); }
 @media (orientation: portrait) {
   [data-controls="buttons"] #string:not([hidden]) { bottom: calc(var(--base) + 276px); }
-  [data-controls="buttons"].felling #string:not([hidden]) { bottom: calc(var(--base) + 318px); }
+  [data-controls="buttons"].felling #string:not([hidden]) { left: var(--side,14px); translate: 0 0; bottom: calc(var(--base) + 176px); font-size: 15px; }
 }
 @media (orientation: landscape) { #combo { top: calc(var(--top,14px) + 84px); } }
+.felling #combo { top: calc(var(--top,14px) + 84px); }
+.felling #hud #trialUpdate { position: fixed; top: calc(var(--top,14px) + 6px); left: 50%; right: auto; margin: 0; transform: translateX(-50%); width: max-content; z-index: 3; }
+@media (orientation: landscape) and (max-height: 510px) { .felling #hud #trialUpdate { top: calc(var(--top,14px) + 66px); } }
 #guide #stringsTitle { margin: 4px 0 8px; }
 #strings { list-style: none; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(260px,100%),1fr)); gap: 11px 22px; margin: 0 0 16px; padding: 0; }
 #strings[hidden] { display: none; }
@@ -345,6 +366,7 @@ body:not([data-mode="play"]) :is(#radio,#card) { display: none; }
 
 #tapeList p,#credits p { margin: 0 0 11px; font-size: 14px; line-height: 1.45; user-select: text; -webkit-user-select: text; }
 #tapeList b { display: block; color: #a9f3ea; font: 700 18px var(--face); letter-spacing: .02em; }
+#tapeList button { display: block; margin-top: 8px; min-height: 44px; padding: 0 .9em; color: #a9f3ea; background: #1b3f3b; border: 0; border-radius: 5px; font: 700 15px var(--face); }
 #tapeList .missing { color: #8fa8a3; }
 #tapeList .missing b { color: #a7bdb8; }
 #credits a { color: #a9f3ea; line-height: 1.75; }
@@ -390,6 +412,9 @@ body:not([data-mode="play"]) :is(#radio,#card) { display: none; }
   .riding #tools #pause { width: 44px; }
   .riding[data-mode="play"] #hud { right: calc(var(--side) + 54px); max-width: none; }
   #ride:not([hidden]) { width: auto; min-width: 0; height: 44px; gap: clamp(7px,2.4vw,13px); padding: 0 12px 3px; font-size: 16px; }
+  .felling #ride:not([hidden]) { height: auto; min-height: 44px; padding-block: 5px 7px; }
+  #bout:not([hidden]) { width: 100%; gap: .3em .8em; font-size: 14px; }
+  #bout strong { font-size: 1.5em; }
   #damage { font-size: clamp(25px,7.1vw,33px); }
   .riding #hud #velocity { display: none; }
   .riding #touch #sprint::before {
@@ -404,6 +429,8 @@ body:not([data-mode="play"]) :is(#radio,#card) { display: none; }
     margin: 0; transform: translateX(-50%); max-width: 88vw; text-align: center;
   }
   .riding #hud #trialUpdate { width: max-content; font-size: 14px; }
+  .riding.felling #hud #trialUpdate { top: calc(var(--top) + 76px); }
+  .felling #combo { top: calc(var(--top,14px) + 112px) !important; }
   .riding:not(.closing) #chase:not(.urgent), .riding:has(#chase.urgent:not([hidden])) #hud :is(#notice,#trialUpdate),
   .riding.closing #hud :is(#notice,#trialUpdate),
   .safar.closing #card, .safar #card em { display: none; }

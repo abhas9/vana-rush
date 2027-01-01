@@ -1,4 +1,5 @@
 import { finishDistance, lapsPerLevel, levelLength, levels, levelsPerChapter, segmentAt } from './levels.ts'
+import { bulletin } from './murge.ts'
 export { finishDistance, levelLength, levels, levelsPerChapter, type Level } from './levels.ts'
 
 export const lapsPerChapter = levelsPerChapter * lapsPerLevel
@@ -23,70 +24,40 @@ export interface Chapter {
   tape: { title: string; text: string }
 }
 
-function radio(chapter: number, ...lines: [string, string][]): Line[] {
-  return lines.map(([words, meaning], index) => [chapter * chapterLength + index * levelLength + 16, words, meaning])
+function radio(chapter: number): Line[] {
+  return Array.from({ length: levelsPerChapter }, (_, i) => [chapter * chapterLength + i * levelLength + 16, ...bulletin[chapter * levelsPerChapter + i]])
 }
 
 export const chapters: readonly Chapter[] = [
   {
     id: 'delhi', name: 'Dilli', where: 'Ring Road, Delhi',
-    lines: radio(0,
-      ['Yeh Radio Raasta hai. Koi sun raha hai?', 'This is Radio Raasta. Is anyone listening?'],
-      ['Dilli khaali hai. Sab pahaadon pe chale gaye.', 'Delhi is empty. Everyone went up to the hills.'],
-      ['Zameen ka paani humne pee liya. Phir zameen baith gayi.', 'We drank the ground dry. Then the ground gave way.'],
-      ['Chhaton se ab bhi shehar dikhta hai.', 'You can still see the city from the rooftops.'],
-      ['Aakhri pul ke baad, Agra ki sadak hai.', 'Past the last bridge is the road to Agra.']),
-    tape: { title: 'Side A: Dilli', text: 'Borewells went to 300 metres, then 500. One day the taps coughed dust. The road outside my flat sank the same week.' },
+    lines: radio(0),
+    tape: { title: 'Side A: Dilli', text: 'It came through the same crack he did. By evening everybody at the bus stop was shorter. My husband said it was the heat. Then he laid an egg.' },
   },
   {
     id: 'highway', name: 'Purani Highway', where: 'Agra road',
-    lines: radio(1,
-      ['Dakshin ko chalo. Signal wahan saaf hai.', 'Head south. The signal is clearer there.'],
-      ['Gaadiyaan chhoot gayin. Raasta nahi.', 'We left our vehicles behind. Not the road.'],
-      ['Dhaba band hai. Chai abhi bhi yaad aati hai.', 'The dhaba is shut. I still miss the chai.'],
-      ['Us raat aasmaan do jagah se phata tha.', 'That night the sky tore in two places.'],
-      ['Aage baarish hai. Radio band mat karna.', 'Rain ahead. Keep the radio on.']),
-    tape: { title: 'Side B: Highway', text: 'We walked beside the trucks because the trucks had no diesel. A driver shared his last parathas with forty people. Nobody went hungry.' },
+    lines: radio(1),
+    tape: { title: 'Side B: Highway', text: 'We walked beside the trucks because none of us could reach the pedals. A driver shared his last packet of seeds with forty people. Nobody went hungry.' },
   },
   {
     id: 'baoli', name: 'Baoli', where: 'An old stepwell, Rajasthan',
-    lines: radio(2,
-      ['Phir baarish aayi. Teen saal ruki nahi.', 'Then came the rain. It did not stop for three years.'],
-      ['Seedhiyaan ginte ginte raat ho gayi.', 'Night fell while we were still counting steps.'],
-      ['Purani baoli ne sabka paani sambhala.', 'The old stepwell held water for all of us.'],
-      ['Ek daraar Dilli mein. Doosri Narmada pe.', 'One tear opened in Delhi. The other by the Narmada.'],
-      ['Paani ke paar patriyaan hain.', 'Beyond the water are the railway tracks.']),
-    tape: { title: 'Side A: Baoli', text: 'A thousand years old, and it worked better than anything we had built. My grandmother laughed for a whole evening.' },
+    lines: radio(2),
+    tape: { title: 'Side A: Baoli', text: 'At the bottom of the stepwell there was one egg that wasn\u2019t ours. Too big, and warm. Nobody asked whose it was. We took turns.' },
   },
   {
     id: 'chambal', name: 'Aakhri Train', where: 'Rail yard, Chambal',
-    lines: radio(3,
-      ['Aakhri train yahin ruki. Sab paidal nikal gaye.', 'The last train stopped here. Everyone walked on.'],
-      ['Khaali dibbe ab bhi ludhak rahe hain.', 'The empty coaches are still rolling.'],
-      ['Kisi ko peeche nahi chhoda. Kutte bhi saath aaye.', 'We left no one behind. Even the dogs came along.'],
-      ['Patriyon ke neeche se awaaz aayi.', 'A sound came from beneath the tracks.'],
-      ['Suno. Yeh echo nahi hai.', 'Listen. That is not an echo.']),
-    tape: { title: 'Side B: Yard', text: 'The guard waved his green flag at an empty line, folded it, and put it in his pocket. Then he carried somebody\u2019s child for nine kilometres.' },
+    lines: radio(3),
+    tape: { title: 'Side B: Yard', text: 'The guard waved his green flag at an empty line, folded it, and tucked it under his wing. Then he carried the warm egg for nine kilometres.' },
   },
   {
     id: 'indore', name: 'Raat ka Bazaar', where: 'Night food market, Indore',
-    lines: radio(4,
-      ['Batti solar hai. Ab tak jal rahi hai.', 'The lights are solar. They still come on.'],
-      ['Pul par kisi ke nishaan hain.', 'There are tracks across the bridge.'],
-      ['Jo bhi sun raha hai, kuch kha ke jaana.', 'Whoever is listening, eat something before you go.'],
-      ['Woh awaaz chhoti hai. Aur akeli.', 'That voice is small. And alone.'],
-      ['Nadi tak yehi raasta hai.', 'This road goes all the way to the river.']),
-    tape: { title: 'Side A: Bazaar', text: 'We fixed the bulbs before we left. Somebody asked who they were for. Somebody else said: whoever comes next.' },
+    lines: radio(4),
+    tape: { title: 'Side A: Bazaar', text: 'We fixed the bulbs before we left. Somebody asked who they were for. Somebody else said: she doesn\u2019t like the dark.' },
   },
   {
     id: 'narmada', name: 'Narmada', where: 'Bagh, in the Narmada valley',
-    lines: radio(5,
-      ['Is patthar mein tumhare jaise sote hain.', 'Ones like you are asleep in this rock.'],
-      ['Paani ka shor bhi use daba nahi paaya.', 'Even the river could not drown it out.'],
-      ['Saade chhe crore saal. Phir bhi awaaz pahunchi.', 'Sixty-five million years. The voice still got through.'],
-      ['Do pairon ke nishaan. Ek bada, ek chhota.', 'Two sets of tracks. One big, one small.'],
-      ['Pahaad pe batti dikhe toh darna mat. Hum hain.', 'If you see lights on the hill, don\u2019t be scared. It\u2019s us.']),
-    tape: { title: 'Side B: Narmada', text: 'They dug up eggs here once, a whole nursery turned to stone. Tonight there is a light where the dig used to be. Something is calling from it.' },
+    lines: radio(5),
+    tape: { title: 'Side B: Narmada', text: 'His time was trying to make everyone like him. Teeth, tails, all of it. With us it got as far as chicken and gave up. With the egg, it went all the way.' },
   },
 ]
 

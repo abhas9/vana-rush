@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { loadMurge } from './murgeArt'
 import type { Biome } from './safar'
 
 // In upgrade order. Even with no upgrades, every encounter has a complete texture set.
@@ -72,11 +73,11 @@ function prepare(name: string, tex: T.Texture, low: boolean) {
 export async function starter(low: boolean, progress: (ratio: number) => void) {
   const entries = Object.entries(files)
   let ready = 0
-  const done = () => progress(++ready / (entries.length + 3))
+  const done = () => progress(++ready / (entries.length + 4))
   const maps: Record<string, T.Texture> = {}
   const loader = new T.TextureLoader()
-  const [model, carvings, street] = await Promise.all([
-    mesh('rex-phone.glb').finally(done), mesh('carvings.glb').finally(done), mesh('street.glb').finally(done),
+  const [model, carvings, street, murge] = await Promise.all([
+    mesh('rex-phone.glb').finally(done), mesh('carvings.glb').finally(done), mesh('street.glb').finally(done), persist(() => loadMurge(low, url)).finally(done),
     ...entries.map(async ([name, file]) => {
       const tex = await persist(() => loader.loadAsync(url(`${full.has(name) ? '' : 'start/'}${file}.webp`)))
       maps[name] = prepare(name, tex, low)
@@ -158,5 +159,5 @@ export async function starter(low: boolean, progress: (ratio: number) => void) {
       return request
     }))
   }
-  return { model, carvings, street, maps, upgrade, want }
+  return { model, carvings, street, murge, maps, upgrade, want }
 }

@@ -10,6 +10,7 @@ import { axle, bend, ford, ground, heading, lampX, lip, powers, riverLamps, surf
 import { createForest } from './forest'
 import { horizon, prepareKit } from './materials'
 import { createLandmark } from './landmark'
+import { createMurge } from './murgeArt'
 import { createPast } from './prologueArt'
 import { createWells } from './wells'
 import { Atmosphere, valleyShader } from './atmosphere'
@@ -349,7 +350,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     }
     return true
   }
-  const [{ model, carvings, street: streetModels, maps, upgrade, want }, capped] = await Promise.all([starter(low, progress), cappedClock()])
+  const [{ model, carvings, street: streetModels, murge: murgaKit, maps, upgrade, want }, capped] = await Promise.all([starter(low, progress), cappedClock()])
   await yieldFrame()
   const buildStart = performance.now()
   const air = new Atmosphere()
@@ -398,6 +399,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   const landscape = scenery(scene, air, maps.powder, glow, maps.detail)
   const past = createPast(scene, maps, trail.stone, trail.rockMat, glow)
   const landmark = createLandmark(scene, maps, trail.stone, glow, low)
+  const murge = createMurge(scene, murgaKit, maps, glow, street, low)
   const effects = createEffects(scene, glow, kit.Wood, air, maps, rex.tailTip, rex.snout)
   const shadow = new T.Mesh(new T.PlaneGeometry(2.6, 4.5), new T.MeshBasicMaterial({
     map: glow, color: 0x351501, depthWrite: false, transparent: true,
@@ -429,7 +431,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
   resize()
   window.addEventListener('resize', resize)
   const target = new T.Vector3()
-  let clock = 0, landing = 0, bite = 0, boost = 0, tremor = 0, crash = 0, flinch = 0, stage = 0, aloft = 0
+  let clock = 0, landing = 0, bite = 0, boost = 0, tremor = 0, crash = 0, flinch = 0, stage = 0, foe = 0, tender = 0, aloft = 0
   let follow = 0, chase = 0, frameCount = 0, elapsed = 0, lift = 0, framing = 1
   let centered = false
   let intensity = 0, moon = 0, pulse = 0, warp = 0
@@ -458,6 +460,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     air.cue(run, event)
     rifts.cue(run, event)
     landmark.cue(run, event)
+    murge.cue(run, event)
     if (event.power) {
       blessing.set(powers[event.power].color)
       pulse = 1
@@ -510,6 +513,12 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
       case 'slam': tremor = Math.max(tremor, event.heavy ? .24 : .1); landing = Math.max(landing, event.heavy ? 1.2 : 0); break
       case 'meteor': tremor = Math.max(tremor, .2); break
       case 'topple': tremor = .4; boost = 1; break
+      case 'fowl': tremor = Math.max(tremor, .03 + .012 * Math.min(10, event.at ?? 1)); break
+      case 'bump': flinch = Math.max(flinch, .5); break
+      case 'splat': if (event.at) tremor = Math.max(tremor, event.heavy ? .16 : .05); break
+      case 'zap': boost = Math.max(boost, .6); break
+      case 'boss': tremor = Math.max(tremor, { enter: .05, land: .3, wind: .06, strike: .28, miss: .24, down: .4 }[event.boss!]); if (event.boss === 'strike') flinch = 1; break
+      case 'carried': flinch = 1; break
       case 'ram': tremor = .34; boost = 1; landing = 1.4; break
       case 'through': tremor = .22; boost = .6; break
       case 'bound': boost = 0.35; break
@@ -537,6 +546,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     air.reset()
     rifts.reset()
     landmark.reset()
+    murge.reset()
     warp = 0
     effects.clear()
     river.reset()
@@ -545,7 +555,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     framing = size
     steadyWindows = frameCount = elapsed = 0
     chase = skipIntro || reduced.matches ? 1 : 0
-    landing = bite = boost = tremor = crash = flinch = stage = follow = intensity = moon = lift = 0
+    landing = bite = boost = tremor = crash = flinch = stage = foe = tender = follow = intensity = moon = lift = 0
   }
   function draw(run: Run, idle: boolean, dt: number, warm = false, ending = 0) {
     const reunion = run.won
@@ -596,7 +606,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     const narrow = 1 - smoothstep(camera.aspect, 0.48, 1.34)
     const shake = reduced.matches ? 0 : Math.sin(clock * 94) * tremor
     intensity = damp(intensity, run.sprinting ? 1 : 0, 6.6, dt)
-    const surge = reduced.matches ? 0 : run.udaan?.streak ?? 0
+    const surge = reduced.matches || run.arrived ? 0 : run.udaan?.streak ?? 0
     const altitude = run.udaan?.soaring || run.udaan?.loaded || run.udaan?.diving ? smoothstep(lift, 1, 9) : 0
     const rush = reduced.matches ? 0 : Math.max(intensity * 1.46, surge * 1.68, smoothstep(run.rush, 0, 1),
       .68 * smoothstep(run.perfect, 0, 1), .88 * smoothstep(run.powerTime, 0, .65))
@@ -619,12 +629,17 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     const giant = run.growth ? Math.max(0, framing - 1.8) * .35 : 0
     const gear = run.growth && !idle ? clamp((run.speed / 24 - 1) / .8, 0, 1) * (reduced.matches ? 0 : 1) : 0
     stage = damp(stage, run.arrived && !idle ? 1 : 0, reduced.matches ? 30 : 3.4, dt)
+    // Step back far enough to see all of whatever has just turned up.
+    const boss = run.flock?.boss
+    foe = damp(foe, boss && boss.state !== 'down' && !idle ? boss.kind === 'puppet' || boss.kind === 'mail' ? boss.size * 1.9 : boss.size : 0, reduced.matches ? 30 : 2.6, dt)
+    // And come in close, and low, for her.
+    tender = damp(tender, run.finale?.state === 'hush' && !idle ? 1 : 0, reduced.matches ? 30 : 1.7, dt)
     // A wide screen has no headroom: step back while he has something in the air.
     const juggling = !idle && !run.arrived && !!run.fight && (!!run.fight.prop || (run.fight.act?.blow === 'up' && run.time - run.fight.act.at < .8))
     aloft = damp(aloft, juggling ? 1 : 0, juggling ? 7 : 2.6, sceneDt)
     const room = aloft * smoothstep(camera.aspect, .8, 1.6) * framing
-    const distance = 6.99 + room * 1.25 + growth * 1.94 - small * (1.7 + 2.6 * narrow) + giant * .5 + stage * (2.4 + .5 * growth) + narrow * 3.38 + valley * 1.85 + portrait * 0.8 + overlook * 1.45
-    const height = 3.15 + room * .5 + growth * 2.21 - small * (.35 + 2 * narrow) + giant * 1.75 - stage * (1.6 + 1.9 * growth) + narrow * 1.56 + valley * (3.15 + growth) + portrait * 1.8 + overlook * 3.35 + strike * 2 - surge * .52
+    const distance = 6.99 + room * 1.25 + growth * 1.94 - small * (1.7 + 2.6 * narrow) + giant * .5 + stage * (4.4 + .8 * growth) + foe * (.55 + .12 * narrow) - tender * 4.6 + narrow * 3.38 + valley * 1.85 + portrait * 0.8 + overlook * 1.45
+    const height = 3.15 + room * .5 + growth * 2.21 - small * (.35 + 2 * narrow) + giant * 1.75 + stage * (1.5 + .5 * growth) - tender * 1.1 + narrow * 1.56 + valley * (3.15 + growth) + portrait * 1.8 + overlook * 3.35 + strike * 2 - surge * .52
       + (run.kuan ? 2.05 * (1 - smoothstep(Math.abs(run.kuan.well.s - s), 24, 46)) : 0)
     const shoulder = centered && !stage ? 0 : 2.56 - narrow * 1.57 + growth * (1.1 - narrow * 0.61) + stage * (1.2 + growth * .9)
     const angle = lerp(1.29 - narrow * 0.79 + 0.034 * Math.sin(clock * 0.72), Math.atan2(shoulder, distance), mix)
@@ -639,8 +654,12 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     camera.position.set(lerp(camX, clamp(camX, center - 4.5, center + 4.42), mix),
       anchor + lerp(1.19 + narrow * 0.97, height + carry + lift * (0.28 + 0.55 * valley) - Math.sin(pitch) * distance * 0.52, mix) + shake, camZ)
     target.set(bend(s + 6) * mix + bend(s) * (1 - mix) + run.x * 0.68 + shoulder * mix * 0.2,
-      anchor + lerp(1.11 + narrow * 0.58, 0.75 + carry + room * .62 + 0.44 * lift + 1.02 * growth + pitch * 3.8, mix) + stage * (3.4 - .1 * growth),
+      anchor + lerp(1.11 + narrow * 0.58, 0.75 + carry + room * .62 + 0.44 * lift + 1.02 * growth + pitch * 3.8, mix) + stage * (.55 - .5 * growth) + foe * (.2 + .06 * narrow),
       -s + lerp(1.14 * (1 - narrow), -5.5, mix) - portrait * 2.6 - giant * 2.3)
+    target.x += tender * 1.9
+    target.y -= tender * 1.5
+    target.z -= tender * 2
+    camera.position.x += tender * (1.5 + .8 * narrow)
     camera.fov = lerp(42 + narrow * 19, 55 + narrow * 10 + rush * 6 + gear * 9 + (reduced.matches ? 0 : valley * 6), mix) + portrait * 4
     // Frame both Rex and the run-out over the ford as the ramp camera settles.
     camera.position.y += altitude * (1.15 + .25 * lift)
@@ -705,9 +724,9 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     const reach = (.34 * swing.bite + .5 * swing.ram + .3 * swing.up) * run.size
     const back = retreat - (run.arrived ? 0 : reach) + flinch * flinch * .3 * run.size * (reduced.matches ? .2 : 1) - lunge
     rex.root.position.set(x + Math.sin(yaw) * back, y + run.y - drop, -s + Math.cos(yaw) * back)
-    rex.root.rotation.set(0, Math.PI / 2 + yaw - run.vx * 0.024 + swing.turn,
+    rex.root.rotation.set(0, Math.PI / 2 + yaw - run.vx * 0.024 + swing.turn - .3 * tender,
       (run.launched ? (run.diving ? -0.16 : 0.04) : tilt) + .3 * swing.up - .15 * swing.slam - .1 * swing.ram, 'YXZ')
-    const echo = !(run.safar || run.growth) || reduced.matches || idle || run.hit ? 0 : run.era === 'past' ? warp : Math.max(warp, surge * .51, intensity * .75, smoothstep(run.rush, 0, 1) * .55)
+    const echo = !(run.safar || run.growth) || run.arrived || reduced.matches || idle || run.hit ? 0 : run.era === 'past' ? warp : Math.max(warp, surge * .51, intensity * .75, smoothstep(run.rush, 0, 1) * .55)
     // Up close and enormous, the same ghosting would wash out his skin.
     rex.echo(echo * (run.growth ? 1 - .16 * clamp(framing - 1, 0, 2.3) : 1), clock, yaw)
     rex.weather(run.safar ? air.rain : 0, run.safar ? looks[air.here].dust : 0)
@@ -716,8 +735,23 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     shadow.rotation.set(-Math.PI / 2 + tilt, yaw, 0, 'YXZ')
     shadow.scale.setScalar(run.size)
     shadow.material.opacity = Math.max(0.16, 0.86 - run.y * 0.21)
-    hatchling.root.visible = littleShadow.visible = reunion && ending >= 1.56
+    const last = run.finale?.state === 'hush' && !idle ? run.time - run.finale.since : 0
+    hatchling.root.visible = littleShadow.visible = (reunion && ending >= 1.56) || last > 0
+    if (last) {
+      // Behind all of them. She comes out a little way once he has stopped.
+      const den = run.flock!.den!, near = smoothstep(run.flock!.still, 1.2, 2.9), hx = bend(run.at) + den.x - .2 * near, hz = s + den.d - run.distance - 1.5 * near
+      little.size = .95
+      little.roarAge = Math.max(0, last - 1.5) % 9
+      little.stride = near * 1.6
+      hatchling.root.position.set(hx, run.ground(hz, run.x), -hz)
+      hatchling.root.rotation.set(0, -Math.PI / 2 - .36, 0)
+      hatchling.pose(little, clock, near === 0 || near === 1, 0, 0, 0, 0)
+      littleShadow.position.copy(hatchling.root.position).y += .05
+      littleShadow.rotation.set(-Math.PI / 2, 0, 0)
+      littleShadow.scale.setScalar(little.size)
+    }
     if (reunion) {
+      little.size = .48
       rex.root.rotation.set(0, 0.04, 0)
       rex.root.position.set(-2.14, ground(0, -2.14), 0)
       shadow.position.copy(rex.root.position).y += 0.05
@@ -743,6 +777,7 @@ export async function createWorld(canvas: HTMLCanvasElement, initial: Run, progr
     landscape(run, camera, canvas.height, low || quality < .8)
     past.update(run, clock, reduced.matches)
     landmark.update(run, sceneDt, clock, idle, reduced.matches)
+    murge.update(run, sceneDt, clock, idle, reduced.matches)
     effects.update(sceneDt, run, reduced.matches)
     tremor *= Math.exp(-dt * 13)
     bite = Math.max(0, bite - dt * 5.4)

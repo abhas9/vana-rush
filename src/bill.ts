@@ -10,7 +10,7 @@ const goods = {
   tower: ['matka tower', 15000], wagon: ['lakdi ki gaadi', 45000], stack: ['lakdi ka dher', 30000],
   tuk: ['auto', 240000], ambassador: ['purani gaadi', 180000], truck: ['truck', 450000], boat: ['naav', 120000],
   paan: ['paan ki dukaan', 60000], divider: ['divider', 25000], stone: ['patthar', 15000],
-  low: ['kaante', 22000], arch: ['gantry', 350000],
+  low: ['kaante', 22000], arch: ['gantry', 350000], murga: ['murge', 500],
   flyover: ['flyover', 25_00_000], toll: ['toll plaza', 27_00_000], sluice: ['flood gate', 29_00_000],
   gantry: ['signal gantry', 31_00_000], hall: ['market hall', 33_00_000], rockfall: ['chattaan', 35_00_000],
 } as const
@@ -44,6 +44,7 @@ export class Bill {
   combos = 0
   flair = 0
   private readonly counts = new Map<Good, number>()
+  private before?: { total: number; combos: number; flair: number }
 
   add(good: Good | undefined, count = 1) {
     if (!good) return
@@ -73,11 +74,19 @@ export class Bill {
         this.total += cost
       }
       if (piece) this.add(piece.kind)
+      else if (cue === 'fowl') { if (!run.arrived) this.add('murga', at) }
       else if (cue === 'smash') this.add('gate')
       // A red obstacle he bounced off isn't on the bill. One he outgrew is.
       else if (cue === 'break' && item && (!item.deflected || item.gold)) this.add(name(run, item))
     }
   }
+
+  // A fight he loses never happened, combos and all.
+  hold() { this.before = { total: this.total, combos: this.combos, flair: this.flair } }
+  forget() { Object.assign(this, this.before) }
+
+  // The crowd at the end is charged once, and only if he wins.
+  crowd(count: number) { this.add('murga', count) }
 
   landmark(level: number, part: number) {
     this.part = part

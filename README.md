@@ -1,27 +1,29 @@
 # Demolisaur
 
-**Dilli khaali hai. Radio abhi bhi baj raha hai.**
+**Sab murge ban gaye. Radio Raasta: sab theek hai.**
 
-Demolisaur is a 3D browser game about a knee-high T-rex in a beautiful, empty India. Everything he smashes makes him bigger. [**Safar**](https://abhas9.github.io/vana-rush/) is the story. [**Aage Kuan, Peeche Khai**](https://abhas9.github.io/vana-rush/#kuan) is the endless run. [**12 Grapes**](https://abhas9.github.io/vana-rush/#grapes) is a separate New Year story. All three run locally with WebGL 2.
+Demolisaur is a 3D browser game about a knee-high T-rex in a future India where everyone has turned into a chicken. Everything he smashes makes him bigger. They would like him to stop. [**Safar**](https://abhas9.github.io/vana-rush/) is the story. [**Aage Kuan, Peeche Khai**](https://abhas9.github.io/vana-rush/#kuan) is the endless run. [**12 Grapes**](https://abhas9.github.io/vana-rush/#grapes) is a separate New Year story. All three run locally with WebGL 2.
 
 [Play Demolisaur](https://abhas9.github.io/vana-rush/) · [Watch the trailer](media/safar.mp4)
 
-[![Demolisaur trailer: a knee-high T-rex smashes his way through an empty Delhi, grows into a giant and brings down a market hall](media/safar.gif)](media/safar.mp4)
+[![Demolisaur trailer: a T-rex smashes through Delhi, then fights a giant rooster made of chickens, a crowd with umbrellas, a home-made dinosaur and a mirrored disco hen](media/safar.gif)](media/safar.mp4)
 
 ## Safar
 
 Sixty-six million years ago the sky fell. He ran, something opened, and he landed on the Ring Road in Delhi, a hundred years from now.
 
-The cities had drunk the ground dry. Then three years of rain hollowed it out, and everyone walked up to the hills together. That is why there is a kuan ahead and a khai behind. One radio station is still playing a tape. Under the static, something small is roaring back.
+He didn't come through alone. His time leaked in behind him and tried to turn every living thing into a dinosaur. With people it got as far as the chicken and gave up. Nobody mentions it. They still queue, take the metro, hold weddings and complain about the bill. One radio station, **Radio Raasta**, reads the notices and says that everything is fine.
 
-Follow the signal south through six chapters:
+They are also hiding something from him.
 
-1. **Dilli:** follow the fruit on Ring Road, duck under the Metro, clear the auto depot and take the rooftops to an unfinished flyover.
-2. **Purani Highway:** glide over mustard fields, weave through painted trucks, send a wheel through a roadside dhaba, then race the storm to the toll plaza.
-3. **Baoli:** skirt the wells at the rim, drop through three pools, smash the spillway gates and keep a combo alive as the stepwell floods.
-4. **Aakhri Train:** leave the station clock behind. Duck through a brick tunnel, clear a log jam in the goods yard and switch tracks above the Chambal ravines.
-5. **Raat ka Bazaar:** wake the shuttered shops in Indore, build log bridges over a canal and topple fans of pottery. Power up the square before the last lights go out.
-6. **Narmada:** run between marble cliffs, through whitewater and past a fossil dig. Two sets of prints lead toward the signal. Bagh in Madhya Pradesh is home to a [real titanosaur nursery](https://pmc.ncbi.nlm.nih.gov/articles/PMC9848018/) of 92 nests.
+Follow the signal south through six chapters. You meet the chickens on the road first, and a great many more of them at the end of each level. Every level has its own idea, and it gets worse:
+
+1. **Dilli:** follow the fruit on Ring Road, duck under the Metro, clear the auto depot and take the rooftops to an unfinished flyover. They drive the autos, fall off the roofs, and answer to a Hawaldar with a whistle.
+2. **Purani Highway:** glide over mustard fields, weave through painted trucks, send a wheel through a roadside dhaba, then race the storm to the toll plaza. They are getting organised: shields made of charpais, eggs the size of a car, and **Mahamurga**, who is all of them at once.
+3. **Baoli:** skirt the wells at the rim, drop through three pools, smash the spillway gates and keep a combo alive as the stepwell floods. They come down on umbrellas, up out of the water and in on their own front doors.
+4. **Aakhri Train:** leave the station clock behind. Duck through a brick tunnel, clear a log jam in the goods yard and switch tracks above the Chambal ravines. They queue. They play kabaddi. They have built a dinosaur of their own, and the last train leaves on foot.
+5. **Raat ka Bazaar:** wake the shuttered shops in Indore, build log bridges over a canal and topple fans of pottery. Power up the square before the last lights go out. There is a wedding band, a cricket match, no gravity, and **Disco Didi**.
+6. **Narmada:** run between marble cliffs, through whitewater and past a fossil dig. Two sets of prints lead toward the signal. This close to the tear, they have teeth. Bagh in Madhya Pradesh is home to a [real titanosaur nursery](https://pmc.ncbi.nlm.nih.gov/articles/PMC9848018/) of 92 nests.
 
 **The portals have broken space and time.** The sky is cracked glass, and some of the panes look onto the Cretaceous. Autos, boats and slabs of road fall out of it or hang in the air. Run through a ring of split light and the horizon slips 66 million years for a moment. It is all scenery: everything lands beside the road, and nothing that falls can hit you.
 
@@ -29,9 +31,9 @@ The road rolls, dips and banks between ravines, mustard hills and marble cliffs.
 
 Each chapter has **five handcrafted levels** of about a minute each, and up to a minute and a half if you never touch Rush. Clear a level to open the next one, or retry it immediately. The three stars are independent: finish, beat or match the target time, and finish with the skill objective met. You can earn them on different attempts. Unlocked levels, stars, tapes and hides carry over from earlier versions. Old scores and times stay behind in the previous browser save.
 
-In **Shutters Up**, hit a loaded stand to light the next row of shops. In **Five Pots**, aim for the cart at the head of the fan. Breaking the loose pots alone doesn't start a chain. **Closing Time** and **Akela Nahi** ask for damage: ₹1.1 crore and ₹1.15 crore.
+In **Shutters Up**, hit a loaded stand to light the next row of shops. In **Five Pots**, aim for the cart at the head of the fan. Breaking the loose pots alone doesn't start a chain. **Closing Time** and **Akela Nahi** ask for damage: ₹1.3 crore and ₹1.25 crore.
 
-The third level of each chapter hides a **radio tape**; read them under **Tapes & more**. Earn **Palash Rex** at 12 stars, **Neel Rex** at 45 and **Surya Rex** at all 90. Finishing the story still unlocks **Samay Rex**, even without every star.
+The third level of each chapter hides a **radio tape**, and a short film plays at the end of each chapter. Read and watch them again under **Tapes & more**. Earn **Palash Rex** at 12 stars, **Neel Rex** at 45 and **Surya Rex** at all 90. Finishing the story still unlocks **Samay Rex**, even without every star.
 
 Safar never touches your Endless records, checkpoints, Trials or stamps.
 
@@ -49,9 +51,22 @@ The first run opens 66 million years ago, with Rex at full size and the sky comi
 
 At the forks, **Grow a size** takes him straight to the next one.
 
-### The last smash
+### Murge baaki
 
-Every level ends at something big: a flyover, a toll plaza, a flood gate, a signal gantry, a market hall or a rockfall. The clock has already stopped. He hits it at full speed, and a giant does nearly half the damage in that one blow. Then it is a fight, with nothing to dodge. ← and → break the sides, ↑ the top and ↓ the base. Tapping will bring it down; a combo does it faster, and in style. The bigger Rex is, the fewer blows it takes. If it is still standing after about five seconds, he shoulders through and you are billed for the part you broke.
+Every level ends at something big: a flyover, a toll plaza, a flood gate, a signal gantry, a market hall or a rockfall. The clock has already stopped. He hits it at full speed, and everybody comes out. The more he broke on the way, the more of them there are.
+
+Now it is a fight, with no road to watch:
+
+- **Hit them before they climb on.** Each one hanging off him makes him smaller. Swipe ↓ to shake them off; a Chakri or a Meteor clears the lot.
+- **Swipes hit harder than taps**, and combos hardest. Send them into each other.
+- **When a boss rears up, jump.** It misses, and for two seconds everything you land counts double.
+- **Use what they bring.** Eggs can be hit back, wet feathers conduct, and a brass band keeps time: hit on the beat for twice as many.
+
+When the last one has had enough, one more blow brings the whole thing down, and somebody brings him the bill.
+
+If they win, they carry him out and put him down. Only the fight starts again, with fewer of them, and nothing comes off your time, stars or bill. Nobody is hurt at any point. They all go home.
+
+The last crowd is different.
 
 ### Nuksaan ka bill
 
@@ -227,6 +242,19 @@ npm run dev
 
 Open the URL printed by Vite. `npm test` plays every Safar level for the time and skill stars, exercises a week of daily routes, and checks powers and saved progress. For the production build, run `npm run build` followed by `npm run preview`. Serve `dist/` over HTTP rather than opening its HTML directly. There is no application backend, account, analytics, external asset service or API key.
 
+## Licence
+
+Demolisaur is by **Abhas Tandon**. You can play it, read it, change it and share it. You can't sell it or use it commercially, and you have to give credit.
+
+| What | Licence |
+| --- | --- |
+| Code | [PolyForm Noncommercial 1.0.0](LICENSE.md) |
+| Art, sound, films and story | [CC BY-NC-SA 4.0](LICENSE-ASSETS.txt) |
+
+> Demolisaur by Abhas Tandon, https://abhas9.github.io/vana-rush/
+
+Videos and streams are welcome, monetised or not. The name and logo aren't included. Some models, fonts and sounds belong to other people and keep their own licences: see [NOTICE.md](NOTICE.md) and the [full credits](public/credits.txt).
+
 ## GitHub Pages
 
 Keep the six optimized `public/rex-*` files and the compact textures in `public/start/` with the game. Vite generates compressed copies of the three startup meshes in `dist/start/` during the build. The original high-resolution model, private generation assets and credentials are not needed.
@@ -239,10 +267,10 @@ Once Pages is enabled, the [workflow](.github/workflows/pages.yml) publishes onl
 
 The first chapter and every other mode are playable with the initial, lower-detail art. Selecting a later level loads its sky, road and any extra sign artwork. After startup, the game progressively upgrades textures and the Rex on capable devices, with a lighter water path for slower devices. It skips optional downloads on connections reporting data saver or 2G.
 
-The TypeScript simulation advances at 60 fixed steps per second. Three.js renders the skinned dinosaur, curved terrain, pickups and hazards. The legs use inverse kinematics to plant each foot as the ground moves. Web Audio layers two local reels of effects in Safar over synthesised percussion, footsteps, air and pickup notes. Back-to-back smashes climb in pitch.
+The TypeScript simulation advances at 60 fixed steps per second. Three.js renders the skinned dinosaur, curved terrain, pickups and hazards. The legs use inverse kinematics to plant each foot as the ground moves. Web Audio layers three local reels of effects in Safar over synthesised percussion, footsteps, air and pickup notes. Back-to-back smashes climb in pitch.
 
-Desktop browsers add glow and light shafts over the finished frame. Phones and slower devices skip them. Phones also get fewer falling objects and a lighter version of the cracked sky. The reduced-motion preference turns off falling objects, time slips, colour waves and camera kicks. The two short story films load only when they are about to play. You can skip them, and data saver leaves them out.
+Desktop browsers add glow and light shafts over the finished frame. Phones and slower devices skip them. Phones also get fewer falling objects and a lighter version of the cracked sky. The reduced-motion preference turns off falling objects, time slips, colour waves and camera kicks. The short story films load only when they are about to play. You can skip them, and data saver leaves them out.
 
-`src/growth.ts` holds the sizes and what each one opens up, `src/bill.ts` the prices, `src/fight.ts` the attacks and combos, and `src/finale.ts` the last smash. `src/landmark.ts` builds each landmark out of the pieces it breaks into. `src/levels.ts` sets the encounters, blessing positions and smash patterns for each stretch. `src/routeArt.ts` places the roadside sets in a moving window, using instanced shapes and the Blender street kit. See [how to rebuild the artwork](tools/art/README.md).
+`src/growth.ts` holds the sizes and what each one opens up, `src/bill.ts` the prices, `src/fight.ts` the attacks and combos, and `src/finale.ts` the end of a level. `src/murge.ts` says who turns up where and what the radio says; `src/flock.ts` runs them, from a fixed seed, so a level always plays the same way; `src/murgeArt.ts` draws them, a few hundred at a time. `src/landmark.ts` builds each landmark out of the pieces it breaks into. `src/levels.ts` sets the encounters, blessing positions and smash patterns for each stretch. `src/routeArt.ts` places the roadside sets in a moving window, using instanced shapes and the Blender street kit. See [how to rebuild the artwork](tools/art/README.md).
 
-The trailers and GIF live outside the game bundle. See [asset credits](public/credits.txt) for source material and licenses. The Rex is adapted from an AI-generated Tripo model. Preserve the embedded AI-origin metadata when processing the GLBs. Publication of the game does not grant a separate open-source license for the artwork.
+The trailers and GIF live outside the game bundle. See [asset credits](public/credits.txt) for source material and licenses. The Rex is adapted from an AI-generated Tripo model. Preserve the embedded AI-origin metadata when processing the GLBs.

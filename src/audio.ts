@@ -1,4 +1,5 @@
 import type { Combo } from './fight'
+import type { BossKind } from './murge'
 import { wet, type Event, type Run, type Thing } from './run'
 import type { Piece } from './smash'
 
@@ -15,6 +16,17 @@ const reel = {
   printer: [21.37, 0.95], till: [22.37, 0.8], pop: [23.22, 0.35],
 } as const
 type Clip = keyof typeof reel
+
+// The chickens have a reel of their own. See tools/sound/murga.py.
+const coop = {
+  cluck1: [0.05, 0.6], cluck2: [0.73, 0.75], cluck3: [1.561, 0.68], squawk1: [2.321, 0.68], squawk2: [3.081, 0.88], squawk3: [4.041, 0.77],
+  flap: [4.894, 0.8], panic: [5.774, 2.47], murmur: [8.327, 5], crow: [13.407, 1.76], badroar: [15.246, 1.59], giant: [16.918, 1.6], whistle: [18.598, 0.68],
+  band: [19.358, 7], splat: [26.438, 0.48], crack: [26.998, 0.6], bat: [27.678, 0.48], zap: [28.238, 0.6], bones: [28.918, 0.88], umbrella: [29.877, 0.48],
+  chirp: [30.437, 1], paper: [31.517, 1.25], bass: [32.853, 0.88],
+} as const
+type Hen = keyof typeof coop
+// The band plays three bars round and round, in time with the crowd.
+const bars = { murmur: [8.377, 13.277], band: [19.49, 25.028] } as const
 const breaks: Partial<Record<Piece['kind'], Clip[]>> = {
   melon: ['melon1', 'melon3', 'melon2'], clay: ['clay1', 'clay2'], wood: ['crate1'], bamboo: ['bamboo'], water: ['water'], flowers: ['petals'],
 }
@@ -38,6 +50,11 @@ export class Sound {
   private music = this.ctx.createGain()
   private bank?: AudioBuffer
   private crunch?: AudioBuffer
+  private hens?: AudioBuffer
+  private lastHen = -1
+  private readonly loops: Partial<Record<keyof typeof bars, GainNode>> = {}
+  private speech?: AudioBufferSourceNode
+  private line = -1
   private rung = 0
   private rungAt = 0
   private fist = 0
@@ -111,19 +128,72 @@ export class Sound {
       .then(bytes => this.ctx.decodeAudioData(bytes))
       .then(buffer => { this.crunch = buffer })
       .catch(() => { /* The first reel still covers every hit. */ })
+    fetch(new URL('murga.mp3', document.baseURI))
+      .then(response => response.arrayBuffer())
+      .then(bytes => this.ctx.decodeAudioData(bytes))
+      .then(buffer => { this.hens = buffer })
+      .catch(() => { /* Quiet chickens. */ })
   }
 
-  private play(clip: Clip, volume: number, pan = 0, rate = 1, delay = 0) {
-    if (!this.crunch) return false
+  private play(clip: Clip, volume: number, pan = 0, rate = 1, delay = 0) { return this.take(this.crunch, reel[clip], volume, pan, rate, delay) }
+  private hen(clip: Hen, volume: number, pan = 0, rate = 1, delay = 0) { return this.take(this.hens, coop[clip], volume, pan, rate, delay) }
+
+  // Whoever is nearest complains. A hundred of them at once is only noise.
+  private squawk(volume: number, pan: number, rate = 1, delay = 0) {
+    const n = this.variation++
+    this.hen((['squawk1', 'cluck2', 'squawk2', 'cluck1', 'squawk3', 'cluck3'] as const)[n % 6], volume, pan, rate * (.88 + .3 * Math.random()), delay)
+  }
+
+  private loop(name: keyof typeof bars, volume: number) {
+    const on = this.loops[name]
+    if (on) return on.gain.setTargetAtTime(volume, this.ctx.currentTime, .25)
+    if (!this.hens || !volume) return
+    const source = this.ctx.createBufferSource(), amp = this.ctx.createGain()
+    source.buffer = this.hens
+    source.loop = true
+    ;[source.loopStart, source.loopEnd] = bars[name]
+    amp.gain.value = 0
+    amp.gain.setTargetAtTime(volume, this.ctx.currentTime, .25)
+    source.connect(amp).connect(name === 'band' ? this.music : this.mix)
+    source.start(0, source.loopStart)
+    this.loops[name] = amp
+  }
+
+  // Radio Raasta. Each line is a small file of its own, fetched as the level starts.
+  speak(line: number) {
+    this.speech?.stop()
+    this.speech = undefined
+    this.line = line
+    fetch(new URL(`raasta/${String(line).padStart(2, '0')}.mp3`, document.baseURI))
+      .then(response => response.arrayBuffer())
+      .then(bytes => this.ctx.decodeAudioData(bytes))
+      .then(buffer => {
+        if (this.line !== line) return
+        const source = this.ctx.createBufferSource(), amp = this.ctx.createGain(), t = this.ctx.currentTime
+        source.buffer = buffer
+        amp.gain.value = 1.35
+        source.connect(amp).connect(this.mix)
+        source.start(t + .28)
+        this.speech = source
+        if (!this.musicOn) return
+        this.duckedUntil = t + buffer.duration
+        this.music.gain.cancelScheduledValues(t)
+        this.music.gain.setTargetAtTime(.3, t, .08)
+        this.music.gain.setTargetAtTime(1, t + buffer.duration, .3)
+      })
+      .catch(() => { /* The words are on the screen. */ })
+  }
+
+  private take(buffer: AudioBuffer | undefined, [start, length]: readonly [number, number], volume: number, pan: number, rate: number, delay: number) {
+    if (!buffer) return false
     const source = this.ctx.createBufferSource()
-    source.buffer = this.crunch
+    source.buffer = buffer
     source.playbackRate.value = rate * (.97 + Math.random() * .06)
     const amp = this.ctx.createGain()
     amp.gain.value = volume
     const stereo = this.ctx.createStereoPanner()
     stereo.pan.value = Math.max(-.82, Math.min(.82, pan))
     source.connect(amp).connect(stereo).connect(this.mix)
-    const [start, length] = reel[clip]
     source.start(this.ctx.currentTime + delay, start, length)
     return true
   }
@@ -293,7 +363,8 @@ export class Sound {
 
   // The journey's score. Each place has its own scale, pulse and lead, all plucked from oscillators.
   private score(run: Run, beat: number) {
-    if (!this.musicOn || (run.level === 29 && run.storyDistance > 1675)) return
+    // Nothing plays on the last stretch, or once she is standing there.
+    if (!this.musicOn || run.finale?.state === 'hush' || (run.level === 29 && run.storyDistance > 1675 && !run.arrived)) return
     const play = (from: number, to: number, volume: number, duration: number, noise = false, delay = 0) =>
       this.hit(from, to, volume, duration, noise, delay, this.music)
     // The endless road has no chapters, so the tune moves on every few laps instead.
@@ -378,6 +449,46 @@ export class Sound {
     if (cue === 'shortcut' && run.level === 27) this.sample('wood', .29, pan, .79)
   }
 
+  // Everything the chickens do that makes a noise. Returns false for anything else.
+  private coop(run: Run, { cue, at = 0, side = 1, boss, heavy }: Event) {
+    const t = this.ctx.currentTime, kind: BossKind | undefined = run.flock?.boss?.kind
+    switch (cue) {
+      case 'fowl': {
+        if (t - this.lastHen < .045) return true
+        this.lastHen = t
+        this.rung = t - this.rungAt > .55 ? 0 : this.rung + 1
+        this.rungAt = t
+        this.play('pop', .26, side * .4, .8 * 2 ** (ladder[Math.min(ladder.length - 1, this.rung)] / 12))
+        for (let i = 0; i < Math.min(3, at); i++) this.squawk(.62 - .1 * i, side * (.2 + .25 * i), 1, i * .045)
+        this.hen('flap', .6, side * .4)
+        if (at > 3) this.hen('panic', Math.min(.6, .2 + .03 * at), -side * .3, 1.1)
+        if (heavy) { this.softenMusic(); this.play('punch1', .8, side * .3, .86); this.hit(150, 38, .6, .28) }
+        return true
+      }
+      case 'bump': this.hen('cluck3', .8, side * .3, .8); this.hit(310, 150, .25, .12); return true
+      case 'splat': if (t - this.lastHen > .03) { this.hen('splat', at ? .9 : .45, 0, heavy ? .7 : 1); if (heavy) this.hit(130, 40, .6, .3) } return true
+      case 'crack': this.hen('crack', .5, Math.random() - .5); return true
+      case 'zap': this.hen('zap', .6, side * .3); return true
+      case 'six': this.softenMusic(); this.hen('bat', 1.1); this.hen('panic', .55, 0, 1.2, .12); this.hit(900, 1800, .1, .3); return true
+      case 'crowd': this.hen(at > 20 ? 'panic' : 'crow', .5, this.variation++ % 2 ? .5 : -.5); return true
+      case 'flap': this.hen('flap', .8, 0, .9); this.squawk(.5, Math.random() - .5, 1.15); return true
+      case 'boss': {
+        const puppet = kind === 'puppet'
+        if (boss === 'enter') { this.softenMusic(); this.hen(kind === 'hawaldar' ? 'whistle' : kind === 'disco' ? 'bass' : puppet ? 'badroar' : 'giant', 1, -.3); this.hit(900, 160, .2, .7, true) }
+        else if (boss === 'land') { this.softenMusic(); this.play('thud', 1.1, -.2, .62); this.hit(120, 26, 1, .6); this.hen('panic', .4, .3) }
+        else if (boss === 'wind') { this.hen(kind === 'hawaldar' ? 'whistle' : puppet ? 'badroar' : 'giant', .95, -.3, 1.12); this.hit(220, 660, .22, .9) }
+        else if (boss === 'strike') { if (at > 2.8) this.softenMusic(); this.play('punch2', at > 2.8 ? 1.1 : .5, 0, .8); this.hit(140, 34, at > 2.8 ? .9 : .4, .4) }
+        else if (boss === 'miss') { this.play('swipe', 1, 0, .6); this.play('thud', .8, -.3, .7); this.hen('cluck2', .9, -.3, .6, .15); for (const [i, note] of [523, 784].entries()) this.hit(note, note, .14, .4, false, i * .09) }
+        else { this.softenMusic(); this.hen('giant', .9, -.2, .8); this.hen('panic', .9, .2, 1, .1); this.play('collapse', .9, -.2, 1.2); this.hit(110, 26, 1, .9) }
+        return true
+      }
+      case 'carried': this.softenMusic(); this.play('shrink', .8); this.play('roarMid', .7, 0, 1.5); this.hen('crow', .8, .4, 1, .5); this.hen('panic', .6, -.3, 1, .3); return true
+      case 'hush': this.softenMusic(); this.hen('chirp', .9, .1, 1, 1.5); return true
+      case 'billed': this.hen('cluck1', .8, .3, 1, .5); this.hen('paper', 1, .2, 1, 1.05); return true
+    }
+    return false
+  }
+
   // One long collapse: a crack, the drop, then rubble settling.
   private rubble(run: Run, whole: boolean) {
     const material = (['stone', 'metal', 'wood', 'metal', 'clay', 'stone'] as const)[run.chapter]
@@ -408,7 +519,9 @@ export class Sound {
     this.hit(150, 40, .6, .3)
   }
 
-  cue(run: Run, { cue, power, item, piece, side = 1, bell = 0, tail, sweep, at = 0, blow: struck, combo, heavy: hard }: Event) {
+  cue(run: Run, event: Event) {
+    const { cue, power, item, piece, side = 1, bell = 0, tail, sweep, at = 0, blow: struck, combo, heavy: hard } = event
+    if (this.coop(run, event)) return
     if (cue === 'pound') {
       // Each blow lands lower and heavier as the thing starts to give.
       const whole = struck && struck !== 'bite' ? 1.25 : 1
@@ -829,6 +942,9 @@ export class Sound {
         this.hit(1350, 2600, .11, .69, true)
       }
     }
+    const flock = run.flock, near = flock ? flock.mode === 'road' ? flock.birds.reduce((n, b) => n + Number(Math.abs(b.d - run.distance) < 24), 0) * .5 : flock.mode === 'hush' ? 0 : flock.birds.length : 0
+    this.loop('murmur', Math.min(.85, .09 * Math.sqrt(near)))
+    this.loop('band', flock?.mode === 'mob' && flock.mob.manner === 'beat' ? .95 : 0)
     const wetness = Math.max(run.flooded ? wet(run.at) : 0, run.tide, power === 'Monsoon' ? .71 : 0)
     const wind = Math.min(1, run.time * 2.2) * (0.054 + run.speed * 0.006 + 0.12 * run.rush + wetness * 0.29)
     const hush = run.level === 29 && run.storyDistance > 1675 || run.level === 5 && run.launched ||
@@ -868,5 +984,10 @@ export class Sound {
     }
   }
 
-  stop() { this.wind.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1) }
+  stop() {
+    for (const amp of [this.wind, ...Object.values(this.loops)]) amp.gain.setTargetAtTime(0, this.ctx.currentTime, .1)
+    this.line = -1
+    this.speech?.stop()
+    this.speech = undefined
+  }
 }

@@ -8,6 +8,7 @@ import { TailLines, type TailCue, type TailTap } from './tailLines.ts'
 import { Udaan } from './udaan.ts'
 import { Bill } from './bill.ts'
 import { Finale } from './finale.ts'
+import { Flock } from './flock.ts'
 import { Growth } from './growth.ts'
 
 export const step = 1 / 60
@@ -197,7 +198,8 @@ export type Cue = 'bite' | 'smash' | 'jump' | 'duck' | 'land' | 'grow' | 'crash'
   | 'sprint' | 'blessing' | 'blocked' | 'torch' | 'lantern' | 'finish' | 'minute' | 'wish' | 'miss' | 'chapter' | 'tape' | 'slip' | Secret
   | 'tail' | 'clearBeam' | 'sweep' | 'snap' | 'udaan' | 'surfrun' | 'gild' | 'loom' | 'ram' | 'pound' | 'topple' | 'through' | 'meteor'
   | 'combo' | 'toss' | 'juggle' | 'slam'
-export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; at?: number; bell?: number; piece?: Piece; tail?: TailCue; direct?: boolean; sweep?: Sweep; blow?: Blow; combo?: Combo; lift?: number; heavy?: boolean }
+  | 'fowl' | 'bump' | 'splat' | 'crack' | 'zap' | 'six' | 'crowd' | 'flap' | 'boss' | 'carried' | 'hush' | 'billed'
+export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; at?: number; bell?: number; piece?: Piece; tail?: TailCue; direct?: boolean; sweep?: Sweep; blow?: Blow; combo?: Combo; lift?: number; heavy?: boolean; boss?: 'enter' | 'land' | 'wind' | 'strike' | 'miss' | 'down' }
 
 // This is the only obstacle classification, shared by collision, signs and HUD.
 export function action(o: Thing) {
@@ -476,7 +478,7 @@ function raastaCourse({ profile, seed }: Raasta) {
   return fair(course(profile, seed)).filter(o => o.s < 338 || !isHazard(o))
 }
 
-function journeyCourse(lap: number) {
+export function journeyCourse(lap: number) {
   const { well, ramp, feature, side, beats, profile, blessing } = segmentAt(lap)!
   const terrain = landscape(profile), stage = lap % lapsPerLevel
   const things: Thing[] = []
@@ -616,6 +618,7 @@ export class Run {
   growth?: Growth
   bill?: Bill
   finale?: Finale
+  flock?: Flock
   private clearedAt = 0
   lines?: TailLines
   raasta?: Raasta
@@ -770,6 +773,7 @@ export class Run {
     run.distance = run.level * levelLength
     run.arm()
     run.finale = new Finale(run.level)
+    run.flock = new Flock(run.level)
     run.udaan = new Udaan()
     run.enterLap(journeyCourse(run.lap))
     return run
@@ -797,6 +801,7 @@ export class Run {
       course(this.lap + 1, this.routeSeed, this.lapStart)
     this.marker = this.newYear || this.safar || this.raasta ? 0 : checkpointAt(this.lap)
     this.udaan?.section(this)
+    this.flock?.lay(this)
   }
 
   private snapshot() {
@@ -908,6 +913,14 @@ export class Run {
   }
   get skillMet() { return this.safar && this.skillCount >= levels[this.level].target }
   get finished() { return this.arrived ? !this.finale || this.finale.state === 'done' : this.kuan ? !!this.kuan.fate : this.newYear && this.distance >= 700 }
+  // They got the better of him. Only the fight starts again.
+  get beaten() { return this.finale?.state === 'beaten' }
+  rematch() {
+    if (!this.beaten) return
+    this.x = this.vx = this.y = this.crouch = 0
+    this.fight!.interrupt()
+    this.finale!.rematch(this)
+  }
   get won() { return this.newYear && this.finished && this.picked === grapes.length }
   get titanAt() { return titanTime }
   // How much faster than a small Rex he runs. The last hundred metres are flat out.
@@ -1102,7 +1115,7 @@ export class Run {
       Math.abs(this.x - this.cart.x) <= this.cart.half + 0.36
   }
   get timeScale() {
-    if (this.arrived) return this.finale?.slow(this.time) && this.fight?.slowMotion ? this.finale.state === 'fall' ? .34 : .2 : 1
+    if (this.arrived) return this.finale?.slow(this) && this.fight?.slowMotion ? this.finale.state === 'fall' ? .34 : .2 : 1
     if (this.swing) return (this.swing.end - this.swing.start) / (this.speed * .84)
     if (this.kuan?.invite?.practice) return .62
     if (this.kuan?.goal) return 1
@@ -1251,6 +1264,13 @@ export class Run {
       count++
     }
     return { count, side }
+  }
+
+  // Something a good deal bigger than he is was standing there.
+  nudge(side: number) {
+    this.x = clamp(this.x + side * .3, -edge, edge)
+    this.vx = side * 4.5
+    this.speed *= .9
   }
 
   // Off the road and into the air. It still counts as broken.
@@ -1649,13 +1669,17 @@ export class Run {
     this.guarded = Math.max(0, this.guarded - step)
     this.rush = Math.max(0, this.rush - step)
     const last = this.at
-    if (this.y) this.flight(last, this.x, false)
+    const lift = this.finale!.lift(this)
+    if (lift !== undefined) { this.y = lift; this.airSpeed = 0 } else if (this.y) this.flight(last, this.x, false)
     this.fight?.update(this)
     const dx = this.finale!.step(this)
     this.distance += dx
+    // A hold is only a headbutt from here on.
+    if (this.finale!.state !== 'charge') this.sprinting = false
     this.speed += (dx / step - this.speed) * .2
     this.vx += -this.vx * .2
     this.x += this.vx * step
+    this.size = this.growth!.size
     this.crouch += -this.crouch * .3
     const stride = this.stride
     this.stride += dx / this.pace
@@ -1665,7 +1689,7 @@ export class Run {
 
   step(steer: number, down: boolean, sprint = false) {
     this.events.length = 0
-    if (this.hit || this.finished) return
+    if (this.hit || this.finished || this.beaten) return
     if (this.arrived) {
       this.bringDown()
       return
@@ -2038,6 +2062,7 @@ export class Run {
         return false
       })
     }
+    if (!this.hit && !this.arrived) this.flock?.update(this)
     this.bill?.read(this)
     this.growth?.feed(this)
     if (this.arrived && !this.hit) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { landmarkPrice, parseDare } from '../src/bill.ts'
+import { parseDare } from '../src/bill.ts'
 import { landmarkAt } from '../src/finale.ts'
 import { largest, sizes } from '../src/growth.ts'
 import { Prologue } from '../src/prologue.ts'
@@ -205,31 +205,23 @@ test('no size survives a train or a gap, even after picking Grow a size', () => 
   assert.equal(run.growth!.tier, 6)
 })
 
-test('he hits the landmark flat out, then taps finish it, and it always ends', () => {
-  const totals = [[7, .12], [1, .5], [7, 0]].map(([tier, every]) => {
+test('he hits the landmark flat out, and size and speed decide how much of it goes', () => {
+  const [giant, small] = [7, 1].map(tier => {
     const run = grown(0, tier)
     run.distance = length * (lapsPerLevel - 1) + landmarkAt - 60
     run.kuan = undefined
     run.things = []
-    run.lap
-    let next = 0, impact = 0, blows = 0
-    const before = run.bill!.total
-    for (let i = 0; i < 60 * 14 && !run.finished; i++) {
-      if (every && run.time > next && run.finale!.ready) { run.tap(); next = run.time + every }
-      const speed = run.speed
+    let impact = 0
+    while (!impact) {
+      const { speed } = run
       run.step(0, false)
       if (run.events.some(e => e.cue === 'ram')) { impact = speed; assert.ok(run.timeScale < .5) }
-      blows += run.events.filter(e => e.cue === 'pound').length
     }
-    assert.ok(run.finished)
-    return { share: (run.bill!.total - before) / landmarkPrice(0), down: run.finale!.down, impact, blows }
+    return { impact, damage: run.finale!.damage }
   })
-  const [giant, small, idle] = totals
-  assert.deepEqual(totals.map(t => t.down), [true, false, false])
   assert.ok(giant.impact > 34, `${giant.impact} m/s`)
-  assert.ok(giant.blows >= 12 && giant.blows <= 22, `${giant.blows} blows`)
-  assert.ok(Math.abs(giant.share - 1) < .01)
-  assert.ok(small.share < .6 && idle.share > .3 && idle.share < .5, 'the hit alone does nearly half')
+  assert.ok(giant.damage > .3 && giant.damage < .5, 'the hit alone does nearly half')
+  assert.ok(small.damage < giant.damage * .6)
 })
 
 test('the opening waits for a first tap, cannot be lost, and ends at the tear', () => {

@@ -435,7 +435,7 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
     }
   }
 
-  function emit(run: Run, { cue, item, piece, power, side = 1, at, tail, sweep, combo, lift = 0, heavy }: Event) {
+  function emit(run: Run, { cue, item, piece, power, side = 1, at, tail, sweep, combo, lift = 0, heavy, boss }: Event) {
     if (piece) return burst(run, piece)
     if (cue === 'gild' && item) {
       const x = bend(item.s) + obstacleX(item, item.s - run.at), y = run.ground(item.s, item.x) + (item.kind === 'arch' ? 2.8 : item.kind === 'low' ? .5 : 1.3)
@@ -449,7 +449,9 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
     if (cue === 'ram' || cue === 'pound' || cue === 'topple' || cue === 'through') {
       const huge = cue !== 'pound', x = bend(run.at) + run.x, reach = run.at + 1.95 * run.size
       const y = run.ground(run.at, run.x) + (huge ? 2 : 1.1 * run.size)
-      for (let i = 0; i < (huge ? 120 : 26) * density; i++) {
+      // In a crowd most of it lands on chickens, and they throw up feathers instead.
+      const some = density * (!huge && run.finale?.state === 'mob' ? .3 : 1)
+      for (let i = 0; i < (huge ? 120 : 26) * some; i++) {
         const dx = (rand() * 2 - 1) * (huge ? 9 : 1.6)
         bits.spawn(x + dx + side * (huge ? 0 : 1), y + rand() * (huge ? 9 : 1.5), -reach, dx * (huge ? .8 : 3), 1 + rand() * 9, 3 + rand() * 9,
           .1 + rand() * .16, .1 + rand() * .13, .12, .5 + rand() * .6, i % 3 ? 0xc9b8a4 : 0x8d7d70)
@@ -460,12 +462,22 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
         spray.spawn(x + dx, y + rand() * 3, -reach - 1, dx, 2 + rand() * 6, 9 + rand() * 12, .09, .42, .09, .7, i % 3 ? 0x7fdcf5 : 0xf3ffff)
       }
       // Grit off the thing he hit, and dust from under his feet.
-      for (let i = 0; i < (huge ? 40 : 12) * density; i++) {
+      for (let i = 0; i < (huge ? 40 : 12) * some; i++) {
         const dx = (rand() * 2 - 1) * (huge ? 7 : 1.4), r = .08 + rand() * .2
         fragments.spawn(x + dx + side * (huge ? 0 : 1), y + rand() * (huge ? 7 : 1), -reach, dx * 2, 1 + rand() * 6, 3 + rand() * 7, r, r, r, .5, i % 3 ? 0xb3a797 : 0x857767)
       }
       for (let i = 0; i < 7 * density; i++) clouds.spawn(x + (rand() * 2 - 1) * run.size, run.ground(run.at, run.x) + .3, -run.at - run.size * .6,
         (rand() * 2 - 1) * 5, .8 + rand(), 1 + rand() * 2, 1.2 + run.size * .6, .8 + run.size * .4, 1, .45, air.rain > .5 ? 0xaeb4ac : 0xd8bd97)
+      return
+    }
+    const giant = cue === 'boss' ? run.flock?.boss : undefined
+    if (giant && (boss === 'land' || boss === 'strike' || boss === 'miss' || boss === 'down')) {
+      const hit = boss === 'strike', d = hit ? run.distance : giant.d, x = hit ? run.x : giant.x
+      ring(run, run.at + d - run.distance, T.MathUtils.clamp(x, -5, 5), .2, 7 + giant.size, hit ? 0xff6a3d : 0xffd9a0)
+      for (let i = 0; i < 16 * density; i++) {
+        const a = i * 2.4
+        clouds.spawn(bend(run.at) + x + Math.cos(a), run.ground(run.at, run.x) + .3, -(run.at + d - run.distance) + Math.sin(a), Math.cos(a) * 9, 1 + rand() * 2, Math.sin(a) * 7, 1.6, 1.1, 1, .6, air.rain > .5 ? 0xaeb4ac : 0xd8bd97)
+      }
       return
     }
     if (cue === 'meteor' && at !== undefined) {
