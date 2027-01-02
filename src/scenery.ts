@@ -33,7 +33,7 @@ function flowerBanks(group: T.Group, air: Atmosphere) {
   group.add(bank)
   const dummy = new T.Object3D()
   return (run: Run, t: number) => {
-    bank.visible = air.flowers > .02
+    bank.visible = air.flowers > .02 && !run.field
     const look = looks[air.here]
     ;(bank.material as T.MeshBasicMaterial).color.setHex(look.tint)
     if (!bank.visible) return
@@ -78,7 +78,7 @@ function valleyMist(group: T.Group, air: Atmosphere, powder: T.Texture) {
     const gulal = air.powder * rise * (1 - smoothstep(run.at - bank, 4, 24)) * (1 - .55 * air.focus)
     const mist = air.dawn + air.rain + (run.smash ? .47 * air.fire : 0)
     const colour = gulal > .02
-    clouds.visible = colour || mist > .02
+    clouds.visible = (colour || mist > .02) && !run.field
     if (!clouds.visible) return
     clouds.material.opacity = colour ? .97 * gulal : Math.min(.5, .38 * mist)
     const count = low ? 12 : 16
@@ -140,7 +140,7 @@ function risingPool(group: T.Group, air: Atmosphere, noise: T.Texture) {
   }))
   group.add(surface)
   return (run: Run) => {
-    surface.visible = run.safar && run.terrain === 'steps' && run.at > pool - 76 && run.at < pool + 24
+    surface.visible = run.safar && !run.field && run.terrain === 'steps' && run.at > pool - 76 && run.at < pool + 24
     if (!surface.visible) return
     tide.value = run.tide
     splash.value = air.splash
@@ -270,24 +270,35 @@ function jugnu(group: T.Group, air: Atmosphere, halo: T.Texture) {
 }
 
 // Mustard gone wild: rows of flowering stems from the verge out to where the painted field takes over.
-function mustard(group: T.Group, air: Atmosphere) {
+export function mustardClump(fine = false) {
   const rand = random(91)
   const vertices: number[] = [], colors: number[] = [], tint = new T.Color()
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < (fine ? 19 : 26); i++) {
     const x = (rand() - .5) * 2.6, z = (rand() - .5) * 2.6, h = .75 + rand() * .55, lean = (rand() - .5) * .3
     const turn = rand() * Math.PI, u = Math.cos(turn) * .035, v = Math.sin(turn) * .035
     vertices.push(x - u, 0, z - v, x + u, 0, z + v, x + lean, h, z)
     for (const c of [0x35421a, 0x35421a, 0x7d8c2c]) colors.push(...tint.setHex(c).toArray())
-    for (let j = 0; j < 7; j++) {
-      const a = rand() * 6.3, r = .05 + rand() * .2, y = h - .32 * rand() + .06
-      const cx = x + lean * (y / h) + Math.cos(a) * r, cz = z + Math.sin(a) * r, q = .075 + rand() * .05
+    if (fine) for (let j = 0; j < 3; j++) {
+      // Leaves, lower down.
+      const a = rand() * 6.3, y = h * (.14 + .2 * j), r = .3 - .05 * j, c = Math.cos(a), s = Math.sin(a)
+      vertices.push(x, y, z, x + c * r - s * .07, y + .1, z + s * r + c * .07, x + c * r * 1.25 + s * .05, y - .02, z + s * r * 1.25 - c * .05)
+      for (const g of [0x3d5220, 0x6d8a34, 0x52702a]) colors.push(...tint.setHex(g).toArray())
+    }
+    for (let j = 0; j < (fine ? 13 : 7); j++) {
+      const a = rand() * 6.3, r = (.05 + rand() * .2) * (fine ? .8 : 1), y = h - .32 * rand() + .06
+      const cx = x + lean * (y / h) + Math.cos(a) * r, cz = z + Math.sin(a) * r, q = (.075 + rand() * .05) * (fine ? .78 : 1)
       vertices.push(cx - q, y, cz, cx + q, y, cz + q * .5, cx, y + q * 1.5, cz)
-      for (let k = 0; k < 3; k++) colors.push(...tint.setHex(j % 3 ? 0xffd21c : 0xf3b80d).toArray())
+      for (let k = 0; k < 3; k++) colors.push(...tint.setHex(fine ? j % 5 === 4 ? 0xb9ad38 : j % 2 ? 0xffd52c : 0xf0b81a : j % 3 ? 0xffd21c : 0xf3b80d).toArray())
     }
   }
   const clump = new T.BufferGeometry()
   clump.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
   clump.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  return clump
+}
+
+function mustard(group: T.Group, air: Atmosphere) {
+  const clump = mustardClump()
   const field = new T.InstancedMesh(clump, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }), 420)
   field.frustumCulled = false
   field.visible = false
@@ -295,8 +306,8 @@ function mustard(group: T.Group, air: Atmosphere) {
   const dummy = new T.Object3D()
   let previous = -1
   return (run: Run, low: boolean) => {
-    field.visible = run.level === 5 || (run.level === 8 && run.storyDistance < 750) ||
-      (run.level === 4 && run.storyDistance > 1620)
+    field.visible = !run.field && (run.level === 5 || (run.level === 8 && run.storyDistance < 750) ||
+      (run.level === 4 && run.storyDistance > 1620))
     const step = Math.floor(run.distance / 2.4)
     if (!field.visible || step === previous) return
     previous = step

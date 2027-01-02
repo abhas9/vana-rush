@@ -3,15 +3,18 @@ import { test } from 'node:test'
 import { bridge, clamp, Run } from '../src/run.ts'
 import { chapters, levels, levelsPerChapter } from '../src/safar.ts'
 
-// Mixes it up at the landmark, a blow every quarter of a second, and jumps when something big winds up.
+// Mixes it up at the end of a level, a blow every quarter of a second: taps, charges at whatever
+// is nearest, and gets out of the way when something big winds up.
 export function spar(run: Run) {
-  const flock = run.flock!
-  if (!['mob', 'last'].includes(run.finale!.state) || run.ticks % 15) return
-  if (flock.jumpNow && flock.boss!.at > .45) return run.jump()
+  const flock = run.flock!, field = run.field, { state } = run.finale!
+  if (!['break', 'mob'].includes(state) || run.ticks % 15) return
   const turn = Math.floor(run.ticks / 15) % 6
-  if (flock.load > .4) run.swipeDown()
-  else if (turn % 3 === 0) run.tap()
-  else run.swipe(turn % 3 === 1 ? -1 : 1)
+  if (!field || turn % 3 === 0 && !flock.jumpNow && flock.load < .4) return run.tap()
+  const to = flock.jumpNow ? { x: run.distance - flock.boss!.d, d: flock.boss!.x - run.x }
+    : flock.load > .4 ? { x: turn % 2 ? 1 : -1, d: 0 } : flock.prey(run, 60) ?? field.nearest(run, 60)?.t ?? { x: 0, d: field.near + field.deep / 2 }
+  const free = flock.jumpNow || flock.load > .4
+  field.aimed = { x: free ? to.x : to.x - run.x, d: free ? to.d : to.d - run.distance, at: run.time }
+  run.swipe(turn % 3 === 1 ? -1 : 1)
 }
 
 // Ordinary inputs only. The safe line skips scoring targets and shortcuts.

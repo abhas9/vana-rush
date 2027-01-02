@@ -17,7 +17,7 @@ import { chapterAt, chapters, completeLevel, finishDistance, levelLength, levels
 import { makers } from './makers'
 import { arrival, chapterFilms, playFilm, type Film } from './film'
 import { advice } from './murge'
-import { rupees, parseDare, type Dare } from './bill'
+import { landmarkName, rupees, parseDare, type Dare } from './bill'
 import { combos, type Blow } from './fight'
 import { billLink, shareBill, type BillInfo } from './billCard'
 
@@ -45,7 +45,7 @@ let checkpoint = loadCheckpoint()
 let scene: Awaited<ReturnType<typeof createWorld>>
 let sound: Sound | undefined
 let muted = false, best = 0, last = 0, accumulator = 0, sinceHit = 0, skipIntro = false
-let stick: number | null = null, origin = 0, steer = 0, duck = false, sprint = false
+let stick: number | null = null, origin = 0, raised = 0, steer = 0, rise = 0, duck = false, sprint = false
 const keys = new Set<string>()
 const flames = document.querySelectorAll<SVGElement>('#challenge svg')
 const touch = matchMedia('(pointer: coarse)')
@@ -182,6 +182,7 @@ function showJournal(page = mode === 'pause' ? 'guide' : run.safar ? 'tapes' : '
   const keys = !mobile, thumbs = mobile?.gestures
   text('tapHow', keys ? 'Click, or press X. Everything he breaks or eats makes him bigger and faster.' : 'Anywhere. Everything he breaks or eats makes him bigger and faster.')
   text('rushHow', `${keys ? 'Hold Shift or the mouse. ' : thumbs ? 'Rest a thumb anywhere. ' : 'Hold the Rush button. '}He ploughs through carts. Smashing refills it.`)
+  text('fieldHow', `${keys ? 'Tap an arrow to charge. Hold it to run.' : thumbs ? 'Swipe to charge any way. Hold to run.' : 'Stick to run. Stick and Smash to charge.'} They shrink him; smashing things makes him bigger. Stay out of a boss\u2019s ring.`)
   text('moves', keys ? 'A D to steer · Space to jump · S to duck, or stomp in the air' : thumbs
     ? `${mobile!.steering} to steer · Flick up to jump · Flick down to duck, or stomp in the air` : 'Stick to steer · Jump, Duck and Rush on the right')
   el('strings').hidden = el('stringsTitle').hidden = !smashing
@@ -740,7 +741,7 @@ function resetControls() {
   playfield.releaseDrag()
   el('heavy').hidden = true
   stick = null
-  steer = 0
+  steer = rise = 0
   duck = false
   sprint = false
   el('nub').style.transform = ''
@@ -757,7 +758,8 @@ function phoneMenu() {
   if (preparing) text('action', 'Hold steady...')
   else if (mode === 'pause') {
     text('action', tilt ? 'Recenter & resume' : 'Resume')
-    text('result', tilt ? 'Hold your phone comfortably to set center.' : mobile.gestures
+    text('result', run.field ? mobile.gestures ? 'Swipe to charge any way. Hold to run.' : 'Stick to run. Stick and Smash to charge.'
+      : tilt ? 'Hold your phone comfortably to set center.' : mobile.gestures
       ? 'Drag to steer. Swipe up to jump, down to duck or stomp.' : 'Drag left or right. Tap Jump or hold Duck.')
   } else if (run.safar) text('action', safarAction())
   else if (mode === 'lost') text('action', run.newYear ? 'Try again' : 'Retry')
@@ -815,7 +817,7 @@ function change(next: Mode, clear?: LevelClear) {
     if (mode !== 'pause') phoneMenu()
   }
   document.body.classList.toggle('lantern', mode === 'play' && run.lantern)
-  document.body.classList.remove('closing', 'pursued', 'felling', 'told')
+  document.body.classList.remove('closing', 'pursued', 'felling', 'roaming', 'told')
   el('blow').hidden = el('bout').hidden = true
   const clue = !secrets.has('moon') ? 'Find the blue lotus at the falls' : 'Leap for the hanging bell'
   text('secrets', run.safar ? '' : `Forest secrets ${secrets.size}/2` + (secrets.size === 2 ? '  /  Lotus & crown' : next === 'ready' ? '' : '  /  ' + clue))
@@ -988,7 +990,7 @@ function pause() {
     return
   }
   if (run.safar) {
-    text('tagline', `${Math.floor(run.levelDistance)} of ${finishDistance} m`)
+    text('tagline', run.field ? `${run.flock!.left} murge baaki` : `${Math.floor(run.levelDistance)} of ${finishDistance} m`)
     const inventory = powerNames.filter(key => run.ranks[key] && !(run.growth && key === 'guard')).map(key => `${powers[key].name} ${run.ranks[key]}`)
     if (run.jugaad === 'ready') inventory.push('Jugaad')
     text('pauseStats', [run.segment?.name, run.growth ? `${run.size.toFixed(1)}\u00d7 size` : el('stage').textContent, ...inventory, run.powerName].filter(Boolean).join(' · '))
@@ -1085,7 +1087,7 @@ function loseFight() {
   text('title', 'Utha le gaye.')
   text('tagline', `They carried him out. ${run.flock!.left} of them are very pleased.`)
   text('action', safarAction())
-  text('result', `Fewer of them next time. ${mobile ? mobile.gestures ? 'Swipe down' : 'Duck' : 'Press S'} to shake them off.`)
+  text('result', `Fewer of them next time. ${mobile ? mobile.gestures ? 'Swipe any way' : 'Stick and Smash' : 'Press any arrow'} to shake them off.`)
 }
 
 function goalText() {
@@ -1315,19 +1317,24 @@ function boutHud() {
   const { state, since } = run.finale!, flock = run.flock!, { boss } = flock, blow = el('blow')
   const bout = state !== 'road' && state !== 'charge', waited = run.time - since
   document.body.classList.toggle('felling', bout)
+  document.body.classList.toggle('roaming', !!run.field)
   el('bout').hidden = !bout
   blow.hidden = true
   if (!bout) return
   const bar = (id: string, at: number) => el(id).style.setProperty('--at', `${Math.round(Math.max(0, Math.min(1, at)) * 200) / 2}%`)
   bar('grit', flock.grit)
   el('grit').classList.toggle('low', flock.grit < .34)
+  // First the monument, with the name it has on the bill. Then everyone behind it.
+  const felling = state === 'break' || state === 'fall'
+  el('grit').hidden = el('baaki').hidden = felling
   // Down behind all of them there is one more.
   const left = state === 'hush' ? 1 : flock.left
   bar('baaki', left / Math.max(1, flock.total))
   text('baakiCount', String(left))
   const fighting = !!boss && boss.state !== 'down' && state === 'mob'
-  el('boss').hidden = !fighting
-  if (fighting) { text('bossName', boss.name); bar('boss', boss.hp / boss.max) }
+  el('boss').hidden = !fighting && !felling
+  if (felling) { text('bossName', landmarkName(run.level)); bar('boss', 1 - run.finale!.damage) }
+  else if (fighting) { text('bossName', boss.name); bar('boss', boss.hp / boss.max) }
   const gestures = mobile?.gestures, say = (kind: string, words: string, how = '') => {
     blow.hidden = false
     if (blow.dataset.kind !== kind) blow.dataset.kind = kind
@@ -1338,15 +1345,22 @@ function boutHud() {
     if (waited < .8) return
     // The radio says it, and so does the screen. Then only if he needs telling.
     if (pleaded !== run) { pleaded = run; sound?.speak(levels.length - 1) }
-    if (waited < 3) say('hush', 'Use daraiye mat.', 'Please don\u2019t frighten her. She isn\u2019t fighting.')
+    if (waited < 3 || !run.finale!.settled) say('hush', 'Use daraiye mat.', 'Please don\u2019t frighten her. She isn\u2019t fighting.')
     else if (flock.still < .7) say('hush', 'Haath hata lijiye.', mobile ? 'Lift your finger.' : 'Stop attacking.')
     else say('hush', 'Bas.', 'That\u2019s enough.')
   }
-  else if (state === 'last') say('last', 'Finish it!', mobile ? gestures ? 'Tap or swipe' : 'Smash' : 'Click')
+  else if (state === 'break') { if (!(taught & 1 << 16) || waited > 1.4 && run.finale!.blows < 2) say('start', 'Bring it down!', mobile ? gestures ? 'Tap. Swipe. Anything.' : 'Smash' : 'Click. X. Anything.') }
   else if (state !== 'mob') return
-  else if (flock.jumpNow) say('jump', gestures ? 'Swipe up!' : 'Jump!', mobile ? '' : 'Space')
-  else if (flock.load > .5) say('shake', gestures ? 'Swipe down!' : mobile ? 'Duck!' : 'Press S!', 'Shake them off')
-  else if (waited < 2.6 && run.finale!.blows < 3 && !(taught & 1 << 16)) say('start', mobile ? gestures ? 'Tap! Swipe!' : 'Smash!' : 'Click! Q! E!', 'Before they climb on')
+  else if (flock.jumpNow) say('jump', flock.boss!.kind === 'mail' ? 'Get out of its way!' : 'Get out of the ring!', mobile ? gestures ? 'Swipe away from it' : 'Stick and Smash' : 'Press an arrow')
+  else if (flock.load > .5) say('shake', gestures ? 'Swipe! Swipe!' : 'Shake them off!', gestures ? 'Shake them off' : mobile ? 'Stick and Smash' : 'Press any arrow')
+  else if (flock.grit < .42 && run.field!.nearest(run, 14)) say('feed', 'Smash something!', 'It makes him bigger')
+  else if (!(taught & 1 << 18)) {
+    // Two things to learn, and then he is on his own.
+    const { charged, ran } = run.field!
+    if (charged > 1 && ran > 50) teach(1 << 18)
+    else if (charged < 2) say('start', mobile ? gestures ? 'Swipe any way' : 'Stick and Smash' : 'Press an arrow', 'He charges. Hit everything')
+    else if (waited < 16) say('start', mobile ? gestures ? 'Hold to run' : 'Use the stick' : 'Hold an arrow', mobile && gestures ? 'He goes where your thumb is' : 'He runs that way')
+  }
 }
 
 // What each blow is called on the controls in use.
@@ -1724,6 +1738,13 @@ function frame(now: number) {
   if (mode === 'play') {
     if (run.fight) run.fight.slowMotion = slowMotion && !reduced.matches
     playfield.tick(run, now)
+    if (run.field) {
+      // Held keys and the stick walk him about. Each new press was a charge.
+      let x = steer, d = rise
+      for (const k of keys) if (ways[k]) { x += ways[k][0]; d += ways[k][1] }
+      run.field.push = Math.hypot(x, d) > .2 ? { x, d } : undefined
+      if (run.field.push) run.field.ran++
+    }
     accumulator += dt
     while (accumulator + 1e-9 >= step / run.timeScale) {
       accumulator -= step / run.timeScale
@@ -1798,7 +1819,9 @@ function frame(now: number) {
           if (event.item?.gold && event.cue === 'break') impactUntil = now + 45
           if (event.sweep?.heavy && !run.udaan?.carrying && !run.nearCollapse && !run.nearWell) impactUntil = Math.max(impactUntil, now + 32)
           // A tick for a hit, a knock for a launch, and a drum roll for a move with a name.
-          const beat = event.cue === 'combo' || (event.cue === 'pound' && event.combo) ? [16, 34, 16, 34, 38]
+          if (event.cue === 'wreck' && event.heavy && event.at! > 1) impactUntil = now + (event.at === 3 ? 46 : 20)
+          if (event.cue === 'fell') impactUntil = now + 52
+          const beat = event.cue === 'wreck' ? event.heavy ? [0, 14, 22, 40][event.at!] : 8 : event.cue === 'fell' ? [44, 30, 24] : event.cue === 'flood' ? [10, 20, 10, 20, 10] : event.cue === 'combo' || (event.cue === 'pound' && event.combo) ? [16, 34, 16, 34, 38]
             : event.cue === 'toss' ? [20, 26, 12] : event.cue === 'juggle' ? 10 : event.cue === 'slam' ? event.heavy ? 32 : 14
             : event.cue === 'boss' ? { enter: 0, land: 40, wind: [14, 40, 14], strike: 46, miss: 12, down: [40, 30, 60] }[event.boss!] : event.cue === 'carried' ? [60, 50, 60]
             : event.cue === 'zap' ? [8, 14, 8] : event.cue === 'fowl' && !run.arrived ? 9 : event.cue === 'splat' && event.at ? 18 : undefined
@@ -1939,21 +1962,35 @@ el('full').onclick = () => {
   if (document.fullscreenElement) void document.exitFullscreen()
   else void document.documentElement.requestFullscreen()
 }
-el('jump').onpointerdown = () => run.jump()
+const ways: Record<string, readonly [x: number, d: number]> = { KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0], KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1] }
+// Out in the open. Somewhere to go, or wherever he is already facing.
+function aim(x = steer, d = rise) {
+  const { field } = run
+  if (field) field.aimed = Math.hypot(x, d) > .3 ? { x, d, at: run.time } : { x: Math.sin(field.yaw), d: Math.cos(field.yaw), at: run.time }
+}
+function charge(x: number, d: number) {
+  aim(x, d)
+  if (Math.abs(x) > Math.abs(d)) run.swipe(x)
+  else if (d > 0) run.jump(false)
+  else run.swipeDown()
+}
+el('jump').onpointerdown = () => { aim(); run.jump() }
 el('heavy').onpointerdown = () => {
   if (mode !== 'play') return
   // The stick held over makes it a tail whip to that side.
-  if (Math.abs(steer) > .55) run.swipe(steer)
+  if (run.field && Math.hypot(steer, rise) > .4) charge(steer, rise)
+  else if (Math.abs(steer) > .55) run.swipe(steer)
   else run.tap(run.y ? run.tailTap?.takeoff : run.lines?.takeoff)
 }
 el('sprint').onpointerdown = e => {
   el('sprint').setPointerCapture(e.pointerId)
-  run.hold(false)
+  if (run.field) { aim(); run.attack('ram') } else run.hold(false)
   sprint = true
 }
 el('sprint').onlostpointercapture = () => { sprint = false }
 el('duck').onpointerdown = e => {
   el('duck').setPointerCapture(e.pointerId)
+  aim()
   run.attack('down')
   run.stomp()
   duck = true
@@ -1977,6 +2014,7 @@ canvas.onpointerdown = e => {
     if (stick == null) {
       stick = e.pointerId
       origin = e.clientX
+      raised = e.clientY
       canvas.setPointerCapture(stick)
     }
   }
@@ -1985,7 +2023,9 @@ canvas.onpointermove = e => {
   playfield.move(e, run)
   if (stick !== e.pointerId) return
   steer = Math.min(1, Math.max(-1, (e.clientX - origin) / 39))
-  el('nub').style.transform = `translateX(${steer * 33}px)`
+  // Out in the open it goes every way.
+  rise = run.field ? Math.min(1, Math.max(-1, (raised - e.clientY) / 39)) : 0
+  el('nub').style.transform = `translate(${steer * 33}px,${rise * -33}px)`
 }
 canvas.onpointerup = e => {
   if (mode === 'play') playfield.release(e, run)
@@ -1995,7 +2035,7 @@ canvas.onlostpointercapture = e => {
   playfield.end(e.pointerId)
   if (stick === e.pointerId) {
     stick = null
-    steer = 0
+    steer = rise = 0
     el('nub').style.transform = ''
   }
 }
@@ -2007,6 +2047,14 @@ window.addEventListener('keydown', e => {
   if (k === 'Enter' && e.target instanceof HTMLButtonElement) return
   if (k.startsWith('Arrow') || k === 'Space') e.preventDefault()
   if (e.repeat) return
+  if (mode === 'play' && run.field) {
+    keys.add(k)
+    if (ways[k]) return charge(...ways[k])
+    if (k === 'KeyX') return run.tap()
+    if (k === 'KeyQ' || k === 'KeyE') return charge(k === 'KeyQ' ? -1 : 1, 0)
+    if (k === 'Space') { aim(0, 0); return run.jump() }
+    if (k.startsWith('Shift')) { aim(0, 0); return run.attack('ram') }
+  }
   if (mode === 'play' && k === 'KeyX') run.tap()
   if (mode === 'play' && (k === 'KeyQ' || k === 'KeyE')) run.swipe(k === 'KeyQ' ? -1 : 1)
   if (mode === 'play' && k.startsWith('Shift')) run.hold(false)
@@ -2052,6 +2100,7 @@ createWorld(canvas, run, ratio => {
   if (ratio === 1) text('status', 'Preparing the trail...')
 }).then(world => {
   scene = world
+  playfield.locate = (x, y) => world.locate(run, x, y)
   scene.onSound(kind => sound?.fall(kind === 'land'))
   openPath()
 }).catch(error => {

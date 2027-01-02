@@ -6,7 +6,7 @@ import { propTile } from './materials'
 const { smoothstep } = T.MathUtils
 
 // Trees, termite mounds and boulders from the runner's own time, and the sky coming down on them.
-export function createPast(scene: T.Scene, maps: Record<string, T.Texture>, stone: T.BufferGeometry, rock: T.Material, glow: T.Texture) {
+export function createPast(scene: T.Object3D, maps: Record<string, T.Texture>, stone: T.BufferGeometry, rock: T.Material, glow: T.Texture) {
   const group = new T.Group()
   group.visible = false
   scene.add(group)

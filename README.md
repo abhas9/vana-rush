@@ -6,7 +6,7 @@ Demolisaur is a 3D browser game about a knee-high T-rex in a future India where 
 
 [Play Demolisaur](https://abhas9.github.io/vana-rush/) · [Watch the trailer](media/safar.mp4)
 
-[![Demolisaur trailer: a T-rex smashes through Delhi, then fights a giant rooster made of chickens, a crowd with umbrellas, a home-made dinosaur and a mirrored disco hen](media/safar.gif)](media/safar.mp4)
+[![Demolisaur trailer: a T-rex brings down a flyover, walks out of the dust onto a cricket ground full of chickens and wrecks it, then meets a giant rooster made of chickens, a home-made dinosaur and a mirrored disco hen](media/safar.gif)](media/safar.mp4)
 
 ## Safar
 
@@ -31,7 +31,7 @@ The road rolls, dips and banks between ravines, mustard hills and marble cliffs.
 
 Each chapter has **five handcrafted levels** of about a minute each, and up to a minute and a half if you never touch Rush. Clear a level to open the next one, or retry it immediately. The three stars are independent: finish, beat or match the target time, and finish with the skill objective met. You can earn them on different attempts. Unlocked levels, stars, tapes and hides carry over from earlier versions. Old scores and times stay behind in the previous browser save.
 
-In **Shutters Up**, hit a loaded stand to light the next row of shops. In **Five Pots**, aim for the cart at the head of the fan. Breaking the loose pots alone doesn't start a chain. **Closing Time** and **Akela Nahi** ask for damage: ₹1.3 crore and ₹1.25 crore.
+In **Shutters Up**, hit a loaded stand to light the next row of shops. In **Five Pots**, aim for the cart at the head of the fan. Breaking the loose pots alone doesn't start a chain. **Closing Time** and **Akela Nahi** ask for ₹1.5 crore of damage each. Whatever he wrecks in the field counts.
 
 The third level of each chapter hides a **radio tape**, and what was on it is read out when you finish the level. A short film plays at the end of each chapter, and the story so far stays on the menu, so skipping the films loses nothing. Everything can be read and watched again under **Tapes & more**. Earn **Palash Rex** at 12 stars, **Neel Rex** at 45 and **Surya Rex** at all 90. Finishing the story still unlocks **Samay Rex**, even without every star.
 
@@ -53,18 +53,19 @@ At the forks, **Grow a size** takes him straight to the next one.
 
 ### Murge baaki
 
-Every level ends at something big: a flyover, a toll plaza, a flood gate, a signal gantry, a market hall or a rockfall. The clock has already stopped. He hits it at full speed, and everybody comes out. The more he broke on the way, the more of them there are.
+Every level ends at something big: a flyover, a toll plaza, a flood gate, a signal gantry, a market hall or a rockfall. The clock has already stopped. He hits it at full speed, and you tap the rest of it down. When the dust clears there is no road. There is a maidan, an open field, and everybody is in it. The more he broke on the way, the more of them there are.
 
-Now it is a fight, with no road to watch:
+He can go anywhere, and everything in it breaks. Each chapter has a place of its own, bigger every level: a cricket ground between the flats in Dilli, a mustard field behind a dhaba, the flooded floor of the baoli, the Chambal goods yard, a wedding in the square in Indore, and a meadow where the Narmada turns.
 
-- **Hit them before they climb on.** Each one hanging off him makes him smaller. Swipe ↓ to shake them off; a Chakri or a Meteor clears the lot.
-- **Swipes hit harder than taps**, and combos hardest. Send them into each other.
-- **When a boss rears up, jump.** It misses, and for two seconds everything you land counts double.
+- **Tap to bite** whatever is nearest. **Swipe any way to charge** that way. **Hold to run** to your thumb. On a keyboard, tap an arrow to charge and hold it to run. Buttons use the stick.
+- **They climb on him, and he shrinks.** Any charge shakes some of them off; a Chakri or a Meteor clears the lot.
+- **Smashing makes him bigger.** When he is small, go through something. Water towers, scoreboards and pillars come down on whoever is standing there, and autos, trucks and coaches keep sliding.
+- **When a boss marks the ground, get out of the ring.** It lands on nothing, and for two seconds everything you land counts double.
 - **Use what they bring.** Eggs can be hit back, wet feathers conduct, and a brass band keeps time: hit on the beat for twice as many.
 
-When the last one has had enough, one more blow brings the whole thing down, and somebody brings him the bill.
+When the last one has had enough, somebody brings him the bill. Everything he wrecked is on it.
 
-If they win, they carry him out and put him down. Only the fight starts again, with fewer of them, and nothing comes off your time, stars or bill. Nobody is hurt at any point. They all go home.
+If they win, they carry him out and put him down. Only the fight starts again, with everything back in its place and fewer of them, and nothing comes off your time, stars or bill. Nobody is hurt at any point. They all go home.
 
 The last crowd is different.
 
@@ -271,6 +272,6 @@ The TypeScript simulation advances at 60 fixed steps per second. Three.js render
 
 Desktop browsers add glow and light shafts over the finished frame. Phones and slower devices skip them. Phones also get fewer falling objects and a lighter version of the cracked sky. The reduced-motion preference turns off falling objects, time slips, colour waves and camera kicks. The short story films load only when they are about to play. You can skip them, and data saver leaves them out.
 
-`src/growth.ts` holds the sizes and what each one opens up, `src/bill.ts` the prices, `src/fight.ts` the attacks and combos, and `src/finale.ts` the end of a level. `src/murge.ts` says who turns up where and what the radio says; `src/flock.ts` runs them, from a fixed seed, so a level always plays the same way; `src/murgeArt.ts` draws them, a few hundred at a time. `src/landmark.ts` builds each landmark out of the pieces it breaks into. `src/levels.ts` sets the encounters, blessing positions and smash patterns for each stretch. `src/routeArt.ts` places the roadside sets in a moving window, using instanced shapes and the Blender street kit. See [how to rebuild the artwork](tools/art/README.md).
+`src/growth.ts` holds the sizes and what each one opens up, `src/bill.ts` the prices, `src/fight.ts` the attacks and combos, and `src/finale.ts` the end of a level. `src/murge.ts` says who turns up where and what the radio says; `src/flock.ts` runs them, from a fixed seed, so a level always plays the same way; `src/murgeArt.ts` draws them, a few hundred at a time. `src/landmark.ts` builds each landmark out of the pieces it breaks into. `src/maidan.ts` lays out the open fields and decides what happens in them; `src/maidanProps.ts` has the props, a piece at a time, `src/maidanPlaces.ts` the ground and what stands round it, and `src/maidanArt.ts` draws them and breaks them. `src/levels.ts` sets the encounters, blessing positions and smash patterns for each stretch. `src/routeArt.ts` places the roadside sets in a moving window, using instanced shapes and the Blender street kit. See [how to rebuild the artwork](tools/art/README.md).
 
 The trailers and GIF live outside the game bundle. See [asset credits](public/credits.txt) for source material and licenses. The Rex is adapted from an AI-generated Tripo model. Preserve the embedded AI-origin metadata when processing the GLBs.

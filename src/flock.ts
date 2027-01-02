@@ -2,7 +2,7 @@ import { vehicleAt } from './bill.ts'
 import type { Blow, Combo } from './fight.ts'
 import { lapsPerLevel, levels, levelsPerChapter } from './levels.ts'
 import { bossNames, everyone, mobs, type BossKind, type Breed, type Entrance, type Habit, type Manner, type Mob, type Prop } from './murge.ts'
-import { clamp, length, step, type Run, type Thing } from './run.ts'
+import { clamp, length, step, type Event, type Run, type Thing } from './run.ts'
 import { SmashLane } from './smash.ts'
 
 // The chickens. Everything here is simulated on the same clock as the run, and
@@ -74,7 +74,7 @@ export interface Boss {
   hitAt: number
 }
 
-type Target = { reach: number; most: number; side?: number; lane?: boolean; around?: boolean; shake?: boolean; lift?: number; force: number }
+type Target = { reach: number; most: number; around?: boolean; shake?: boolean; shed?: number; lift?: number; force: number }
 
 const beat = .4615
 // How long he has to get off the ground once a boss winds up.
@@ -94,7 +94,7 @@ export class Flock {
   boss?: Boss
   mode: 'road' | 'mob' | 'clear' | 'carried' | 'hush' = 'road'
   // How many a device can draw at once. The rest wait their turn, so the count is the same for everyone.
-  cap = 120
+  cap = 150
   total = 0
   left = 0
   rattled = 0
@@ -107,12 +107,19 @@ export class Flock {
   hopAt = -9
   since = 0
   // Where she is, behind all of them.
+  private eggedAt = -9
+  private bites = 0
   den?: { d: number; x: number }
+  // Where a boss is about to land, and how wide. Anywhere else is fine.
+  mark?: { d: number; x: number; r: number; at: number }
+  // Nobody does anything until this. They are still looking at him.
+  calm = 0
   private pending = 0
   private waves = 0
   private wave = 0
   private waveAt = -9
   private met = false
+  private from?: { x: number; d: number }
   private laid = -1
   private groups = 0
   private rank = 7
@@ -313,8 +320,9 @@ export class Flock {
   // --- At the landmark ---------------------------------------------------
 
   // The more he smashed on the way, the more of them come out to complain.
-  begin(run: Run) {
-    const fuss = clamp(.62 + .38 * (run.bill?.total ?? 0) / usual(this.level), .62, 1.5)
+  // Only the road counts: whatever stood at the end of it comes down for everybody.
+  begin(run: Run, smashed: number) {
+    const fuss = clamp(.7 + .3 * smashed / usual(this.level), .7, 1.25)
     this.reset(run, Math.round(this.mob.count * fuss))
     this.rank = Math.max(2.2, run.growth!.rank)
     this.start = Math.max(.5, run.size)
@@ -329,10 +337,10 @@ export class Flock {
   }
 
   private reset(run: Run, total: number) {
-    for (let i = this.birds.length - 1; i >= 0; i--) if (this.mode !== 'road' || this.birds[i].d - run.distance > 1 || this.birds[i].state !== 'air') this.birds.splice(i, 1)
+    this.birds.length = 0
     this.eggs.length = this.sparks.length = 0
     this.mode = 'mob'
-    this.total = this.left = this.pending = total
+    this.total = this.left = total
     this.grit = 1
     this.since = run.time
     this.wave = 0
@@ -342,13 +350,19 @@ export class Flock {
     this.met = false
     this.still = 0
     this.hopAt = -9
-    // Where they come on foot, the rest stand round and shout until it is their turn.
+    this.mark = this.den = undefined
+    this.calm = run.time + (this.tries ? .9 : 1.75)
+    const field = run.field!
+    if (this.final) this.den = { d: field.near + field.deep * .8, x: 0 }
+    // They were all in the middle of something.
     const { enter, manner, props, share = 0, breed = 'desi' } = this.mob
-    if (!['ring', 'stream', 'line', 'hatch'].includes(enter) || manner === 'drive') return
-    for (let i = Math.min(total, this.cap) - Math.ceil(total / this.waves); i > 0; i--) {
-      const a = (this.random() * 2 - 1) * 2.25, far = 8.5 + .6 * this.start + this.random() * 6.5
-      this.bird(run.distance + Math.cos(a) * far * .92 + 1, clamp(run.x + Math.sin(a) * far, -13, 13), manner, {
-        state: 'watch', breed: this.final ? 'desi' : breed, prop: props && this.random() < share ? props[i % props.length] : undefined,
+    // Most of a crowd that arrives some other way is still on its way.
+    const here = Math.round(Math.min(total, this.cap) * (['ring', 'stream', 'line'].includes(enter) ? 1 : enter === 'hatch' ? .7 : .55))
+    this.pending = total - here
+    for (let i = 0; i < here; i++) {
+      const [x, d, lookX, lookD] = field.spot(i, here, () => this.random())
+      this.bird(d, x, manner, {
+        state: 'watch', yaw: Math.atan2(lookX - x, lookD - d), breed: this.final ? 'desi' : breed, prop: props && this.random() < share ? props[i % props.length] : undefined,
         ...(manner === 'big' ? { size: 1.9 + .8 * this.random(), hp: 3 } : manner === 'again' ? { lives: 1 } : {}) })
     }
   }
@@ -358,22 +372,25 @@ export class Flock {
 
   private nextWave(run: Run) {
     const standing = this.birds.reduce((n, b) => n + Number(b.state === 'run' || b.state === 'come' || b.state === 'cling'), 0)
-    const size = Math.ceil(this.total / this.waves)
-    if (!this.pending || run.time - this.waveAt < 2) return
-    if (standing > Math.max(4, size * .6) && run.time - this.waveAt < 4.4) return
+    const size = Math.ceil(this.total / this.waves), { boss } = this.mob
+    if (run.time < this.calm || run.time - this.waveAt < 1.6) return
     const waiting = this.birds.filter(b => b.state === 'watch')
-    let n = Math.min(this.pending, size, Math.max(waiting.length, this.cap - standing - waiting.length))
-    if (n < 1) return
+    // He may have been through them all before the boss thought to turn up.
+    if (!this.pending && !waiting.length) { if (boss && !this.met) this.summon(run, boss); return }
+    if (standing > Math.max(4, size * .7) && run.time - this.waveAt < 3.6) return
     const plan = this.final ? everyone[this.wave % everyone.length] : this.mob
+    // Some are standing about already, and the rest are wherever they come from.
+    const room = Math.min(this.pending, Math.max(0, this.cap - standing - waiting.length)), rouse = !this.final || plan.enter === 'ring' || room < 1
+    let n = Math.min(size, room + (rouse ? waiting.length : 0))
+    if (n < 1) return
     this.wave++
     this.waveAt = run.time
     this.side = -this.side
     run.events.push({ cue: 'crowd', at: n })
     const group = ++this.groups, { enter, manner, props, share = 0 } = plan
-    if (!this.final || enter === 'ring') for (const b of waiting.sort((p, q) => Math.hypot(p.x - run.x, p.d - run.distance) - Math.hypot(q.x - run.x, q.d - run.distance)).slice(0, n)) {
+    if (rouse) for (const b of waiting.sort((p, q) => Math.hypot(p.x - run.x, p.d - run.distance) - Math.hypot(q.x - run.x, q.d - run.distance)).slice(0, n)) {
       Object.assign(b, { state: 'come', enter: 'ring', at: 0, wait: .4 * b.seat, group })
       n--
-      this.pending--
     }
     // Autos and parcels hold several each.
     const inside = enter === 'parcel' ? 4 : 0
@@ -384,7 +401,6 @@ export class Flock {
       const prop = auto ? 'auto' : inside ? 'parcel' : props && this.random() < share ? props[i % props.length] : undefined
       this.arrive(run, auto ? 'ring' : enter, manner, i, size, { group, prop, worth, breed: plan.breed ?? 'desi' })
     }
-    const { boss } = this.mob
     if (boss && !this.met && this.wave >= Math.min(2, this.waves)) this.summon(run, boss)
   }
 
@@ -409,7 +425,10 @@ export class Flock {
       case 'line': d = at + 3.2 + S + i * .9; x = run.x - 3.4 - .42 * i; b.wait = i * .03; break
       case 'hatch': b.wait = 1.1 + r() * 1.3; break
     }
-    this.bird(d, clamp(x, -12, 12), way, b)
+    const field = run.field!
+    d = clamp(d, field.near + .5, field.near + field.deep)
+    x = clamp(x, -field.half - 1, field.half + 1)
+    this.bird(d, x, way, b)
     if (enter === 'hatch') this.egg({ kind: 'hatch', d, x, y: 0, vd: 0, vx: 0, vy: 0, size: 1.5, from: this.birds.at(-1) })
   }
 
@@ -417,8 +436,8 @@ export class Flock {
     if (this.eggs.length < 40) this.eggs.push({ ...e, at: 0 })
   }
 
-  private fling(run: Run, b: Bird, force: number, side = 0, lift = 1) {
-    const dx = b.x - run.x, dd = b.d - run.distance, r = Math.hypot(dx, dd) || 1, light = b.way === 'float' ? .5 : 1
+  private fling(run: Run, b: Bird, force: number, side = 0, lift = 1, from: { x: number; d: number } = { x: run.x, d: run.distance }) {
+    const dx = b.x - from.x, dd = b.d - from.d, r = Math.hypot(dx, dd) || 1, light = b.way === 'float' ? .5 : 1
     b.vx = (dx / r * (.6 + .7 * this.random()) + side * .55) * force
     b.vd = (dd / r * (.5 + .6 * this.random()) + .2) * force + (this.mode === 'road' ? run.speed * .92 : 0)
     b.vy = (4 + this.random() * force * .5) * lift * light
@@ -430,7 +449,8 @@ export class Flock {
   }
 
   // Down goes one of the crowd. Returns what it was worth.
-  private fell(run: Run, b: Bird, force: number, side = 0, lift = 1) {
+  private fell(run: Run, b: Bird, force: number, side = 0, lift = 1, from?: { x: number; d: number }) {
+    this.wake(b)
     if (b.prop === 'parcel') {
       // Out they come, and now they are annoyed.
       for (let i = 0; i < b.worth; i++) {
@@ -438,7 +458,7 @@ export class Flock {
         this.bird(b.d, b.x, this.mob.manner, { state: 'come', enter: 'hop', y: .4, vd: Math.cos(a) * 3.4, vx: Math.sin(a) * 3.4, vy: 5 + 2 * this.random(), breed: b.breed })
       }
       b.worth = 0
-      this.fling(run, b, force, side, lift)
+      this.fling(run, b, force, side, lift, from)
       return 0
     }
     const { worth } = b
@@ -447,8 +467,81 @@ export class Flock {
       this.fling(run, rider, force * 1.1, side, 1.3)
     }
     b.worth = 0
-    this.fling(run, b, force, side, lift)
+    this.fling(run, b, force, side, lift, from)
     return worth
+  }
+
+  // Minding its own business until now.
+  private wake(b: Bird) {
+    if (b.state !== 'watch') return
+    b.state = 'run'
+    b.at = 0
+  }
+
+  private report(run: Run, down: number, x: number, extra: Partial<Event> = {}) {
+    if (!down) return
+    this.rattled += down
+    this.feed(.0012 * down)
+    run.events.push({ cue: 'fowl', at: down, side: Math.sign(x - run.x) || 1, ...extra })
+  }
+
+  // Smashing makes him bigger, and past where he started if he keeps at it.
+  feed(amount: number) { if (this.mode === 'mob') this.grit = Math.min(1.35, this.grit + amount) }
+
+  // Something lands, slides or bursts where they are standing.
+  shock(run: Run, x: number, d: number, reach: number, force: number) {
+    let down = 0
+    for (const b of [...this.birds]) {
+      if (!['run', 'watch', 'come'].includes(b.state) || (b.state === 'come' && b.wait > 0) || b.y > 2.6 || b.y < -.6 || Math.hypot(b.x - x, b.d - d) > reach) continue
+      down += this.fell(run, b, force, 0, 1.1, { x, d })
+    }
+    this.report(run, down, x, { heavy: down > 7 })
+  }
+
+  // He went through them. At a charge nobody is quick enough; at a run about half of them are.
+  trample(run: Run, x: number, d: number, reach: number, sure: boolean) {
+    if (this.mode !== 'mob') return
+    let down = 0
+    for (const b of [...this.birds]) {
+      if (!['run', 'watch', 'come'].includes(b.state) || (b.state === 'come' && b.wait > 0) || b.y > 1.9 || b.y < -.6 || b.cool > 0 || Math.hypot(b.x - x, b.d - d) > reach) continue
+      const quick = !sure && b.seat > .5
+      b.hp -= quick ? 0 : sure ? 2 : 1
+      if (quick || b.hp > 0) {
+        this.wake(b)
+        if (b.prop === 'charpai' || b.prop === 'door') b.prop = undefined
+        b.vx += Math.sign(b.x - x || 1) * 5
+        b.cool = .5
+        b.wings = 1
+        continue
+      }
+      down += this.fell(run, b, sure ? 13 : 8, 0, 1)
+    }
+    this.report(run, down, x, { heavy: down > 7 })
+    if (sure) this.batter(run, 5, reach)
+  }
+
+  // The nearest of them, for a tap.
+  prey(run: Run, within: number) {
+    const nose = run.field!.nose(run)
+    let best: { x: number; d: number; gap: number } | undefined
+    for (const b of this.birds) {
+      if (!['run', 'watch', 'come', 'cling'].includes(b.state) || (b.state === 'come' && b.wait > 0) || b.y > 3) continue
+      const gap = b.state === 'cling' ? .2 : Math.hypot(b.x - nose.x, b.d - nose.d)
+      if (gap < (best?.gap ?? within)) best = { x: b.x, d: b.d, gap }
+    }
+    const { boss } = this, gap = boss && boss.state !== 'down' && boss.state !== 'enter' ? Math.max(0, Math.hypot(boss.x - nose.x, boss.d - nose.d) - .26 * boss.size) : 99
+    return boss && gap < (best?.gap ?? within) + 1.5 ? { x: boss.x, d: boss.d, gap } : best
+  }
+
+  private batter(run: Run, much: number, reach: number) {
+    const { boss } = this
+    if (!boss || boss.state === 'enter' || boss.state === 'down' || run.time - boss.hitAt < .16) return 0
+    const nose = run.field!.nose(run)
+    if (Math.hypot(boss.x - nose.x, boss.d - nose.d) > reach + .26 * boss.size) return 0
+    boss.hp -= much * (boss.state === 'stun' ? 2 : 1)
+    boss.hitAt = run.time
+    if (boss.hp <= 0) this.topple(run, boss)
+    return 1
   }
 
   private aim(blow: Blow, side: number, move?: Combo): Target {
@@ -458,59 +551,51 @@ export class Flock {
       case 'Double Whip': return { reach: 4 + 1.7 * S, most: 12 + Math.round(2 * S), around: true, force: 15, shake: true }
       case 'Chakri': return { reach: 4 + 1.6 * S, most: 12 + Math.round(2 * S), around: true, force: 15, shake: true }
       case 'Meteor': return { reach: 4.6 + 1.8 * S, most: 14 + Math.round(2.2 * S), around: true, lift: 1.5, force: 15, shake: true }
-      case 'Battering Ram': return { reach: 15, most: 22, lane: true, force: 17, shake: true }
+      case 'Battering Ram': return { reach: 3.2 + 1.3 * S, most: 10, around: true, force: 17, shake: true }
     }
     switch (blow) {
-      case 'left': case 'right': return { reach: 3.2 + 1.45 * S, most: 4 + Math.round(1.1 * S), side, force: 12.5 }
-      case 'down': return { reach: 2.8 + 1.4 * S, most: 5 + Math.round(1.1 * S), around: true, force: 11, shake: true }
-      case 'up': return { reach: 2.8 + 1.2 * S, most: 5, lift: 2, force: 7 }
-      case 'ram': return { reach: 8, most: 6, lane: true, force: 13 }
-      default: return { reach: 2.9 + 1.3 * S, most: S > 1.5 ? 3 : 2, force: 10 }
+      case 'left': case 'right': case 'up': case 'down': return { reach: 1.7 + .9 * S, most: 3 + Math.round(.9 * S), around: true, force: 12, shed: .34 }
+      case 'ram': return { reach: 2.4 + 1.1 * S, most: 6, around: true, force: 13, shed: .6 }
+      default: return { reach: 2.9 + 1.3 * S, most: S > 1.5 && (this.level < 10 || this.bites % 2) ? 3 : 2, force: 10 }
     }
   }
 
   // Everything a swing of his lands on. Returns how many it put down.
   blow(run: Run, blow: Blow, side: number, move?: Combo) {
+    // From the third chapter on, tapping alone is no longer quite enough.
+    if (blow === 'bite') this.bites++
     if (blow === 'up') this.hopAt = run.time
     if (this.mode !== 'mob') return 0
-    const t = this.aim(blow, side, move), nose = run.distance + .35 * this.start
+    const t = this.aim(blow, side, move), { yaw } = run.field!, cos = Math.cos(yaw), sin = Math.sin(yaw), nose = .35 * this.start
     const onBeat = this.mob.manner === 'beat' && Math.abs((run.time + .1) % beat - .1) < .1
     let most = Math.round(t.most * (onBeat ? 2 : 1))
     const range = (b: Bird) => {
-      if (b.state === 'cling') return t.shake ? 0 : t.side && (b.x - run.x) * t.side < -.2 ? 99 : 1.3
-      const dx = b.x - run.x, dd = b.d - nose
+      if (b.state === 'cling') return t.shake || t.shed ? 0 : 1.3
       if (b.y > 3.6 + .9 * this.start || b.y < -.7) return 99
-      if (t.lane) return Math.abs(dx) < 1.7 + .45 * this.start && dd > -1.6 && dd < t.reach ? Math.max(0, dd) * .2 : 99
-      if (t.side && dx * t.side < -.8) return 99
+      const dx = b.x - run.x, dd = b.d - run.distance, across = dx * cos - dd * sin, ahead = dx * sin + dd * cos - nose
       // What is behind him is out of reach of his teeth.
-      return Math.hypot(dx, dd) + (t.around || t.side || dd > -.6 ? 0 : 1.6)
+      return Math.hypot(across, ahead) + (t.around || ahead > -.6 ? 0 : 1.6)
     }
-    const near = this.birds.filter(b => b.state === 'run' || b.state === 'cling' || (b.state === 'come' && b.wait <= 0))
+    const near = this.birds.filter(b => ['run', 'cling', 'watch'].includes(b.state) || (b.state === 'come' && b.wait <= 0))
       .map(b => [b, range(b)] as const).filter(([, r]) => r < t.reach).sort((a, b) => a[1] - b[1])
-    let down = 0, touched = 0
+    let down = 0, touched = 0, shed = Math.ceil((t.shed ?? 0) * this.clinging)
     for (const [b] of near) {
-      if (most <= 0 && !(t.shake && b.state === 'cling')) break
+      if (b.state === 'cling' && t.shed) { if (shed-- <= 0) continue }
+      else if (most <= 0 && !(t.shake && b.state === 'cling')) break
       // A bite only ever pulls one of them off him.
       most -= blow === 'bite' && !move && b.state === 'cling' ? 2 : 1
       down += this.strike(run, b, blow, t, side, move)
       touched++
     }
     // Whatever they threw at him goes back where it came from.
-    for (const e of this.eggs) if (e.kind !== 'hatch' && !e.back && Math.hypot(e.x - run.x, e.d - nose) < 2.6 + 1.5 * this.start + (e.kind === 'ball' ? 1.4 : 0)) {
+    for (const e of this.eggs) if (e.kind !== 'hatch' && !e.back && Math.hypot(e.x - run.x, e.d - run.distance - nose) < 2.6 + 1.5 * this.start + (e.kind === 'ball' ? 1.4 : 0)) {
       this.sendBack(run, e)
       touched++
     }
-    const { boss } = this
-    if (boss && boss.state !== 'enter' && boss.state !== 'down') {
-      boss.hp -= ((blow === 'bite' ? 1 : 1.5) + (move ? 4 : 0)) * (boss.state === 'stun' ? 2 : 1)
-      boss.hitAt = run.time
-      touched++
-      if (boss.hp <= 0) this.topple(run, boss)
-    }
+    touched += this.batter(run, (blow === 'bite' ? 1.6 : 2.2) + (move ? 5 : 0), t.reach)
     if (down) {
-      this.rattled += down
-      this.grit = Math.min(1, this.grit + .0012 * down + (move ? .018 : 0))
-      run.events.push({ cue: 'fowl', at: down, side, blow, combo: move, heavy: down > 7 })
+      this.report(run, down, run.x + side, { blow, combo: move, heavy: down > 7 })
+      if (move) this.feed(.018)
       if (move && down > 7) this.wowAt = run.time
     }
     return down + touched
@@ -527,7 +612,7 @@ export class Flock {
       b.wings = 1
       return 0
     }
-    let down = this.fell(run, b, t.force, side * (t.side || move ? .6 : .15), t.lift)
+    let down = this.fell(run, b, t.force, side * (move ? .6 : .15), t.lift)
     if (b.way === 'zap' || b.way === 'kabaddi') {
       // One wet chicken is connected to the next. So are a dozen holding wings.
       let from = b
@@ -573,7 +658,9 @@ export class Flock {
       let gone = e.at > 4 || Math.abs(e.x) > 14
       const hitHim = !e.back && this.mode !== 'road' && Math.hypot(e.x - run.x, e.d - nose) < .5 + .55 * S && e.y < 2.2 * S + .6
       if (hitHim) {
-        this.hurt(e.kind === 'roll' ? .1 : .035)
+        // One egg at a time hurts. The rest of a volley is only insulting.
+        this.hurt(e.kind === 'roll' ? .1 : run.time - this.eggedAt < .26 ? .006 : .035)
+        this.eggedAt = run.time
         run.events.push({ cue: 'splat', at: 1, heavy: e.kind === 'roll' })
         gone = true
       } else if (e.back) {
@@ -664,6 +751,13 @@ export class Flock {
       }
       const dx = x - b.x, dd = me - b.d, r = Math.hypot(dx, dd) || 1, face = Math.atan2(dx, dd)
       if (b.state === 'watch') {
+        if (time < this.calm) {
+          // Busy. Then, all at once, not.
+          b.peck = time < this.calm - .95 ? .25 + .5 * Math.sin(time * 5 + b.seat * 30) : 0
+          b.wings = b.pace = b.y = 0
+          if (time > this.calm - 1 + .12 * b.seat) b.yaw += Math.atan2(Math.sin(face - b.yaw), Math.cos(face - b.yaw)) * .3
+          continue
+        }
         // Hopping about at the back, making a noise.
         b.y = .5 * Math.max(0, Math.sin(time * (5 + 3 * b.seat) + b.seat * 30)) * (.3 + .7 * Math.max(0, Math.sin(time * .9 + b.seat * 11)))
         b.wings = b.y * 1.6
@@ -681,11 +775,11 @@ export class Flock {
         continue
       }
       if (b.state === 'stand') {
-        // The last crowd doesn't leave. It closes round whatever is behind it.
-        const { den } = this, a = den ? Math.atan2(x - den.x, me - den.d) + .5 + b.seat * 4.6 : b.seat * Math.PI * 2
-        const want = den ? 1.45 + 2.3 * (b.seat * 7 % 1) : 6.2 + 4.5 * (b.seat * 7 % 1)
-        b.vx = clamp((den?.x ?? x) + Math.sin(a) * want - b.x, -5, 5)
-        b.vd = clamp((den?.d ?? run.distance + 4.4) + Math.cos(a) * want * (den ? .8 : .62) - b.d, -5, 5)
+        // The last crowd doesn't leave. It closes round her, and then, once he is standing there, it
+        // opens on his side. Never in front: everyone has to be able to see who it is.
+        const den = this.den!, a = (run.finale!.settled ? -.5 : -1.5) + b.seat * (run.finale!.settled ? 2.5 : 3.5), want = 2.3 + 3.4 * (b.seat * 7 % 1)
+        b.vx = clamp(den.x + Math.sin(a) * want - b.x, -7, 7)
+        b.vd = clamp(den.d + Math.cos(a) * want * .85 - b.d, -7, 7)
         b.x += b.vx * step
         b.d += b.vd * step
         b.pace = clamp(Math.hypot(b.vx, b.vd) / 3, 0, 1)
@@ -706,7 +800,7 @@ export class Flock {
         continue
       }
       // On its feet. Every manner comes down to where it wants to be and how hard it is to shift.
-      let hold = body + 1.25 + 5.2 * b.seat, swirl = .55 * Math.sin(time * .9 + b.seat * 20), pace = 5.2 + 3 * b.seat, grab = 1
+      let hold = body + 1.25 + 5.2 * b.seat, swirl = .55 * Math.sin(time * .9 + b.seat * 20), pace = 7.2 + 3.4 * b.seat, grab = 1
       b.wings = r < body + 3 ? .4 + .4 * Math.sin(time * 2 + b.seat * 9) : 0
       b.peck = r < body + 3 ? .55 + .6 * Math.sin(time * 13 + b.seat * 30) : .12 * Math.sin(time * 3 + b.seat * 9)
       let hop = 0
@@ -765,8 +859,8 @@ export class Flock {
           break
       }
       // Everyone hangs back for a bit, and then goes for it.
-      const brave = grab > 0 && b.prop !== 'auto' && b.at > (.5 + 3.4 * b.seat) / grab
-      if (brave) { hold = clinging < room ? body : body + 1; swirl *= .3; pace += 2 }
+      const brave = grab > 0 && b.prop !== 'auto' && b.at > (.3 + 2.5 * b.seat) / grab
+      if (brave) { hold = clinging < room ? body : body + 1; swirl *= .3; pace += 2.6 }
       if (b.way !== 'queue' && b.way !== 'kabaddi') {
         const go = clamp((r - hold) * .9, -1.2, 1)
         b.vx += ((dx / r * go - dd / r * swirl) * pace - b.vx) * .1
@@ -778,7 +872,7 @@ export class Flock {
       b.pace = clamp(Math.hypot(b.vx, b.vd) / 3.2, 0, 1)
       b.phase += (2 + 13 * b.pace) * step
       b.yaw += Math.atan2(Math.sin(face - b.yaw), Math.cos(face - b.yaw)) * .14
-      if (brave && r < body + 1.2 && b.cool < 0 && clinging < room) {
+      if (brave && this.mode === 'mob' && r < body + 1.2 && b.cool < 0 && clinging < room) {
         b.state = 'cling'
         b.at = 0
         clinging++
@@ -787,7 +881,7 @@ export class Flock {
     }
     this.apart()
     // They hold on, and he gets smaller.
-    if (clinging) this.hurt(.27 * (clinging / room) ** 1.1 * step)
+    if (clinging) this.hurt((.17 + .005 * this.level) * (clinging / room) ** .9 * step)
   }
 
   private coming(run: Run, b: Bird, dx: number, dd: number, r: number, body: number) {
@@ -851,11 +945,11 @@ export class Flock {
   private apart() {
     const list = this.birds.filter(b => b.state === 'run').sort((a, b) => a.d - b.d)
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
-      const a = list[i], b = list[j], dd = b.d - a.d, wide = .38 * (a.size + b.size) * (a.prop === 'auto' || b.prop === 'auto' ? 2.2 : 1)
+      const a = list[i], b = list[j], dd = b.d - a.d, wide = .47 * (a.size + b.size) * (a.prop === 'auto' || b.prop === 'auto' ? 2.2 : 1)
       if (dd > wide) break
       const dx = b.x - a.x, r2 = dx * dx + dd * dd
       if (r2 > wide * wide || r2 < 1e-6) continue
-      const r = Math.sqrt(r2), push = (wide - r) * .22 / r
+      const r = Math.sqrt(r2), push = (wide - r) * .27 / r
       a.x -= dx * push
       a.d -= dd * push
       b.x += dx * push
@@ -869,12 +963,19 @@ export class Flock {
     this.met = true
     const hp = { hawaldar: 50, mahamurga: 84, bada: 88, puppet: 78, mail: 96, disco: 108 }[kind] * (.72 + .1 * this.start) * gentle.crowd ** this.tries
     const size = { hawaldar: 6.4, mahamurga: 7.6, bada: 8, puppet: 3.3, mail: 4.6, disco: 7 }[kind]
-    this.boss = { kind, name: bossNames[kind], d: run.distance + .9 + 1.3 * this.start, x: run.x + 2.4 + .5 * this.start + .3 * size, y: 14, size, hp, max: hp, state: 'enter', at: 0, hitAt: -9 }
+    this.boss = { kind, name: bossNames[kind], ...this.landing(run), y: 14, size, hp, max: hp, state: 'enter', at: 0, hitAt: -9 }
     run.events.push({ cue: 'boss', boss: 'enter', at: size })
+  }
+
+  // In front of him, with room to be seen.
+  private landing(run: Run) {
+    const { near, deep, half } = run.field!
+    return { d: clamp(run.distance + 9, near + 5, near + deep - 3), x: clamp(run.x + (run.x > 0 ? -5 : 5), 3 - half, half - 3) }
   }
 
   private bossing(run: Run, boss: Boss) {
     boss.at += step
+    const dx = run.x - boss.x, dd = run.distance - boss.d, far = Math.hypot(dx, dd) || 1, train = boss.kind === 'mail'
     const next = (state: Boss['state']) => { boss.state = state; boss.at = 0 }
     switch (boss.state) {
       case 'enter':
@@ -882,17 +983,33 @@ export class Flock {
         if (boss.at >= .7) { boss.y = 0; next('idle'); run.events.push({ cue: 'boss', boss: 'land', at: boss.size }) }
         break
       case 'idle':
-        if (boss.at > 2.3) { next('wind'); run.events.push({ cue: 'boss', boss: 'wind', at: boss.size }) }
+        // Strolls over. The train wants a run at him, so it backs off.
+        if (train ? far < 9 : far > 3.4 + .36 * boss.size) { const pace = (train ? -6.5 : 3.6) * step; boss.x += dx / far * pace; boss.d += dd / far * pace }
+        if (boss.at > 2.3 && (!train || far > 6.5 || boss.at > 4)) { next('wind'); run.events.push({ cue: 'boss', boss: 'wind', at: boss.size }) }
         if (boss.kind === 'disco' && this.pending > 0 && Math.floor(boss.at / .8) !== Math.floor((boss.at - step) / .8)) {
           this.pending--
           this.arrive(run, 'hatch', 'beat', 0, 1, { breed: 'desi' })
         }
         break
       case 'wind':
+        // It follows him for a moment, and then it has made up its mind.
+        if (boss.at < .5 || !this.mark) this.mark = { x: run.x, d: run.distance, r: train ? 2.3 : 2 + .26 * boss.size, at: run.time }
         if (boss.at < warning) break
         next('strike')
-        // Off the ground in time and it goes straight underneath him.
-        if (run.time - this.hopAt < .8) {
+        this.from = { x: boss.x, d: boss.d }
+        break
+      case 'strike': {
+        const { mark } = this, from = this.from!
+        if (!mark) { if (boss.at > .7) next('idle'); break }
+        const u = Math.min(1, boss.at / (train ? .5 : .2)), over = train ? 1 + 9 / (Math.hypot(mark.x - from.x, mark.d - from.d) || 1) : 1
+        boss.x = from.x + (mark.x - from.x) * u * over
+        boss.d = from.d + (mark.d - from.d) * u * over
+        // Somewhere else by then, or off the ground, and it gets nothing.
+        const caught = Math.hypot(run.x - (train ? boss.x : mark.x), run.distance - (train ? boss.d : mark.d)) < mark.r + .2 * run.size && run.y < .7
+        if (boss.at > .7) { next('idle'); break }
+        if (u < 1 && !(train && caught)) break
+        this.mark = undefined
+        if (!caught) {
           next('stun')
           this.grit = Math.min(1, this.grit + .05)
           run.events.push({ cue: 'boss', boss: 'miss', at: boss.size })
@@ -901,10 +1018,14 @@ export class Flock {
           run.events.push({ cue: 'boss', boss: 'strike', at: boss.size })
         }
         break
-      case 'strike': if (boss.at > .7) next('idle'); break
+      }
       case 'stun': if (boss.at > 2.3) next('idle'); break
       case 'down': if (boss.at > 3) this.boss = undefined; break
     }
+    // Too big to stand inside, and it doesn't leave.
+    const { half, near, deep } = run.field!, room = .26 * boss.size + .8 * run.size
+    if (far < room && (boss.state === 'idle' || boss.state === 'wind' || boss.state === 'stun')) { boss.x -= dx / far * (room - far) * .2; boss.d -= dd / far * (room - far) * .2 }
+    if (boss.state !== 'strike') { boss.x = clamp(boss.x, 1 - half, half - 1); boss.d = clamp(boss.d, near + 1, near + deep) }
     if (this.boss && boss.state === 'down') boss.y = Math.max(-.2, boss.y - 2 * step)
   }
 
@@ -930,7 +1051,7 @@ export class Flock {
   update(run: Run) {
     if (this.mode === 'road') return this.habits(run)
     for (let i = this.sparks.length - 1; i >= 0; i--) if (run.time - this.sparks[i].at > .22) this.sparks.splice(i, 1)
-    if (this.mode === 'mob') {
+    if (this.mode === 'mob' && run.time >= this.calm) {
       this.nextWave(run)
       if (this.boss) this.bossing(run, this.boss)
     }
@@ -939,15 +1060,17 @@ export class Flock {
     if (this.mob.manner === 'roll' && this.mode === 'mob' && Math.floor((run.time - this.since) / 2.1) !== Math.floor((run.time - this.since - step) / 2.1) && this.pending + this.birds.length > 6) {
       this.egg({ kind: 'roll', d: run.distance + 24, x: run.x + (this.random() - .5) * 3, y: 0, vd: -9.5, vx: 0, vy: 0, size: 2.3 + this.random() })
     }
-    this.left = this.pending + this.birds.reduce((n, b) => n + (b.state === 'run' || b.state === 'cling' || b.state === 'come' ? b.worth : b.lives && (b.state === 'air' || b.state === 'down') ? 1 : 0), 0)
+    this.left = this.pending + this.birds.reduce((n, b) => n + (['run', 'watch', 'cling', 'come'].includes(b.state) ? b.worth : b.lives && (b.state === 'air' || b.state === 'down') ? 1 : 0), 0)
     if (this.mode === 'mob') {
-      run.growth!.rank = Math.max(.6, this.rank * (.24 + .76 * this.grit))
+      run.growth!.rank = clamp(this.rank * (.24 + .76 * this.grit), .6, 8)
       // They have work in the morning.
       if (run.time - this.since > (this.mob.boss || this.final ? 95 : 70)) this.home(run)
       const boss = this.boss && this.boss.state !== 'down' || (this.mob.boss && !this.met)
       if (this.grit <= 0) {
         this.mode = 'carried'
         this.since = run.time
+        // Off his back and underneath him, where they are some use.
+        for (const b of this.birds) if (b.state === 'cling') Object.assign(b, { state: 'run', y: 0, at: 0 })
         for (const b of this.birds) if (b.state === 'run' && Math.hypot(b.x - run.x, b.d - run.distance) < 5) b.cool = -9
         run.events.push({ cue: 'carried' })
       } else if (!this.left && !boss) {
@@ -964,21 +1087,20 @@ export class Flock {
 
   // Nobody runs this time. Every one of them gets between him and her.
   private closeRanks(run: Run) {
-    const den = this.den = { d: run.distance - 1.9, x: run.x + 3.5 }
-    for (let i = this.birds.length - 1; i >= 0; i--) {
-      if (i >= 34 || Math.hypot(this.birds[i].x - den.x, this.birds[i].d - den.d) > 11) this.birds.splice(i, 1)
-      else Object.assign(this.birds[i], { state: 'stand', at: 0, y: 0, tumble: 0, lives: 0, prop: undefined })
+    const den = this.den!
+    for (const b of this.birds) Object.assign(b, { state: 'stand', at: 0, y: 0, tumble: 0, lives: 0, prop: undefined })
+    while (this.birds.length < 46) {
+      const a = this.random() * Math.PI * 2, r = 9 + 4 * this.random()
+      this.bird(den.d + Math.cos(a) * r, den.x + Math.sin(a) * r, 'mob', { state: 'stand' })
     }
-    while (this.birds.length < 34) {
-      const a = this.random() * Math.PI * 2, r = 8 + 2.5 * this.random()
-      this.bird(den.d + Math.cos(a) * r, den.x + Math.abs(Math.sin(a)) * r, 'mob', { state: 'stand' })
-    }
+    void run
   }
 
   private home(run: Run) {
     this.pending = 0
+    this.met = true
     if (this.boss && this.boss.state !== 'down') this.topple(run, this.boss)
-    for (const b of this.birds) if (b.state === 'run' || b.state === 'cling' || b.state === 'come') {
+    for (const b of this.birds) if (['run', 'watch', 'cling', 'come'].includes(b.state)) {
       b.state = this.final ? 'stand' : 'flee'
       b.at = b.y = b.worth = b.lives = 0
       b.yaw = Math.atan2(b.x - run.x, b.d - run.distance)

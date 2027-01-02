@@ -1,4 +1,5 @@
 import type { Combo } from './fight'
+import { makes, type Kind } from './maidan'
 import type { BossKind } from './murge'
 import { wet, type Event, type Run, type Thing } from './run'
 import type { Piece } from './smash'
@@ -29,6 +30,12 @@ type Hen = keyof typeof coop
 const bars = { murmur: [8.377, 13.277], band: [19.49, 25.028] } as const
 const breaks: Partial<Record<Piece['kind'], Clip[]>> = {
   melon: ['melon1', 'melon3', 'melon2'], clay: ['clay1', 'clay2'], wood: ['crate1'], bamboo: ['bamboo'], water: ['water'], flowers: ['petals'],
+}
+const stuff: Partial<Record<Kind, readonly (keyof typeof clips)[]>> = {
+  pots: ['clay', 'clay'], drums: ['metal', 'metal'], pump: ['metal', 'water'], tank: ['water', 'clay'], tower: ['metal', 'water'], signal: ['metal', 'strike'], stop: ['metal', 'wood'], brazier: ['clay', 'metal'],
+  pillar: ['stone', 'stone'], arch: ['stone', 'stone'], sluice: ['wood', 'metal'], wheel: ['wood', 'clay'], rack: ['bamboo', 'bamboo'], scarecrow: ['bamboo'], hay: ['flowers', 'bamboo'], lights: ['bamboo', 'metal'],
+  stall: ['wood', 'melon'], cart: ['wood', 'melon'], tent: ['bamboo', 'wood'], stage: ['wood', 'bamboo'], gate: ['bamboo', 'flowers'], charpai: ['wood', 'bamboo'], table: ['wood', 'metal'],
+  tuk: ['metal', 'strike'], auto: ['metal', 'strike'], ambassador: ['metal', 'metal'], truck: ['metal', 'strike'], coach: ['metal', 'strike'], paan: ['wood', 'metal'], boat: ['wood', 'wood'],
 }
 // Back-to-back smashes climb this ladder, so a whole shelf plays a run of notes.
 const ladder = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24]
@@ -489,6 +496,47 @@ export class Sound {
     return false
   }
 
+  // Out in the open. What a thing is made of decides what it sounds like, and how
+  // big it is decides how low. One crisp hit at a time, however much he is standing in.
+  private havoc(run: Run, { cue, at = 1, side = 1, mess, heavy, blow }: Event) {
+    const t = this.ctx.currentTime, pan = mess ? Math.max(-.8, Math.min(.8, (mess.x - run.x) * .09)) : side * .4
+    switch (cue) {
+      case 'charge':
+        if (blow !== 'bite') this.play('swipe', .55, pan, 1.05 - .1 * run.size)
+        else this.play('punch1', .26, 0, 1.3)
+        return true
+      case 'wreck': {
+        if (!mess || t - this.lastBurst < .03) return true
+        this.lastBurst = t
+        const low = [1, 1.1, .92, .74][at], loud = [.5, .6, .8, 1.1][at]
+        this.play(this.fist++ % 2 ? 'punch1' : 'punch2', loud * (heavy ? .9 : .6), pan, low)
+        if (!heavy) { this.sample(stuff[mess.kind]?.[0] ?? 'wood', .34, pan, low * 1.1); return true }
+        if (at > 1) this.softenMusic()
+        for (const [i, kind] of (stuff[mess.kind] ?? ['wood']).entries()) {
+          this.sample(kind, .62 * loud + .16, pan * (i ? -.4 : 1), low * (1 - .1 * i), i * .05)
+          this.sample(kind, .34 * loud, -pan * .5, low * .8, .13 + i * .07)
+        }
+        if (makes[mess.kind].slides) { this.play(at > 2 ? 'car1' : 'car2', .9, pan, low); this.play('glass', .3, -pan, 1, .06) }
+        else if (at > 1) this.play('crate1', .5 * loud, pan, low, .03)
+        if (at > 2) this.play('collapse', .8, pan, 1.25, .05)
+        this.hit(210 * low, 34, .4 * loud + .2, .16 + .12 * at)
+        return true
+      }
+      case 'fell':
+        this.softenMusic()
+        this.play('collapse', .9, pan, 1.1)
+        this.play('thud', 1, pan, .66)
+        this.hit(110, 26, 1, .7)
+        this.hit(620, 80, .5, .6, true)
+        for (let i = 0; i < 5; i++) this.sample(stuff[mess!.kind]?.[i % 2] ?? 'stone', .6 - .08 * i, pan + .3 * Math.sin(i * 3), .8 + .3 * Math.random(), .08 + i * .09)
+        return true
+      case 'flood': this.sample('water', .9, pan, .8); this.sample('water', .6, -pan, .62, .09); this.hit(1500, 260, .5, .8, true); return true
+      // The dust thins. Nobody says anything for a moment.
+      case 'reveal': this.softenMusic(); this.hen('murmur', .5, 0, .9, .3); this.hen('cluck2', .7, .5, .9, 1.5); return true
+    }
+    return false
+  }
+
   // The voice he is following: small, a long way off, and once more off the hills.
   private answer(near: number) {
     if (!this.hens) return
@@ -538,7 +586,7 @@ export class Sound {
 
   cue(run: Run, event: Event) {
     const { cue, power, item, piece, side = 1, bell = 0, tail, sweep, at = 0, blow: struck, combo, heavy: hard } = event
-    if (this.coop(run, event)) return
+    if (this.coop(run, event) || this.havoc(run, event)) return
     if (cue === 'pound') {
       // Each blow lands lower and heavier as the thing starts to give.
       const whole = struck && struck !== 'bite' ? 1.25 : 1

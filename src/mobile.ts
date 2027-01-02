@@ -32,6 +32,8 @@ interface Finger {
   swipedAt: number
   // How far that swipe got before the thumb turned back.
   turn: { t: number; x: number; y: number }
+  // Where it is now.
+  at: { x: number; y: number }
   trail: { t: number; x: number; y: number }[]
 }
 
@@ -47,6 +49,8 @@ export class MobileControls {
   private target?: number
   private fingers = new Map<number, Finger>()
   private learned = new Set<string>()
+  // What part of an open field is under a point on the screen.
+  locate?: (x: number, y: number) => { x: number; d: number } | undefined
 
   constructor() {
     try {
@@ -158,7 +162,7 @@ export class MobileControls {
     const free = !!run.fight && (e.pointerType === 'mouse' || this.scheme !== 'touch' || run.arrived || [...this.fingers.values()].some(f => f.dragging))
     this.fingers.set(e.pointerId, {
       x: e.clientX, y: e.clientY, start: run.x, down: e.timeStamp, dragging: false, free,
-      held: false, rush: false, swipedAt: -Infinity, turn: { t: 0, x: 0, y: 0 }, trail: [{ t: e.timeStamp, x: e.clientX, y: e.clientY }],
+      held: false, rush: false, swipedAt: -Infinity, turn: { t: 0, x: 0, y: 0 }, at: { x: e.clientX, y: e.clientY }, trail: [{ t: e.timeStamp, x: e.clientX, y: e.clientY }],
     })
     run.tap(run.y ? run.tailTap?.takeoff : run.lines?.takeoff)
   }
@@ -166,6 +170,8 @@ export class MobileControls {
   move(e: PointerEvent, run: Run) {
     const finger = this.fingers.get(e.pointerId), mouse = e.pointerType === 'mouse'
     if (!finger || (mouse ? !run.fight : !this.gestures)) return
+    finger.at = { x: e.clientX, y: e.clientY }
+    if (run.field) return this.roam(finger, e, run, mouse)
     const dx = e.clientX - finger.x, dy = e.clientY - finger.y
     const steers = this.scheme === 'touch' && !finger.free && !mouse
     // The press has already bitten. Its first swipe turns that bite into something bigger.
@@ -179,6 +185,27 @@ export class MobileControls {
       const width = clamp(innerWidth * 0.26, 86, 125)
       this.target = clamp(finger.start + dx * edge / width, -edge, edge)
     }
+  }
+
+  // Out in the open a swipe goes exactly where it points, and it has to be quick:
+  // a thumb that wanders is being followed, not obeyed.
+  private roam(finger: Finger, e: PointerEvent, run: Run, mouse: boolean) {
+    const { trail } = finger, now = e.timeStamp, again = !!finger.swiped || finger.rush
+    trail.push({ t: now, x: e.clientX, y: e.clientY })
+    while (trail.length > 2 && now - trail[0].t > 90) trail.shift()
+    const from = again ? trail[0] : { t: finger.down, x: finger.x, y: finger.y }, dx = e.clientX - from.x, dy = e.clientY - from.y, far = Math.hypot(dx, dy)
+    if (far < (mouse ? 44 : again ? 34 : 22) || far / Math.max(16, now - from.t) < (again ? .8 : .2) || now - finger.swipedAt < 130) return
+    const way: Way = Math.abs(dx) > Math.abs(dy) ? dx < 0 ? 'left' : 'right' : dy < 0 ? 'up' : 'down', first = !again
+    // The tail end of the same swipe.
+    if (way === finger.swiped && now - finger.swipedAt < 260) return
+    finger.swiped = way
+    finger.swipedAt = now
+    trail.length = 0
+    trail.push({ t: now, x: e.clientX, y: e.clientY })
+    run.field!.aimed = { x: dx, d: -dy, at: run.time }
+    if (way === 'up') run.jump(false, first)
+    else if (way === 'down') run.swipeDown(first)
+    else run.swipe(way === 'left' ? -1 : 1, first)
   }
 
   // The first swipe of a touch only needs distance. After that the thumb is
@@ -227,6 +254,27 @@ export class MobileControls {
 
   // Once per frame: a thumb that stays down is a Rush, and a headbutt at the end of a string.
   tick(run: Run, now: number) {
+    const { field } = run
+    // With buttons the stick walks him, and a thumb on it isn't pointing at anywhere.
+    if (field && !this.gestures) {
+      if (run.finale!.state === 'mob') field.goal = undefined
+      return
+    }
+    if (field && run.finale!.state === 'mob') {
+      let to: { x: number; d: number } | undefined
+      for (const finger of this.fingers.values()) {
+        if (now - finger.down < holdMs || now - finger.swipedAt < 200) continue
+        finger.rush = true
+        to = this.locate?.(finger.at.x, finger.at.y)
+        if (finger.held || finger.swiped || !to || now - finger.down < heavyMs) continue
+        finger.held = true
+        field.aimed = { x: to.x - run.x, d: to.d - run.distance, at: run.time }
+        run.hold()
+      }
+      if (to) field.ran++
+      field.goal = to
+      return
+    }
     if (!this.gestures) return
     for (const finger of this.fingers.values()) {
       const age = now - finger.down

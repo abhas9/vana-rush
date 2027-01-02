@@ -499,23 +499,23 @@ export function createMurge(scene: T.Scene, kit: MurgaKit, maps: Record<string, 
   function billing(run: Run, place: (d: number, x: number) => number) {
     const finale = run.finale!
     if (finale.state !== 'bill' && !(finale.state === 'done' && run.arrived && !run.flock!.final)) return
-    const u = finale.state === 'bill' ? run.time - finale.since : 9, rest = { d: run.distance - 2.4 - .3 * run.size, x: clamp(run.x + 2.9 + .2 * run.size, 2.6, 4) }
-    const walk = clamp(u / 1.05, 0, 1), away = clamp((u - 1.75) / .9, 0, 1), side = 6.5 * (1 - walk) + 11 * away * away
+    const rest = finale.desk, near = Math.hypot(run.x - rest.x, run.distance - rest.d) || 1, to = { x: (run.x - rest.x) / near, d: (run.distance - rest.d) / near }, turned = Math.PI - Math.atan2(to.x, to.d), hand = Math.sign(rest.x - run.x) || 1, u = finale.state === 'bill' ? run.time - finale.since : 9
+    const walk = clamp(u / 1.05, 0, 1), away = clamp((u - 1.75) / .9, 0, 1), side = hand * (6.5 * (1 - walk) + 11 * away * away)
     const d = rest.d + .5 * (1 - walk), x = rest.x + side, s = run.at + d - run.distance, size = 1.25
     const drop = u > 1.1
     if (u < 2.65) {
       pose.position.set(place(s, x), floor(run, d, x), -s)
-      pose.rotation.set(0, away > 0 ? 1.57 : walk < 1 ? -1.57 : 3.14 + .4, 0)
+      pose.rotation.set(0, away > 0 ? 1.57 * hand : walk < 1 ? -1.57 * hand : turned, 0)
       pose.scale.setScalar(size)
       pose.updateMatrix()
       const peck = drop && !away ? -.35 : u > .95 && !away ? .9 : 0
       put('desi', pose.matrix, .41, run.time * (away ? 26 : 15), walk < 1 || away ? 1 : 0, away ? 1 : 0, peck, undefined, 0)
       dark(pose.position.x, pose.position.y, pose.position.z, size * 1.3, 0)
     }
-    const at = drop ? rest : { d: d, x: x - .5 }, sb = run.at + at.d - run.distance
-    pose.position.set(place(sb, at.x - (drop ? .5 : 0)), floor(run, at.d, at.x) + (drop ? .07 : .86 * size), -sb)
-    pose.rotation.set(0, drop ? .5 : 1.57, 0)
-    pose.scale.setScalar(size * 1.1)
+    const at = drop ? { d: rest.d + 1.25 * to.d, x: rest.x + 1.25 * to.x } : { d: d, x: x - .5 * hand }, sb = run.at + at.d - run.distance
+    pose.position.set(place(sb, at.x), floor(run, at.d, at.x) + (drop ? .07 : .86 * size), -sb)
+    pose.rotation.set(0, drop ? turned + .25 : 1.57, 0)
+    pose.scale.setScalar(size * 1.3)
     pose.updateMatrix()
     paper.setMatrixAt(0, pose.matrix)
     paper.setColorAt(0, colour.setHex(0xffffff))
@@ -538,8 +538,8 @@ export function createMurge(scene: T.Scene, kit: MurgaKit, maps: Record<string, 
     for (const a of autos) a.frame.visible = false
     puppet.visible = false
     if (train) train.frame.visible = false
-    // The fight happens where he stands, on the level. The road bends round the chickens as it does round everything else.
-    const place = run.arrived ? (_s: number, x: number) => bend(run.at) + x : (s: number, x: number) => bend(s) + x
+    // The road bends round the chickens as it does round everything else.
+    const place = (s: number, x: number) => bend(s) + x
     for (const b of flock.birds) bird(run, b, place)
     if (flock.boss) giant(run, flock.boss, place)
     for (const e of flock.eggs) {

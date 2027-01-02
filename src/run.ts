@@ -9,6 +9,7 @@ import { Udaan } from './udaan.ts'
 import { Bill } from './bill.ts'
 import { Finale } from './finale.ts'
 import { Flock } from './flock.ts'
+import type { Field, Mess } from './maidan.ts'
 import { Growth } from './growth.ts'
 
 export const step = 1 / 60
@@ -88,7 +89,12 @@ function ease(x: number) {
   return t * t * (3 - 2 * t)
 }
 
+// Once he is in the open there is no road, so there is nothing to bend.
+let straight: number | undefined
+export function straighten(x?: number) { straight = x }
+
 export function bend(s: number) {
+  if (straight !== undefined) return straight
   const at = (s % length + length) % length
   const turn = clamp((at - 141) / 56, 0, 1)
   return 8.6 * Math.sin(s * tau / 180) - 2.2 * Math.sin(s * tau / 90) + 5.6 * Math.sin(turn * Math.PI) ** 2
@@ -198,8 +204,8 @@ export type Cue = 'bite' | 'smash' | 'jump' | 'duck' | 'land' | 'grow' | 'crash'
   | 'sprint' | 'blessing' | 'blocked' | 'torch' | 'lantern' | 'finish' | 'minute' | 'wish' | 'miss' | 'chapter' | 'tape' | 'slip' | Secret
   | 'tail' | 'clearBeam' | 'sweep' | 'snap' | 'udaan' | 'surfrun' | 'gild' | 'loom' | 'ram' | 'pound' | 'topple' | 'through' | 'meteor'
   | 'combo' | 'toss' | 'juggle' | 'slam'
-  | 'fowl' | 'bump' | 'splat' | 'crack' | 'zap' | 'six' | 'crowd' | 'flap' | 'boss' | 'carried' | 'hush' | 'billed'
-export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; at?: number; bell?: number; piece?: Piece; tail?: TailCue; direct?: boolean; sweep?: Sweep; blow?: Blow; combo?: Combo; lift?: number; heavy?: boolean; boss?: 'enter' | 'land' | 'wind' | 'strike' | 'miss' | 'down' }
+  | 'wreck' | 'fell' | 'flood' | 'charge' | 'reveal' | 'fowl' | 'bump' | 'splat' | 'crack' | 'zap' | 'six' | 'crowd' | 'flap' | 'boss' | 'carried' | 'hush' | 'billed'
+export type Event = { cue: Cue; item?: Thing; power?: Power; side?: number; at?: number; bell?: number; piece?: Piece; tail?: TailCue; direct?: boolean; sweep?: Sweep; blow?: Blow; combo?: Combo; lift?: number; heavy?: boolean; mess?: Mess; boss?: 'enter' | 'land' | 'wind' | 'strike' | 'miss' | 'down' }
 
 // This is the only obstacle classification, shared by collision, signs and HUD.
 export function action(o: Thing) {
@@ -619,6 +625,8 @@ export class Run {
   bill?: Bill
   finale?: Finale
   flock?: Flock
+  // The open ground at the end of a level. From here `distance` and `x` are simply where he is.
+  field?: Field
   private clearedAt = 0
   lines?: TailLines
   raasta?: Raasta
@@ -887,7 +895,7 @@ export class Run {
     }
   }
   get goalMet() { return !!this.raasta && this.goalCount >= this.raasta.target }
-  get chapter() { return this.safar ? chapterAt(this.distance) : 0 }
+  get chapter() { return this.field ? this.field.chapter : this.safar ? chapterAt(this.distance) : 0 }
   get levelEnd() { return this.level * levelLength + finishDistance }
   get levelDistance() { return this.distance - this.level * levelLength }
   // Where he is in the story each level tells. The sprint is an aside just before its last page.
@@ -932,12 +940,12 @@ export class Run {
     return this.growth.gear + home
   }
   // Short legs go faster, but not so fast that they blur.
-  private get pace() { return 5.46 * (this.size < 1 ? this.size ** .55 : this.growth ? this.size ** .72 : this.size) }
+  get pace() { return 5.46 * (this.size < 1 ? this.size ** .55 : this.growth ? this.size ** .72 : this.size) }
   get titan() { return this.growth ? this.growth.tier >= 6 : this.time >= this.titanAt || !!(this.months & (1 << 9)) }
   get hunter() { return this.growth ? this.growth.tier >= 1 : this.titan || this.fruit >= threshold }
   get apex() { return this.growth ? this.growth.tier >= 4 : this.titan || this.fruit >= apex }
-  get at() { return this.distance % length }
-  get lap() { return Math.floor(this.distance / length) }
+  get at() { return this.field ? this.distance - this.field.lap * length : this.distance % length }
+  get lap() { return this.field ? this.field.lap : Math.floor(this.distance / length) }
   // Lap number in the Endless rotation. The journey visits those laps in its own order.
   get profile() { return this.safar ? profileFor(this.lap) : this.raasta && this.lap ? this.raasta.profile : this.lap }
   get terrain() { return this.newYear ? 'ridge' : landscape(this.kuan?.invite?.lap ?? this.profile) }
@@ -957,7 +965,7 @@ export class Run {
     const terrain = ahead ? 'ridge' : this.terrain
     return relief(s, x, terrain) + (this.safar ? swell(s, x, terrain, this.approach) : 0)
   }
-  ground(s: number, x: number) { return ground(s, x) + this.lift(s, x) }
+  ground(s: number, x: number) { return this.field ? this.field.y : ground(s, x) + this.lift(s, x) }
   get inPool() { return this.terrain === 'steps' && Math.abs(this.at - pool) < 10 }
   get tide() {
     if (!this.safar || this.terrain !== 'steps') return 0
@@ -1673,6 +1681,14 @@ export class Run {
     if (lift !== undefined) { this.y = lift; this.airSpeed = 0 } else if (this.y) this.flight(last, this.x, false)
     this.fight?.update(this)
     const dx = this.finale!.step(this)
+    if (this.field) {
+      this.sprinting = false
+      // They have shrunk him, but not so far that nobody can see who it is.
+      this.size = Math.max(this.finale!.state === 'carried' || this.finale!.state === 'beaten' ? .72 : 0, this.growth!.size)
+      this.crouch += -this.crouch * .3
+      this.bill?.read(this)
+      return
+    }
     this.distance += dx
     // A hold is only a headbutt from here on.
     if (this.finale!.state !== 'charge') this.sprinting = false

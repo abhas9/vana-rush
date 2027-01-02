@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { approachLead, bend, ford, length, obstacleX, powers, surface, wet, type Event, type Run, type Thing } from './run'
 import type { Atmosphere } from './atmosphere'
 import { poolHeight, random } from './ground'
+import { makes, type Mess } from './maidan'
 import { propTile, type PropTile } from './materials'
 import { spectrum, type Piece } from './smash'
 
@@ -185,6 +186,13 @@ function tire() {
     g.setAttribute('color', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(tint), 3))
   }
   return propTile(mergeGeometries([tyre, rim, hub]), 'metal')
+}
+
+const splinters: Partial<Record<string, number[]>> = {
+  clay: [0xc4643a, 0xe08a5a, 0x8f3f22], hay: [0xe9c76a, 0xf7e09a, 0xb98f3c], stall: [0xff7b25, 0xe8402a, 0xd8a878], cart: [0x5fa03a, 0xd33a3a, 0xc98d5c], pillar: [0xe0c9a4, 0xb9a27c, 0xf3e2c0], archway: [0xe0c9a4, 0xb9a27c, 0xf3e2c0],
+  tuk: [0xf0b93a, 0x2b7470, 0xbfe2e6], ambassador: [0xe9e2d2, 0x8f949a, 0xbfe2e6], truck: [0xd9702f, 0x2b7470, 0xffd35c], coach: [0x8e3a33, 0xd8c6a4, 0xbfe2e6], drums: [0x8f5a3c, 0xd9702f, 0x5b7c94],
+  tent: [0xc8372f, 0xf7dfae, 0xe2a02c], stage: [0xa92f2c, 0xf2b84a, 0xb98a63], gateway: [0xff8a1c, 0xffb52e, 0xc8372f], lights: [0xffd077, 0xc8372f, 0xb98a63], chairs: [0xc0392b, 0xffbc46, 0xe9d9bd], rack: [0xe2583c, 0xf3b13c, 0x3f9d98],
+  brazier: [0xff7a22, 0xffb04a, 0xb5694a], tanker: [0xa9624a, 0x8fc4c8, 0xc98a70], signal: [0xc9492f, 0xe7ded0, 0x59544e], water: [0x2f8f9a, 0xe8b596, 0xd6e2e6], shutter: [0xe7bd8e, 0xc9d3cc, 0x59b0a6],
 }
 
 export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Material, air: Atmosphere,
@@ -435,7 +443,36 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
     }
   }
 
-  function emit(run: Run, { cue, item, piece, power, side = 1, at, tail, sweep, combo, lift = 0, heavy, boss }: Event) {
+  // Chips, splinters and straw off whatever he has just gone through in the open.
+  function havoc(run: Run, cue: string, mess: Mess | undefined, at: number, whole: boolean) {
+    const here = bend(run.at), y = run.ground(run.at, 0), zero = run.distance - run.at, S = run.size
+    if (cue === 'charge') {
+      const { yaw } = run.field!, x = here + run.x, z = -run.at, dx = -Math.sin(yaw), dz = Math.cos(yaw)
+      if (!run.field!.dash) return
+      for (let i = 0; i < 9 * density; i++) clouds.spawn(x + dx * S * .4 + (rand() - .5) * S, y + .25, z + dz * S * .4 + (rand() - .5) * S, dx * (3 + rand() * 5) + rand() - .5, .6 + rand(), dz * (3 + rand() * 5) + rand() - .5,
+        .8 + .5 * S, .6 + .36 * S, 1, .5, air.rain > .5 ? 0xaeb4ac : 0xd8bd97)
+      return
+    }
+    if (!mess) return
+    const x = here + mess.x, z = zero - mess.d, { dx, dd } = mess, shades = splinters[makes[mess.kind].good] ?? [0xb98a63, 0xe0c090, 0x7c5434]
+    if (cue === 'flood') {
+      for (let i = 0; i < 130 * density; i++) {
+        const a = rand() * 6.28, v = (2 + rand() * 9) * (.5 + at * .1)
+        spray.spawn(x + Math.cos(a) * .8, y + .6 + rand() * 2, z + Math.sin(a) * .8, Math.cos(a) * v, 3 + rand() * 9, Math.sin(a) * v, .1, .4, .1, .6 + rand() * .5, i % 3 ? 0x8fe0f2 : 0xf3ffff)
+      }
+      for (let i = 0; i < 10 * density; i++) clouds.spawn(x, y + .6, z, Math.cos(i * 2.4) * 6, 2, Math.sin(i * 2.4) * 6, 2.2, 1.8, 1, .6, 0xdff2f2)
+      return
+    }
+    const long = cue === 'fell' ? makes[mess.kind].topples ?? 0 : 0, n = (cue === 'fell' ? 60 : whole ? 18 + 20 * at : 9) * density
+    for (let i = 0; i < n; i++) {
+      const u = rand() * long, r = .06 + rand() * (.07 + .04 * at), v = 3 + 2 * at
+      const sx = x + dx * u + (rand() - .5) * at, sz = z - dd * u + (rand() - .5) * at, vx = dx * v * rand() + (rand() - .5) * 8, vz = -dd * v * rand() + (rand() - .5) * 8, c = shades[i % shades.length]
+      if (i % 3) fragments.spawn(sx, y + .4 + rand() * at, sz, vx, 2 + rand() * (4 + 2 * at), vz, r, r, r, .6 + rand() * .5, c)
+      else planks.spawn(sx, y + .4 + rand() * at, sz, vx, 2 + rand() * (4 + 2 * at), vz, r * 4, r * .5, r, .6 + rand() * .5, c)
+    }
+  }
+
+  function emit(run: Run, { cue, item, piece, power, side = 1, at, tail, sweep, combo, lift = 0, heavy, boss, mess }: Event) {
     if (piece) return burst(run, piece)
     if (cue === 'gild' && item) {
       const x = bend(item.s) + obstacleX(item, item.s - run.at), y = run.ground(item.s, item.x) + (item.kind === 'arch' ? 2.8 : item.kind === 'low' ? .5 : 1.3)
@@ -470,6 +507,7 @@ export function createEffects(scene: T.Scene, glow: T.Texture, timber: T.Materia
         (rand() * 2 - 1) * 5, .8 + rand(), 1 + rand() * 2, 1.2 + run.size * .6, .8 + run.size * .4, 1, .45, air.rain > .5 ? 0xaeb4ac : 0xd8bd97)
       return
     }
+    if (run.field && (cue === 'wreck' || cue === 'fell' || cue === 'flood' || cue === 'charge' || cue === 'reveal')) return havoc(run, cue, mess, at ?? 1, !!heavy)
     const giant = cue === 'boss' ? run.flock?.boss : undefined
     if (giant && (boss === 'land' || boss === 'strike' || boss === 'miss' || boss === 'down')) {
       const hit = boss === 'strike', d = hit ? run.distance : giant.d, x = hit ? run.x : giant.x

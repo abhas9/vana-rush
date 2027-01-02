@@ -145,7 +145,7 @@
 
 /* At the landmark the same strip keeps the score: what he has left, and how many of them there are. */
 #bout:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: .42em 1em; width: min(calc(100vw - 2 * var(--side,14px) - 1.5em - var(--tools,0px)),30em); padding: .16em 0 .1em; font-size: clamp(14px,2vh,19px); }
-.felling #ride > :not(#bout) { display: none; }
+.felling #ride > :not(#bout), .felling #velocity { display: none; }
 #bout span { display: flex; align-items: baseline; justify-content: space-between; gap: .5em; text-transform: uppercase; letter-spacing: .02em; }
 #bout strong { font: var(--heavy); font-size: 1.7em; line-height: .8; color: #ffd35c; font-variant-numeric: tabular-nums; }
 #bout i { display: block; height: .62em; margin-top: .34em; overflow: hidden; border-radius: 2px; background: #000a; transform: skewX(-16deg); }
@@ -198,7 +198,10 @@
 @media (orientation: portrait) {
   [data-controls="buttons"] #string:not([hidden]) { bottom: calc(var(--base) + 276px); }
   [data-controls="buttons"].felling #string:not([hidden]) { left: var(--side,14px); translate: 0 0; bottom: calc(var(--base) + 176px); font-size: 15px; }
+  [data-controls="buttons"].felling #blow:not([hidden]) { left: var(--side,14px); translate: 0 0; bottom: calc(var(--base) + 226px); font-size: clamp(21px,6.4vw,30px); }
 }
+/* Out in the open the stick goes every way, so it is round. */
+[data-controls="buttons"].roaming #stick { width: 110px; height: 110px; }
 @media (orientation: landscape) { #combo { top: calc(var(--top,14px) + 84px); } }
 .felling #combo { top: calc(var(--top,14px) + 84px); }
 .felling #hud #trialUpdate { position: fixed; top: calc(var(--top,14px) + 6px); left: 50%; right: auto; margin: 0; transform: translateX(-50%); width: max-content; z-index: 3; }

@@ -183,3 +183,51 @@ test('leaning past full lock never has to be unwound, and a slow drift re-centre
   for (let i = 0; i < 1800; i++) lean(3)
   assert.equal(input.direction(run), 0)
 })
+
+// Out in the open at the end of a level, with nobody in it.
+function open() {
+  const run = Run.journey()
+  run.growth!.rank = 5
+  run.distance = 2140
+  run.kuan = undefined
+  run.things = []
+  run.next = []
+  while (run.finale!.state !== 'mob') { if (run.ticks % 15 === 0) run.tap(); run.step(0, false) }
+  run.flock!.update = () => {}
+  run.flock!.birds.length = 0
+  for (const t of run.field!.things) t.state = 'down'
+  run.distance = run.field!.near + 12
+  return run
+}
+
+test('in the open a swipe goes exactly where it points, and a held thumb is somewhere to run to', () => {
+  for (const [dx, dy] of [[70, -70], [-90, 10], [20, 80]]) {
+    const run = open(), { input } = thumb(run), { x, distance } = run
+    stroke(input, run, 0, [[200, 500], [200 + dx, 500 + dy]])
+    for (let i = 0; i < 12; i++) run.step(0, false)
+    const want = Math.atan2(dx, -dy), got = Math.atan2(run.x - x, run.distance - distance)
+    assert.ok(Math.abs(Math.atan2(Math.sin(got - want), Math.cos(got - want))) < .12, `${dx}, ${dy}`)
+  }
+  const run = open(), { input, wait } = thumb(run), { near } = run.field!
+  input.locate = () => ({ x: 6, d: near + 20 })
+  input.begin(at(0, 300, 330), run)
+  wait(1800, 0)
+  assert.ok(Math.hypot(run.x - 6, run.distance - near - 20) < 2.5)
+  input.release(at(1900, 300, 330), run)
+  const { x } = run
+  wait(600, 1900)
+  assert.ok(Math.abs(run.x - x) < 1.5 && !run.field!.goal)
+})
+
+test('changing to the stick in the middle of a run leaves him with nowhere to be', () => {
+  const run = open(), { input, wait } = thumb(run), field = run.field!
+  input.locate = () => ({ x: -8, d: field.near + 12 })
+  input.begin(at(0), run)
+  wait(500, 0)
+  assert.ok(field.goal)
+  input.releaseDrag()
+  input.select('buttons')
+  field.push = { x: 1, d: 0 }
+  wait(1500, 600)
+  assert.ok(!field.goal && field.vx > 8)
+})

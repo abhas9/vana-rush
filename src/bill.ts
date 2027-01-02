@@ -11,6 +11,11 @@ const goods = {
   tuk: ['auto', 240000], ambassador: ['purani gaadi', 180000], truck: ['truck', 450000], boat: ['naav', 120000],
   paan: ['paan ki dukaan', 60000], divider: ['divider', 25000], stone: ['patthar', 15000],
   low: ['kaante', 22000], arch: ['gantry', 350000], murga: ['murgon ki dry-cleaning', 500],
+  bench: ['bench', 2500], stumps: ['stump', 600], chairs: ['kursiyan', 4800], charpai: ['charpai', 3500], scarecrow: ['bijuka', 900], pump: ['handpump', 14000],
+  brazier: ['tandoor', 9000], table: ['mez', 2200], stop: ['buffer', 28000], drums: ['drum', 3600], hay: ['bhoose ka dher', 12000], logs: ['lakdi ke latthe', 16000],
+  rack: ['machhli ka jaal', 7500], wheel: ['rahat', 55000], board: ['scoreboard', 40000], signal: ['signal', 65000], lights: ['jhaalar', 8500], pillar: ['khambha', 48000],
+  gateway: ['phoolon ka gate', 32000], tanker: ['paani ka tower', 1_80_000], tent: ['shamiana', 90000], stage: ['stage', 1_10_000], archway: ['purani mehraab', 1_50_000],
+  shutter: ['paani ka phaatak', 1_20_000], coach: ['rail ka dibba', 6_00_000],
   flyover: ['flyover', 25_00_000], toll: ['toll plaza', 27_00_000], sluice: ['flood gate', 29_00_000],
   gantry: ['signal gantry', 31_00_000], hall: ['market hall', 33_00_000], rockfall: ['chattaan', 35_00_000],
 } as const
@@ -22,6 +27,9 @@ const pieceOf = [1, 1.4, 1.9, 2.5, 3.2]
 export function landmarkPrice(level: number) {
   return goods[landmarks[Math.floor(level / levelsPerChapter)]][1] * pieceOf[level % levelsPerChapter]
 }
+
+// As it is written on the bill.
+export function landmarkName(level: number) { return goods[landmarks[Math.floor(level / levelsPerChapter)]][0] }
 
 export function vehicleAt(run: Run, s: number) {
   return chapters[run.chapter].id === 'highway' ? 'truck' : s % 2 || run.level === 2 ? 'tuk' : 'ambassador'
@@ -44,7 +52,7 @@ export class Bill {
   combos = 0
   flair = 0
   private readonly counts = new Map<Good, number>()
-  private before?: { total: number; combos: number; flair: number }
+  private before?: { total: number; combos: number; flair: number; counts: [Good, number][] }
 
   add(good: Good | undefined, count = 1) {
     if (!good) return
@@ -82,8 +90,14 @@ export class Bill {
   }
 
   // A fight he loses never happened, combos and all.
-  hold() { this.before = { total: this.total, combos: this.combos, flair: this.flair } }
-  forget() { Object.assign(this, this.before) }
+  hold() { this.before = { total: this.total, combos: this.combos, flair: this.flair, counts: [...this.counts] } }
+  forget() {
+    if (!this.before) return
+    const { counts, ...rest } = this.before
+    Object.assign(this, rest)
+    this.counts.clear()
+    for (const [good, count] of counts) this.counts.set(good, count)
+  }
 
   // The crowd at the end is charged once, and only if he wins.
   crowd(count: number) { this.add('murga', count) }

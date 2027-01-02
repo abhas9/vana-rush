@@ -7,7 +7,7 @@ const { smoothstep } = T.MathUtils
 const arrival = 1.2
 
 // A tear in time: a spinning rim of light around a glimpse of the other side.
-export function createPortal(scene: T.Scene, glow: T.Texture, view: T.Texture) {
+export function createPortal(scene: T.Object3D, glow: T.Texture, view: T.Texture) {
   const group = new T.Group()
   group.visible = false
   const uniforms = { clock: { value: 0 }, open: { value: 0 }, view: { value: view } }

@@ -300,7 +300,7 @@ export function createLandmark(scene: T.Scene, maps: Record<string, T.Texture>, 
   const drum = new T.CylinderGeometry(1, 1, 1, 12)
   const shapes: Record<Shape, T.BufferGeometry> = { box: new T.BoxGeometry(), drum, rock: stone }
   const batches = new Map<string, { mesh: T.InstancedMesh; home: T.InstancedBufferAttribute }>()
-  const tint = new T.Color(), axis = new T.Vector3(), delta = new T.Quaternion(), pose = new T.Matrix4(), euler = new T.Euler()
+  const tint = new T.Color(), axis = new T.Vector3(), delta = new T.Quaternion(), pose = new T.Matrix4(), euler = new T.Euler(), up = new T.Vector3(0, 1, 0)
   const most = new Map<string, number>()
   for (const plan of Object.values(plans)) for (let k = 0; k < levelsPerChapter; k++) {
     const used = new Map<string, number>()
@@ -421,7 +421,28 @@ export function createLandmark(scene: T.Scene, maps: Record<string, T.Texture>, 
     settled = false
   }
 
+  // While nobody can see, what came down becomes a bank behind him, each piece on a side it could lie on.
+  function clear() {
+    for (const c of chunks) {
+      const { x, y, z } = c.size, flat = x <= y && x <= z ? 0 : y <= z ? 1 : 2
+      axis.set(0, 0, 0).setComponent(flat, 1).applyQuaternion(c.q)
+      if (axis.y < 0) axis.negate()
+      c.q.premultiply(delta.setFromUnitVectors(axis, up)).premultiply(delta.setFromEuler(euler.set((Math.random() - .5) * .5, 0, (Math.random() - .5) * .5)))
+      if (c.p.z < 1) c.p.z = 1.2 + Math.random() * 6.5
+      // He came through the middle of it.
+      if (Math.abs(c.p.x) < 2.6) c.p.x = (c.p.x < 0 ? -1 : 1) * (2.6 + Math.random() * 4)
+      const big = c.mesh.geometry.attributes.position.count > 200 ? 1.1 : .5
+      c.p.y = big * c.size.getComponent(flat) + (Math.random() < .3 ? .7 : 0)
+      c.state = 'rest'
+      write(c, 0, 0)
+    }
+    for (const d of puffs) d.life = 0
+    smoke = 0
+    flush()
+  }
+
   function cue(run: Run, { cue, side = 1, at = 0, blow, combo }: Event) {
+    if (cue === 'reveal' && current === run) clear()
     if (!run.finale || (cue !== 'ram' && cue !== 'pound' && cue !== 'topple' && cue !== 'through')) return
     if (current !== run) build(run)
     const reach = Math.min(tall * .72, 1.55 * run.size + 1.2)
@@ -474,7 +495,8 @@ export function createLandmark(scene: T.Scene, maps: Record<string, T.Texture>, 
     if (!group.visible) return
     if (current !== run) build(run)
     const damage = finale!.damage
-    fissures.value = finale!.blows ? .35 + .65 * damage : 0
+    // They are the monument's. Out in the open nothing else is about to give way.
+    fissures.value = finale!.blows && !run.field ? .35 + .65 * damage : 0
     if (settled && !dust.count) return
     settled = true
     const nose = Math.max(3.2, landmarkAt - run.at - .4 * run.size)

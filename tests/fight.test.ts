@@ -142,25 +142,26 @@ test('a Meteor that is also the level\'s own Stomp counts as both', () => {
 
 test('the crowd goes down faster to strings than to mashing, and nothing is named once it is over', () => {
   const fell = (string: string, gap: number) => {
-    const run = Run.journey()
+    const run = Run.journey(2, 1)
     while (run.growth!.tier < 7) run.growth!.gain(run)
     run.size = run.growth!.size
-    run.distance = length * (lapsPerLevel - 1) + landmarkAt - 40
+    run.distance = length * (run.level * lapsPerLevel + lapsPerLevel - 1) + landmarkAt - 40
     run.kuan = undefined
     run.things = []
+    run.bill!.total = 13e5
     while (run.finale!.state !== 'mob') run.step(0, false)
     const start = run.time
     let down = 0, late = 0
     while (!run.finished && !run.beaten && run.time < start + 50) for (const e of fight(run, string, 0, gap)) {
-      if (e.cue === 'topple') down = run.time - start
+      if (e.cue === 'billed') down = run.time - start
       else if (down && e.cue === 'combo') late++
     }
-    assert.ok(down, `${string} brought it down`)
+    assert.ok(down || run.beaten)
     assert.equal(late, 0)
-    return down
+    return down || Infinity
   }
-  const style = fell('bbublrlrl', 12), mash = fell('b', 10)
-  assert.ok(style > 5 && style < mash - 1, `${style.toFixed(1)} s against ${mash.toFixed(1)} s`)
+  const style = fell('bbublrlrl', 12), mash = fell('b', 12)
+  assert.ok(style > 8 && style < mash - 1, `${style.toFixed(1)} s against ${mash.toFixed(1)} s`)
 })
 
 test('slow-mo respects the switch and gives way to a hazard; other modes have no fight at all', () => {

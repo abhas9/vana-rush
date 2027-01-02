@@ -81,6 +81,8 @@ export function looseFinishes(maps: Record<string, T.Texture>) {
     marble: make(marble, wear, 1.16, 9.3, .68), light: new T.MeshBasicMaterial(),
   }
 }
+// Cloth fades and frays. It doesn't chip, so its wear comes from its own weave.
+export function softCloth(maps: Record<string, T.Texture>) { return surface(maps.canvas, maps.canvas, 1.34, 2.3, .95, 0, true) }
 export type LooseFinish = keyof ReturnType<typeof looseFinishes>
 
 export class Art {

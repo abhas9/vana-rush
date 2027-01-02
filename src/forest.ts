@@ -88,7 +88,7 @@ function standards(map: T.Texture, brass: T.Material) {
   return { group, wave }
 }
 
-function marketPennants(scene: T.Scene) {
+function marketPennants(scene: T.Object3D) {
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position', new T.Float32BufferAttribute([
     -.54, 0, 0, .54, 0, 0, .18, -1.25, .14,
@@ -121,7 +121,7 @@ function marketPennants(scene: T.Scene) {
   }
 }
 
-export function createForest(scene: T.Scene, maps: Record<string, T.Texture>, kit: Kit, halo: T.Texture, air: Atmosphere, street: Street) {
+export function createForest(scene: T.Object3D, maps: Record<string, T.Texture>, kit: Kit, halo: T.Texture, air: Atmosphere, street: Street) {
   const flag = standards(maps.silk, kit.Brass)
   const pennants = marketPennants(scene)
   const objects: { mesh: T.Object3D; s: number; x: number; y: number; arch: boolean }[] = []
@@ -266,7 +266,7 @@ export function createForest(scene: T.Scene, maps: Record<string, T.Texture>, ki
   }
 }
 
-function flock(scene: T.Scene) {
+function flock(scene: T.Object3D) {
   const wing = new T.BufferGeometry()
   wing.setAttribute('position', new T.Float32BufferAttribute([
     0, 0, -0.31, 0.48, 0.16, 0, 0, 0, 0.22,
@@ -299,7 +299,7 @@ function flock(scene: T.Scene) {
   }
 }
 
-function lanternFlight(scene: T.Scene, silk: T.Texture, brass: T.Material, halo: T.Texture, air: Atmosphere) {
+function lanternFlight(scene: T.Object3D, silk: T.Texture, brass: T.Material, halo: T.Texture, air: Atmosphere) {
   const group = new T.Group()
   const profile = [[0.25, -0.51], [0.54, -0.22], [0.54, 0.22], [0.25, 0.51]]
   const paper = new T.LatheGeometry(profile.map(([x, y]) => new T.Vector2(x, y)), 8)
@@ -362,7 +362,7 @@ function lanternFlight(scene: T.Scene, silk: T.Texture, brass: T.Material, halo:
   }
 }
 
-function fallenPetals(scene: T.Scene, map: T.Texture) {
+function fallenPetals(scene: T.Object3D, map: T.Texture) {
   const pieces = []
   for (const s of [0, 4, 10, 23, 28, 32, 58, 68, 94, 100, 107, 112, 117, 136, 144, 180, 199, 223, 242, 254, 304, 325, 340, 354]) {
     for (const side of [-1, 1]) {
@@ -399,7 +399,7 @@ function fallenPetals(scene: T.Scene, map: T.Texture) {
   }
 }
 
-function mashaals(scene: T.Scene, maps: Record<string, T.Texture>, halo: T.Texture, kit: Kit, air: Atmosphere) {
+function mashaals(scene: T.Object3D, maps: Record<string, T.Texture>, halo: T.Texture, kit: Kit, air: Atmosphere) {
   const shaft = new T.CylinderGeometry(0.091, 0.144, 2.64, 9).translate(0, 1.09, 0)
   const wood = new T.MeshStandardMaterial({ map: maps.bark, roughness: 0.86 })
   const socket = new T.LatheGeometry([[0.11, 1.91], [0.16, 1.98], [0.17, 2.19], [0.32, 2.29],
@@ -566,7 +566,7 @@ function mashaals(scene: T.Scene, maps: Record<string, T.Texture>, halo: T.Textu
   }
 }
 
-function oilLamps(scene: T.Scene, maps: Record<string, T.Texture>, halo: T.Texture, kit: Kit, air: Atmosphere) {
+function oilLamps(scene: T.Object3D, maps: Record<string, T.Texture>, halo: T.Texture, kit: Kit, air: Atmosphere) {
   const count = diyas.length * 2
   const bowl = new T.LatheGeometry([[0, 0], [.18, 0], [.29, .132], [.31, .19], [.265, .19], [.16, .064], [0, .064]]
     .map(([x, y]) => new T.Vector2(x, y)), 14)

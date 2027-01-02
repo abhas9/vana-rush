@@ -16,7 +16,7 @@ const cargo: Record<Place, readonly string[]> = {
 const kinds = [...new Set(Object.values(cargo).flat())]
 interface Drop { model: T.Group; name: string; at: number; x: number; age: number; side: number; spin: T.Vector3; turn: T.Vector3; landed: boolean; free: boolean; fire: boolean }
 
-export function createRifts(scene: T.Scene, street: Street, glow: T.Texture, air: Atmosphere, low: boolean) {
+export function createRifts(scene: T.Object3D, street: Street, glow: T.Texture, air: Atmosphere, low: boolean) {
   const group = new T.Group()
   scene.add(group)
   const rand = random(8123)

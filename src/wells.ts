@@ -83,7 +83,7 @@ function brassBucket(kit: Kit) {
   return { bucket: group, trim }
 }
 
-export function createWells(scene: T.Scene, kit: Kit, maps: Record<string, T.Texture>, rex: Rex, friend: Rex) {
+export function createWells(scene: T.Object3D, kit: Kit, maps: Record<string, T.Texture>, rex: Rex, friend: Rex) {
   const group = new T.Group()
   group.visible = false
   scene.add(group)
